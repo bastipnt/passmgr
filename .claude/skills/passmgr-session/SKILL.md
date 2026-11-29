@@ -36,6 +36,7 @@ Afterwards `window.passmgr` has every helper, so later calls don't need the impo
 | `ensure({ account: true })` | logs in to the seeded dev account instead (:5173 only) |
 | `createVault({ password, name })` | a new local vault (sync step answered "Not now"), lands on the list |
 | `unlock(password)` | the unlock card; `false` if turned down |
+| `lock()` / `signOut()` | Lock vault / Sign out; both reload the page, so wait for `input[name="password"]` |
 | `login({ email, password })` | account login (OPAQUE); throws on "can't reach the server" |
 | `createRecord({ type, fields, tags })` | one record through the create sheet, returns its id. `type`: `login`, `wifi`, `card`, `note`, … `fields` by input `name` (`title`, `username`, `ssid`, `number`, …) |
 | `seed({ records, force })` | `records` default `DEMO_RECORDS`; skips a non-empty list unless `force` |

@@ -55,6 +55,8 @@ export function state() {
   if (location.pathname.startsWith("/enroll-biometric")) return "enroll";
   if ($('[aria-label="New item"], [aria-label="New record"]') || byText(/^New (record|item)$/))
     return "app";
+  // Record and settings pages have no New-item button (phone layout, overlays).
+  if (/^\/(record|settings)/.test(location.pathname) && !$('input[name="password"]')) return "app";
   if (location.pathname.startsWith("/create")) return "create";
   if (location.pathname.startsWith("/login/account")) return "accountLogin";
   if (location.pathname.startsWith("/login") && $('input[name="password"]')) return "unlock";
@@ -153,7 +155,7 @@ export async function login({ email = ACCOUNT.email, password = ACCOUNT.password
   const result = await waitFor(
     () => {
       const error = $('[role="alert"]');
-      if (error && /reach the server|didn.t work/i.test(error.textContent))
+      if (error && /reach the server|didn.t work|too many/i.test(error.textContent))
         return `error: ${error.textContent.trim()}`;
       return location.pathname.startsWith("/login") ? undefined : "ok";
     },
@@ -175,6 +177,26 @@ export async function ensure({ account = false } = {}) {
   if (account) return login();
   if (s === "unlock" && (await unlock())) return "app";
   return createVault();
+}
+
+/** Locks the vault ("Lock vault" in the record layout, else Settings → Lock now); lands on the unlock card. */
+export async function lock() {
+  if ((await settle()) !== "app") return state();
+  let button = $('[aria-label="Lock vault"]');
+  if (!button) {
+    go("/settings");
+    button = await waitFor(() => byText(/Lock now$/), { label: "Lock now" });
+  }
+  click(button);
+  return "locking";
+}
+
+/** Signs the dev account out (Settings → Sign out). The app reloads, so `window.passmgr` is gone afterwards. */
+export async function signOut() {
+  if ((await settle()) !== "app") return state();
+  go("/settings");
+  click(await waitFor(() => byText(/Sign out$/), { label: "Sign out (linked profiles only)" }));
+  return "signing out";
 }
 
 /** Demo records: two Wi-Fi, a dozen logins (some tagged), a card, a note. */
@@ -273,6 +295,8 @@ window.passmgr = {
   createVault,
   unlock,
   login,
+  lock,
+  signOut,
   ensure,
   createRecord,
   seed,
