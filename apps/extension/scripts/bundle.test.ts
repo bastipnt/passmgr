@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildExtension } from "./bundle.ts";
+import { buildExtension, serviceWorkerProblems } from "./bundle.ts";
 import { BROWSERS, ENTRY, needsOffscreen } from "./manifest.ts";
 import { readZip } from "./read-zip.ts";
 
@@ -23,7 +23,11 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
   let files: Map<string, string>;
 
   beforeAll(async () => {
-    const { zipPath } = await buildExtension(browser, distDir, "0.0.1", FIXTURE_SRC);
+    const { zipPath } = await buildExtension(browser, distDir, {
+      version: "0.0.1",
+      serverUrl: "https://pass.example.com/trpc",
+      src: FIXTURE_SRC,
+    });
     files = readZip(await readFile(zipPath));
   });
 
@@ -58,5 +62,40 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
         expect(files.has(ref.slice(1)), `${page} -> ${ref}`).toBe(true);
       }
     }
+  });
+});
+
+describe("serviceWorkerProblems", () => {
+  async function tree(files: Record<string, string>) {
+    const dir = await mkdtemp(path.join(tmpdir(), "passmgr-sw-"));
+    for (const [name, code] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
+      await writeFile(path.join(dir, name), code);
+    }
+    return dir;
+  }
+
+  it("passes a worker whose static imports stay clear of import() and document", async () => {
+    const dir = await tree({
+      "background.js": 'import{a as b}from"./chunks/a.js";import"./chunks/b.js";b();',
+      "chunks/a.js": "export function a(){}",
+      "chunks/b.js": "globalThis.x=1;",
+    });
+    expect(await serviceWorkerProblems(dir, "background.js")).toEqual([]);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("finds a dynamic import() or a document use in a chunk the worker imports", async () => {
+    const dir = await tree({
+      "background.js": 'import{a}from"./chunks/a.js";a();',
+      "chunks/a.js": 'export{p as a}from"./p.js";',
+      "chunks/p.js": 'export const p=()=>import("./lazy.js").then(()=>document.head);',
+      "chunks/lazy.js": "",
+    });
+    expect(await serviceWorkerProblems(dir, "background.js")).toEqual([
+      "chunks/p.js: dynamic import()",
+      "chunks/p.js: uses document",
+    ]);
+    await rm(dir, { recursive: true, force: true });
   });
 });

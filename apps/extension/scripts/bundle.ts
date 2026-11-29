@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { build, type InlineConfig } from "vite";
 import { type Browser, createManifest, ENTRY, needsOffscreen } from "./manifest.ts";
@@ -6,9 +6,26 @@ import { zipDirectory } from "./zip.ts";
 
 const SRC = path.resolve(import.meta.dirname, "../src");
 
-function pagesConfig(browser: Browser, src: string, outDir: string): InlineConfig {
+/** Chrome's service worker, or Firefox's event page, which hosts the vault itself. */
+function backgroundEntry(browser: Browser, src: string): string {
+  return path.join(
+    src,
+    needsOffscreen(browser) ? "background/index.ts" : "background/event-page.ts",
+  );
+}
+
+function define(serverUrl: string) {
+  return { "import.meta.env.VITE_SERVER_URL": JSON.stringify(serverUrl) };
+}
+
+function pagesConfig(
+  browser: Browser,
+  src: string,
+  outDir: string,
+  serverUrl: string,
+): InlineConfig {
   const input: Record<string, string> = {
-    background: path.join(src, "background/index.ts"),
+    background: backgroundEntry(browser, src),
     popup: path.join(src, ENTRY.popup),
   };
   if (needsOffscreen(browser)) input.offscreen = path.join(src, ENTRY.offscreen);
@@ -18,6 +35,9 @@ function pagesConfig(browser: Browser, src: string, outDir: string): InlineConfi
     root: src,
     publicDir: false,
     logLevel: "warn",
+    define: define(serverUrl),
+    // SQLocal's and the crypto workers are module workers.
+    worker: { format: "es" },
     build: {
       outDir,
       emptyOutDir: true,
@@ -36,12 +56,13 @@ function pagesConfig(browser: Browser, src: string, outDir: string): InlineConfi
 }
 
 // Content scripts are classic scripts in both browsers (no ES modules): one self-contained IIFE.
-function contentConfig(src: string, outDir: string): InlineConfig {
+function contentConfig(src: string, outDir: string, serverUrl: string): InlineConfig {
   return {
     configFile: false,
     root: src,
     publicDir: false,
     logLevel: "warn",
+    define: define(serverUrl),
     build: {
       outDir,
       emptyOutDir: false,
@@ -53,26 +74,60 @@ function contentConfig(src: string, outDir: string): InlineConfig {
   };
 }
 
+const STATIC_IMPORT = /\b(?:import|export)\s*(?:[\w$*{}\s,]*?\bfrom\s*)?["']([^"']+)["']/g;
+
 /**
- * Builds the unpacked extension into distDir/<browser> and packs it as distDir/passmgr-<browser>.zip.
- * src is the entry tree (src/ by default; the bundle test passes a fixture tree with real imports).
+ * What in a built service worker (`entry` and every chunk it imports statically) Chrome would
+ * reject or that would throw there: a dynamic `import()`, or a use of `document` (Vite's preload
+ * helper). Empty when it's fine.
  */
+export async function serviceWorkerProblems(outDir: string, entry: string): Promise<string[]> {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  const queue = [entry];
+  for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const code = await readFile(path.join(outDir, file), "utf8");
+    if (/\bimport\s*\(/.test(code)) problems.push(`${file}: dynamic import()`);
+    if (/\bdocument\b/.test(code)) problems.push(`${file}: uses document`);
+    for (const [, ref = ""] of code.matchAll(STATIC_IMPORT)) {
+      const resolved = ref.startsWith("/")
+        ? ref.slice(1)
+        : path.posix.join(path.posix.dirname(file), ref);
+      queue.push(path.posix.normalize(resolved));
+    }
+  }
+  return problems;
+}
+
+export type BuildOptions = {
+  version: string;
+  /** The server's tRPC URL, absolute: the extension has no origin of its own to resolve it against. */
+  serverUrl: string;
+  /** The entry tree (src/ by default; the bundle test passes a fixture tree with real imports). */
+  src?: string;
+};
+
+/** Builds the unpacked extension into distDir/<browser> and packs it as distDir/passmgr-<browser>.zip. */
 export async function buildExtension(
   browser: Browser,
   distDir: string,
-  version: string,
-  src: string = SRC,
+  { version, serverUrl, src = SRC }: BuildOptions,
 ): Promise<{ outDir: string; zipPath: string }> {
   const outDir = path.join(distDir, browser);
   const zipPath = path.join(distDir, `passmgr-${browser}.zip`);
+  const manifest = createManifest(browser, version, serverUrl);
 
   await mkdir(distDir, { recursive: true });
-  await build(pagesConfig(browser, src, outDir));
-  await build(contentConfig(src, outDir));
-  await writeFile(
-    path.join(outDir, "manifest.json"),
-    `${JSON.stringify(createManifest(browser, version), null, 2)}\n`,
-  );
+  await build(pagesConfig(browser, src, outDir, serverUrl));
+  await build(contentConfig(src, outDir, serverUrl));
+  if (needsOffscreen(browser)) {
+    const problems = await serviceWorkerProblems(outDir, ENTRY.background);
+    if (problems.length > 0)
+      throw new Error(`The ${browser} service worker can't load:\n${problems.join("\n")}`);
+  }
+  await writeFile(path.join(outDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   await zipDirectory(outDir, zipPath);
   return { outDir, zipPath };
 }

@@ -1,0 +1,280 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { HostReply, HostRequest, UnlockedState, VaultStatus } from "../shared/protocol";
+import { AUTO_LOCK_ALARM, type BackgroundApi, createBackground, type HostLink } from "./controller";
+
+const AUTO_LOCK_MS = 15 * 60_000;
+const UNLOCKED: UnlockedState = {
+  profileId: "p1",
+  bundle: {
+    accountKeyB64: "a2V5",
+    server: { sessionId: "s1", authKeyB64: "YQ==", authSaltB64: "cw==" },
+  },
+};
+const locked: VaultStatus = { unlocked: false, activeProfileId: "p1", profiles: [] };
+const open: VaultStatus = { unlocked: true, mode: "online", activeProfileId: "p1", profiles: [] };
+
+function fakeApi() {
+  const session = new Map<string, unknown>();
+  const alarms = new Map<string, number>();
+  const clock = { now: 1_000 };
+  const api: BackgroundApi = {
+    session: {
+      get: async (key) => (session.has(key) ? { [key]: structuredClone(session.get(key)) } : {}),
+      set: async (items) => {
+        for (const [k, v] of Object.entries(items)) session.set(k, structuredClone(v));
+      },
+      remove: async (key) => {
+        session.delete(key);
+      },
+    },
+    alarms: {
+      create: (name, { when }) => {
+        alarms.set(name, when);
+      },
+      clear: async (name) => alarms.delete(name),
+    },
+    now: () => clock.now,
+  };
+  return { api, session, alarms, clock };
+}
+
+/** A host whose vault opens with "right" and stays open until locked; restarts locked. */
+function fakeHost() {
+  const state = { running: false, unlocked: null as UnlockedState | null, seq: 0 };
+  const calls: HostRequest[] = [];
+  const reply = (error?: HostReply["error"]): HostReply => ({
+    status: state.unlocked ? open : locked,
+    unlocked: state.unlocked,
+    seq: state.seq,
+    ...(error && { error }),
+  });
+  const link: HostLink = {
+    running: async () => state.running,
+    start: async () => {
+      state.running = true;
+      state.unlocked = null;
+      state.seq = 0;
+    },
+    call: async (request) => {
+      calls.push(request);
+      switch (request.type) {
+        case "unlock":
+        case "signIn":
+          if (request.password !== "right") return reply("failed");
+          state.unlocked = UNLOCKED;
+          return reply();
+        case "restore":
+          state.unlocked = request.unlocked;
+          return reply();
+        case "lock":
+          state.unlocked = null;
+          return reply();
+        default:
+          return reply();
+      }
+    },
+  };
+  return { link, state, calls };
+}
+
+let env: ReturnType<typeof fakeApi>;
+let host: ReturnType<typeof fakeHost>;
+let background: ReturnType<typeof createBackground>;
+
+beforeEach(() => {
+  env = fakeApi();
+  host = fakeHost();
+  background = createBackground(env.api, host.link, AUTO_LOCK_MS);
+});
+
+const unlock = (password = "right") =>
+  background.handlePopup({ type: "unlock", profileId: "p1", password });
+
+describe("background", () => {
+  it("keeps the unlocked state in storage.session and arms the auto-lock, never handing it to the popup", async () => {
+    const reply = await unlock();
+
+    expect(reply).toEqual({ status: open });
+    expect(env.session.get("unlocked")).toEqual({
+      unlocked: UNLOCKED,
+      lockAt: 1_000 + AUTO_LOCK_MS,
+    });
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(1_000 + AUTO_LOCK_MS);
+  });
+
+  it("stores nothing for a failed unlock and passes the error on", async () => {
+    expect(await unlock("wrong")).toEqual({ status: locked, error: "failed" });
+    expect(env.session.size).toBe(0);
+    expect(env.alarms.size).toBe(0);
+  });
+
+  it("reopens the vault in a host that was stopped (offscreen closed, event page unloaded)", async () => {
+    await unlock();
+    host.state.running = false;
+    host.state.unlocked = null;
+
+    const reply = await background.handlePopup({ type: "status" });
+
+    expect(host.calls.at(-2)).toEqual({ type: "restore", unlocked: UNLOCKED });
+    expect(reply.status.unlocked).toBe(true);
+  });
+
+  it("survives the background being stopped: a new one reads the state back", async () => {
+    await unlock();
+    host.state.running = false;
+    host.state.unlocked = null;
+    const restarted = createBackground(env.api, host.link, AUTO_LOCK_MS);
+
+    expect((await restarted.handlePopup({ type: "status" })).status.unlocked).toBe(true);
+  });
+
+  it("forgets a state the host can't reopen", async () => {
+    await unlock();
+    host.state.running = false;
+    const link: HostLink = {
+      ...host.link,
+      call: async (request) =>
+        request.type === "restore"
+          ? { status: locked, unlocked: null, seq: 0 }
+          : await host.link.call(request),
+    };
+    const reply = await createBackground(env.api, link, AUTO_LOCK_MS).handlePopup({
+      type: "status",
+    });
+
+    expect(reply.status.unlocked).toBe(false);
+    expect(env.session.size).toBe(0);
+  });
+
+  it("locks when the auto-lock alarm fires", async () => {
+    await unlock();
+    env.clock.now += AUTO_LOCK_MS;
+
+    await background.alarm(AUTO_LOCK_ALARM);
+
+    expect(host.state.unlocked).toBeNull();
+    expect(env.session.size).toBe(0);
+    expect(env.alarms.size).toBe(0);
+  });
+
+  it("restarts the timer on popup use, so an earlier alarm doesn't lock", async () => {
+    await unlock();
+    env.clock.now += AUTO_LOCK_MS - 1;
+    await background.handlePopup({ type: "status" });
+
+    await background.alarm(AUTO_LOCK_ALARM);
+
+    expect(host.state.unlocked).toEqual(UNLOCKED);
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(env.clock.now + AUTO_LOCK_MS);
+  });
+
+  it("locks before answering when the alarm was missed", async () => {
+    await unlock();
+    env.clock.now += AUTO_LOCK_MS + 1;
+
+    const reply = await background.handlePopup({ type: "status" });
+
+    expect(reply.status.unlocked).toBe(false);
+    expect(host.calls).toContainEqual({ type: "lock" });
+  });
+
+  it("ignores other alarms", async () => {
+    await unlock();
+    env.clock.now += AUTO_LOCK_MS;
+    await background.alarm("something-else");
+    expect(host.state.unlocked).toEqual(UNLOCKED);
+  });
+
+  it("locks on request", async () => {
+    await unlock();
+    const reply = await background.handlePopup({ type: "lock" });
+
+    expect(reply.status.unlocked).toBe(false);
+    expect(env.session.size).toBe(0);
+  });
+
+  it("forgets everything of a previous browser run on startup", async () => {
+    await unlock();
+    await background.startup();
+    expect(env.session.size).toBe(0);
+    expect(env.alarms.size).toBe(0);
+  });
+
+  it("takes the host's own changes without extending the timer, and drops them once locked", async () => {
+    await unlock();
+    const offline = { ...UNLOCKED, bundle: { accountKeyB64: UNLOCKED.bundle.accountKeyB64 } };
+    env.clock.now += 60_000;
+
+    await background.hostChanged(offline, 1);
+    expect(env.session.get("unlocked")).toEqual({
+      unlocked: offline,
+      lockAt: 1_000 + AUTO_LOCK_MS,
+    });
+
+    await background.hostChanged(null, 2);
+    expect(env.session.size).toBe(0);
+    await background.hostChanged(UNLOCKED, 3);
+    expect(env.session.size).toBe(0);
+  });
+
+  it("drops a host report the reply of a sign-in it queued behind already covers", async () => {
+    await unlock();
+    const reports: Promise<void>[] = [];
+    // Unlocking another profile: the host locks the open one first and reports it mid-request.
+    const switching: HostLink = {
+      ...host.link,
+      call: async (request) => {
+        if (request.type !== "unlock") return await host.link.call(request);
+        host.state.seq += 1;
+        host.state.unlocked = null;
+        reports.push(background.hostChanged(null, host.state.seq));
+        const other = { ...UNLOCKED, profileId: "p2" };
+        await host.link.call(request);
+        host.state.unlocked = other;
+        host.state.seq += 1;
+        reports.push(background.hostChanged(other, host.state.seq));
+        return { status: open, unlocked: other, seq: host.state.seq - 1 };
+      },
+    };
+    background = createBackground(env.api, switching, AUTO_LOCK_MS);
+
+    await background.handlePopup({ type: "unlock", profileId: "p2", password: "right" });
+    await Promise.all(reports);
+
+    expect(env.session.get("unlocked")).toMatchObject({ unlocked: { profileId: "p2" } });
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(1_000 + AUTO_LOCK_MS);
+  });
+
+  it("ignores a host report older than the last one it took", async () => {
+    await unlock();
+    const offline = { ...UNLOCKED, bundle: { accountKeyB64: UNLOCKED.bundle.accountKeyB64 } };
+    await background.hostChanged(offline, 2);
+    await background.hostChanged(null, 1);
+    expect(env.session.get("unlocked")).toMatchObject({ unlocked: offline });
+  });
+
+  it("runs requests one at a time", async () => {
+    const order: string[] = [];
+    const slow: HostLink = {
+      ...host.link,
+      call: async (request) => {
+        order.push(`start ${request.type}`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push(`end ${request.type}`);
+        return await host.link.call(request);
+      },
+    };
+    const serial = createBackground(env.api, slow, AUTO_LOCK_MS);
+    await Promise.all([
+      serial.handlePopup({ type: "unlock", profileId: "p1", password: "right" }),
+      serial.handlePopup({ type: "status" }),
+    ]);
+    expect(order).toEqual(["start unlock", "end unlock", "start status", "end status"]);
+  });
+
+  it("does not start a host just to lock it on the alarm", async () => {
+    const start = vi.spyOn(host.link, "start");
+    await background.alarm(AUTO_LOCK_ALARM);
+    expect(start).not.toHaveBeenCalled();
+  });
+});

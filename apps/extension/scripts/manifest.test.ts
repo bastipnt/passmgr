@@ -1,25 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { createManifest, ENTRY } from "./manifest.ts";
 
+const SERVER = "https://pass.example.com/trpc";
+
 describe("createManifest", () => {
   it("runs the Chrome background as a module service worker with the offscreen permission", () => {
-    const manifest = createManifest("chrome", "1.2.3");
+    const manifest = createManifest("chrome", "1.2.3", SERVER);
     expect(manifest).toMatchObject({
       manifest_version: 3,
       version: "1.2.3",
       background: { service_worker: ENTRY.background, type: "module" },
-      permissions: ["offscreen"],
+      permissions: ["offscreen", "storage", "alarms"],
     });
     expect(manifest).not.toHaveProperty("browser_specific_settings");
   });
 
   it("runs the Firefox background as an event page script with a gecko id and no offscreen", () => {
-    const manifest = createManifest("firefox", "1.2.3");
+    const manifest = createManifest("firefox", "1.2.3", SERVER);
     expect(manifest).toMatchObject({
       manifest_version: 3,
       version: "1.2.3",
       background: { scripts: [ENTRY.background], type: "module" },
-      permissions: [],
+      permissions: ["storage", "alarms"],
       browser_specific_settings: { gecko: { id: expect.any(String) } },
     });
     expect(manifest.background).not.toHaveProperty("service_worker");
@@ -27,10 +29,24 @@ describe("createManifest", () => {
 
   it("declares the same popup and content script for both browsers", () => {
     for (const browser of ["chrome", "firefox"] as const) {
-      expect(createManifest(browser, "1.0.0")).toMatchObject({
+      expect(createManifest(browser, "1.0.0", SERVER)).toMatchObject({
         action: { default_popup: ENTRY.popup },
         content_scripts: [{ js: [ENTRY.content] }],
       });
     }
+  });
+
+  it("may fetch from the server's origin only, and lets extension pages compile WebAssembly", () => {
+    for (const browser of ["chrome", "firefox"] as const) {
+      const manifest = createManifest(browser, "1.0.0", SERVER);
+      expect(manifest.host_permissions).toEqual(["https://pass.example.com/*"]);
+      expect(manifest.content_security_policy).toEqual({
+        extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+      });
+    }
+  });
+
+  it("refuses a server URL that isn't absolute", () => {
+    expect(() => createManifest("chrome", "1.0.0", "/trpc")).toThrow();
   });
 });

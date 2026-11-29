@@ -1,0 +1,108 @@
+import type { LoginError, SecondFactorPrompt, UnlockError } from "@repo/client";
+import { logError } from "@repo/util";
+import type {
+  HostReply,
+  HostRequest,
+  SignInError,
+  UnlockedState,
+  VaultStatus,
+} from "../shared/protocol";
+
+/** What the vault host's React tree (`VaultHost`) gives the request handler. */
+export type HostDeps = {
+  /** Resolves once the profile list was read. */
+  ready: () => Promise<void>;
+  /** Resolves after React committed what the last call changed, so `status` is current. */
+  settled: () => Promise<void>;
+  status: () => VaultStatus;
+  /** The unlocked vault to keep in `storage.session`; null while locked. */
+  exportUnlocked: () => UnlockedState | null;
+  signIn: (email: string, password: string, prompt: SecondFactorPrompt) => Promise<boolean>;
+  unlock: (profileId: string, password: string, prompt: SecondFactorPrompt) => Promise<boolean>;
+  /** Why the last sign-in or unlock failed, as the client hooks recorded it. */
+  failure: () => { loginError?: LoginError; unlockError?: UnlockError };
+  restore: (unlocked: UnlockedState) => Promise<boolean>;
+  lock: () => Promise<void>;
+  /** How many unlocked-state reports the host sent so far (`HostReply.seq`). */
+  reportSeq: () => number;
+};
+
+/**
+ * The popup can't answer a prompt mid-login: it sends the code with the request. The code is
+ * tried once; asked again (wrong code) or with none, the login is cancelled and says why.
+ */
+function codePrompt(code: string | undefined) {
+  let asked = 0;
+  const prompt: SecondFactorPrompt = async ({ invalid }) => {
+    asked += 1;
+    return !invalid && code ? code : null;
+  };
+  const error = (): SignInError | undefined => {
+    if (asked === 0) return undefined;
+    if (!code) return "second_factor_required";
+    return asked > 1 ? "second_factor_invalid" : undefined;
+  };
+  return { prompt, error };
+}
+
+/** Handles the background's requests on top of `deps`. */
+export function createHostApi(deps: HostDeps) {
+  async function reply(error?: SignInError): Promise<HostReply> {
+    await deps.settled();
+    return {
+      status: deps.status(),
+      unlocked: deps.exportUnlocked(),
+      seq: deps.reportSeq(),
+      ...(error && { error }),
+    };
+  }
+
+  async function open(
+    run: (prompt: SecondFactorPrompt) => Promise<boolean>,
+    secondFactorCode: string | undefined,
+  ): Promise<HostReply> {
+    // Another account or profile: the open one locks first, as on web.
+    if (deps.exportUnlocked()) await deps.lock();
+    const code = codePrompt(secondFactorCode);
+    let opened = false;
+    try {
+      opened = await run(code.prompt);
+    } catch (e) {
+      logError("Extension sign-in failed", e);
+    }
+    if (opened) return await reply();
+    await deps.settled();
+    const { loginError, unlockError } = deps.failure();
+    return await reply(code.error() ?? loginError ?? unlockError ?? "failed");
+  }
+
+  return async function handle(request: HostRequest): Promise<HostReply> {
+    await deps.ready();
+    switch (request.type) {
+      case "status":
+        return await reply();
+      case "signIn":
+        return await open(
+          (prompt) => deps.signIn(request.email, request.password, prompt),
+          request.secondFactorCode,
+        );
+      case "unlock":
+        return await open(
+          (prompt) => deps.unlock(request.profileId, request.password, prompt),
+          request.secondFactorCode,
+        );
+      case "restore":
+        if (!deps.exportUnlocked()) {
+          try {
+            await deps.restore(request.unlocked);
+          } catch (e) {
+            logError("Restoring the unlocked vault failed", e);
+          }
+        }
+        return await reply();
+      case "lock":
+        await deps.lock();
+        return await reply();
+    }
+  };
+}

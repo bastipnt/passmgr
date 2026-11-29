@@ -86,6 +86,11 @@ Mobile: a restored session has no password in memory, so once it expires the vau
 user signs in again in `ReconnectSheet` (only attaches server auth). Its welcome screen lists the device's profiles
 (`ProfileList`: each a shortcut to its unlock, Remove all) from two profiles on; a single one is the Unlock button's.
 
+Browser extension (`apps/extension`, a client of its own): the same providers run without a UI in Chrome's offscreen
+document or Firefox's event page; the unlocked state (account key + server session) is kept in `chrome.storage.session`
+only, so it survives the browser stopping the background, and locks after the web app's default auto-lock without popup
+use and on browser close (`apps/extension/CLAUDE.md`, Vault host, unlock and lock).
+
 ## Demo vault unlock
 
 On a demo build (`docs/architecture/local-vaults.md`), the unlock of a demo profile (`DemoUnlockCard`) has no password

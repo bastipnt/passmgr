@@ -13,11 +13,24 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@types/chrome": "^0.3.7",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@repo/client": "workspace:*",
+    "@repo/crypto": "workspace:*",
+    "@repo/schema": "workspace:*",
+    "@repo/store": "workspace:*",
+    "@repo/util": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "sqlocal": "^0.18.0"
   }
 }
