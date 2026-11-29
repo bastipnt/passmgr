@@ -34,8 +34,8 @@ pnpm --filter mobile start     # Expo dev server
 
 ### Testing
 
-Tests use **Vitest** (`pnpm --filter <name> test`, or `test:watch`). Configured in `server`, `web`, and packages
-`crypto`, `schema`, `db`, `store`, `ui`, `ui-shared`. Test files live in `test/` dirs or alongside source as
+Tests use **Vitest** (`pnpm --filter <name> test`, or `test:watch`). Configured in `server`, `web`, `extension`, and
+packages `crypto`, `schema`, `db`, `store`, `ui`, `ui-shared`. Test files live in `test/` dirs or alongside source as
 `*.test.ts`.
 Web E2E (Playwright): `pnpm --filter web e2e`, see `apps/web/CLAUDE.md`.
 
@@ -53,6 +53,7 @@ apps/
   web/       React 19 + Vite + Tailwind CSS v4, uses wouter for routing
   mobile/    React Native + Expo, styled with Uniwind (Tailwind v4 for RN)
   server/    Fastify 5 + tRPC backend, runs with Bun
+  extension/ Browser extension (Manifest V3, Chrome + Firefox), built with Vite
 packages/
   client/    Shared React hooks for auth (useLogin, useRegistration) + tRPC client setup
   crypto/    All cryptographic primitives (@noble/hashes, @noble/ciphers)
@@ -75,6 +76,7 @@ Nested `CLAUDE.md` files load when you work in their directory:
 - `apps/mobile/CLAUDE.md` — Uniwind styling, fonts, scroll title and sticky labels, tab stacks, auto-lock, record
   stream (SSE), autofill, share extension, error handling
 - `apps/server/CLAUDE.md` — request signing, tRPC routers, ops routes, env vars
+- `apps/extension/CLAUDE.md` — MV3 build per browser, entry points, background lifetime, offscreen
 - `packages/store/CLAUDE.md` — on-device SQLite, migrations, transactions
 - `packages/db/CLAUDE.md` — Postgres dev reset, Drizzle beta
 - `packages/crypto/CLAUDE.md` — password KEK params, Argon2, wrap AADs

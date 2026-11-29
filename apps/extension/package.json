@@ -1,0 +1,23 @@
+{
+  "name": "extension",
+  "private": true,
+  "version": "0.0.1",
+  "description": "passmgr browser extension (Manifest V3, Chrome and Firefox)",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "lint": "oxlint --type-aware",
+    "typecheck": "tsc7 --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
