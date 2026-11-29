@@ -8,7 +8,11 @@ import { TRPCClientError } from "@trpc/client";
 import { act, type ContextType, createElement, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { changeLocalPassword, PasswordChangeFailedError } from "../src/account/change-password";
+import {
+  changeLocalPassword,
+  PasswordChangeFailedError,
+  WrongPasswordError,
+} from "../src/account/change-password";
 import { generateLocalVault, type NewLocalVault } from "../src/account/create-local-vault";
 import { useChangePassword } from "../src/hooks/use-change-password";
 import { useSessionRestore } from "../src/hooks/use-session-restore";
@@ -16,6 +20,8 @@ import {
   type AccountLogin,
   type LoginSessionFn,
   LoginThrottledError,
+  SecondFactorCancelledError,
+  SecondFactorExpiredError,
   type SecondFactorPrompt,
 } from "../src/login";
 import { PreferencesProvider } from "../src/providers/PreferencesProvider";
@@ -233,26 +239,38 @@ describe("useChangePassword on mobile (linked)", () => {
     expect(persistedLogin().server?.sessionId).toBe("s-new");
   });
 
+  // Refused after the fresh login attached "s-fresh", or before it attached anything ("s-old" stays).
   it.each([
-    ["failed", new PasswordChangeFailedError()],
-    ["throttled", new LoginThrottledError()],
-  ])("persists the attached session again when the change is refused (%s)", async (error, e) => {
-    const app = await launch();
-    await signIn(app);
-    const refuse = changeAccountPassword.getMockImplementation()!;
-    changeAccountPassword.mockImplementation(async (...args: unknown[]) => {
-      await refuse(...args);
-      throw e;
-    });
+    ["PasswordChangeFailedError", "failed", new PasswordChangeFailedError(), "s-fresh"],
+    ["LoginThrottledError", "throttled", new LoginThrottledError(), "s-fresh"],
+    ["WrongPasswordError", "wrong_password", new WrongPasswordError(), "s-old"],
+    ["SecondFactorCancelledError", "second_factor", new SecondFactorCancelledError(), "s-old"],
+    ["SecondFactorExpiredError", "second_factor", new SecondFactorExpiredError(), "s-old"],
+  ])(
+    "persists the attached session again when the change is refused (%s)",
+    async (_name, error, e, sessionId) => {
+      const app = await launch();
+      await signIn(app);
+      const refuseAfterAttach = changeAccountPassword.getMockImplementation()!;
+      let persistedAtRefusal: ReturnType<typeof persistedLogin> | undefined;
+      changeAccountPassword.mockImplementation(async (...args: unknown[]) => {
+        if (sessionId === "s-fresh") await refuseAfterAttach(...args);
+        else await (args[7] as () => Promise<void>)();
+        persistedAtRefusal = persistedLogin();
+        throw e;
+      });
 
-    expect(await act(() => app.change.changePassword(PASSWORD, NEW_PASSWORD))).toBe(false);
+      expect(await act(() => app.change.changePassword(PASSWORD, NEW_PASSWORD))).toBe(false);
 
-    expect(app.change.changeError).toBe(error);
-    expect(persistedAtFinish?.server).toBeUndefined();
-    expect(app.session.mode).toBe("online");
-    expect(persistedLogin().server?.sessionId).toBe("s-fresh");
-    expect(loginWithOpaquePassword).not.toHaveBeenCalled();
-  });
+      expect(app.change.changeError).toBe(error);
+      expect(persistedAtRefusal).toBeDefined();
+      expect(persistedAtRefusal?.server).toBeUndefined();
+      expect(app.session.mode).toBe("online");
+      expect(secretsStore.sessionId).toBe(sessionId);
+      expect(persistedLogin().server?.sessionId).toBe(sessionId);
+      expect(loginWithOpaquePassword).not.toHaveBeenCalled();
+    },
+  );
 
   it("restores offline on the next launch when attaching the fresh session failed", async () => {
     const app = await launch();
