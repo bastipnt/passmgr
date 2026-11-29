@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostReply, HostRequest, UnlockedState, VaultStatus } from "../shared/protocol";
-import { AUTO_LOCK_ALARM, type BackgroundApi, createBackground, type HostLink } from "./controller";
+import {
+  AUTO_LOCK_ALARM,
+  type BackgroundApi,
+  CLIPBOARD_CLEAR_ALARM,
+  createBackground,
+  type HostLink,
+} from "./controller";
 
 const AUTO_LOCK_MS = 15 * 60_000;
+const CLIPBOARD_CLEAR_MS = 30_000;
 const UNLOCKED: UnlockedState = {
   profileId: "p1",
   bundle: {
@@ -32,6 +39,8 @@ function fakeApi() {
         alarms.set(name, when);
       },
       clear: async (name) => alarms.delete(name),
+      get: async (name) =>
+        alarms.has(name) ? { name, scheduledTime: alarms.get(name) } : undefined,
     },
     now: () => clock.now,
   };
@@ -69,6 +78,13 @@ function fakeHost() {
         case "lock":
           state.unlocked = null;
           return reply();
+        case "logins":
+          return {
+            ...reply(),
+            logins: { suggested: [], results: [{ recordId: "r1", title: "Mail" }] },
+          };
+        case "credentials":
+          return { ...reply(), credentials: { username: "me", password: "pw" } };
         default:
           return reply();
       }
@@ -84,7 +100,7 @@ let background: ReturnType<typeof createBackground>;
 beforeEach(() => {
   env = fakeApi();
   host = fakeHost();
-  background = createBackground(env.api, host.link, AUTO_LOCK_MS);
+  background = createBackground(env.api, host.link, AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS);
 });
 
 const unlock = (password = "right") =>
@@ -123,7 +139,7 @@ describe("background", () => {
     await unlock();
     host.state.running = false;
     host.state.unlocked = null;
-    const restarted = createBackground(env.api, host.link, AUTO_LOCK_MS);
+    const restarted = createBackground(env.api, host.link, AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS);
 
     expect((await restarted.handlePopup({ type: "status" })).status.unlocked).toBe(true);
   });
@@ -138,7 +154,12 @@ describe("background", () => {
           ? { status: locked, unlocked: null, seq: 0 }
           : await host.link.call(request),
     };
-    const reply = await createBackground(env.api, link, AUTO_LOCK_MS).handlePopup({
+    const reply = await createBackground(
+      env.api,
+      link,
+      AUTO_LOCK_MS,
+      CLIPBOARD_CLEAR_MS,
+    ).handlePopup({
       type: "status",
     });
 
@@ -236,7 +257,7 @@ describe("background", () => {
         return { status: open, unlocked: other, seq: host.state.seq - 1 };
       },
     };
-    background = createBackground(env.api, switching, AUTO_LOCK_MS);
+    background = createBackground(env.api, switching, AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS);
 
     await background.handlePopup({ type: "unlock", profileId: "p2", password: "right" });
     await Promise.all(reports);
@@ -264,7 +285,7 @@ describe("background", () => {
         return await host.link.call(request);
       },
     };
-    const serial = createBackground(env.api, slow, AUTO_LOCK_MS);
+    const serial = createBackground(env.api, slow, AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS);
     await Promise.all([
       serial.handlePopup({ type: "unlock", profileId: "p1", password: "right" }),
       serial.handlePopup({ type: "status" }),
@@ -276,5 +297,92 @@ describe("background", () => {
     const start = vi.spyOn(host.link, "start");
     await background.alarm(AUTO_LOCK_ALARM);
     expect(start).not.toHaveBeenCalled();
+  });
+});
+
+const copyPassword = () =>
+  background.handlePopup({ type: "credentials", recordId: "r1", purpose: "copyPassword" });
+
+describe("logins and the clipboard", () => {
+  it("passes the host's logins and credentials on, never the unlocked state", async () => {
+    await unlock();
+    expect(await background.handlePopup({ type: "logins", query: "" })).toEqual({
+      status: open,
+      logins: { suggested: [], results: [{ recordId: "r1", title: "Mail" }] },
+    });
+    expect(
+      await background.handlePopup({ type: "credentials", recordId: "r1", purpose: "fill" }),
+    ).toEqual({
+      status: open,
+      credentials: { username: "me", password: "pw" },
+    });
+  });
+
+  it("arms the clipboard clear before it hands out a password to copy", async () => {
+    await unlock();
+    const armed: boolean[] = [];
+    const watching: HostLink = {
+      ...host.link,
+      call: async (request) => {
+        if (request.type === "credentials") armed.push(env.alarms.has(CLIPBOARD_CLEAR_ALARM));
+        return await host.link.call(request);
+      },
+    };
+    background = createBackground(env.api, watching, AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS);
+
+    await background.handlePopup({ type: "credentials", recordId: "r1", purpose: "copyPassword" });
+
+    expect(armed).toEqual([true]);
+    expect(env.alarms.get(CLIPBOARD_CLEAR_ALARM)).toBe(1_000 + CLIPBOARD_CLEAR_MS);
+  });
+
+  it("arms no clear for a fill or a username copy", async () => {
+    await unlock();
+    await background.handlePopup({ type: "credentials", recordId: "r1", purpose: "fill" });
+    await background.handlePopup({ type: "credentials", recordId: "r1", purpose: "copyUsername" });
+    expect(env.alarms.has(CLIPBOARD_CLEAR_ALARM)).toBe(false);
+  });
+
+  it("clears the clipboard in the host when the alarm fires, starting a stopped one", async () => {
+    await copyPassword();
+    host.state.running = false;
+
+    await background.alarm(CLIPBOARD_CLEAR_ALARM);
+
+    expect(host.state.running).toBe(true);
+    expect(host.calls.at(-1)).toEqual({ type: "clearClipboard" });
+    expect(env.alarms.has(CLIPBOARD_CLEAR_ALARM)).toBe(false);
+  });
+
+  it("clears a pending copy at once on lock", async () => {
+    await unlock();
+    await copyPassword();
+
+    await background.handlePopup({ type: "lock" });
+
+    expect(host.calls).toContainEqual({ type: "clearClipboard" });
+    expect(env.alarms.has(CLIPBOARD_CLEAR_ALARM)).toBe(false);
+  });
+
+  it("clears a copy still pending from the last browser run on startup", async () => {
+    await unlock();
+    await copyPassword();
+    host.state.running = false;
+
+    await background.startup();
+
+    expect(host.calls.at(-1)).toEqual({ type: "clearClipboard" });
+    expect(env.alarms.size).toBe(0);
+  });
+
+  it("starts no host on startup without a pending copy", async () => {
+    await background.startup();
+    expect(host.state.running).toBe(false);
+  });
+
+  it("leaves the clipboard alone on lock without a pending copy", async () => {
+    await unlock();
+    await background.handlePopup({ type: "lock" });
+    expect(host.calls).not.toContainEqual({ type: "clearClipboard" });
   });
 });

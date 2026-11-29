@@ -96,6 +96,9 @@ unread. A lock runs the pending clear at once (`flushClipboardClear`; web before
 timer). Lint enforces the single path: `no-restricted-properties` on `writeText` (`.oxlintrc.base.json`), and on
 mobile `no-restricted-imports` of `expo-clipboard` outside `lib/clipboard.ts`.
 Non-secret copies (error details) use the platform clipboard's plain `write`, without the auto-clear.
+The browser extension's popup closes before a timer could fire: it copies with `copyToClipboard` and leaves the clear to
+a background alarm, armed before the password is handed to the popup (`apps/extension/CLAUDE.md`, "Popup: search,
+copy and fill").
 
 ## Duplicate
 

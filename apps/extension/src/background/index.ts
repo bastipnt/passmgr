@@ -3,7 +3,7 @@
 import { ENTRY } from "../shared/entry";
 import { type HostReply, isHostReply } from "../shared/protocol";
 import { createBackground, type HostLink } from "./controller";
-import { AUTO_LOCK_MS, chromeBackgroundApi, listen } from "./runtime";
+import { AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS, chromeBackgroundApi, listen } from "./runtime";
 
 let creating: Promise<void> | null = null;
 
@@ -18,8 +18,9 @@ const offscreenHost: HostLink = {
     creating ??= chrome.offscreen
       .createDocument({
         url: ENTRY.offscreen,
-        reasons: [chrome.offscreen.Reason.WORKERS],
-        justification: "Runs the vault: SQLite in a worker (OPFS), key derivation and sync.",
+        reasons: [chrome.offscreen.Reason.WORKERS, chrome.offscreen.Reason.CLIPBOARD],
+        justification:
+          "Runs the vault: SQLite in a worker (OPFS), key derivation and sync; clears a copied password.",
       })
       .finally(() => {
         creating = null;
@@ -33,4 +34,4 @@ const offscreenHost: HostLink = {
   },
 };
 
-listen(createBackground(chromeBackgroundApi(), offscreenHost, AUTO_LOCK_MS));
+listen(createBackground(chromeBackgroundApi(), offscreenHost, AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS));

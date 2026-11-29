@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isHostReply, isPopupMessage, isPopupRequest, isUnlockedChangedMessage } from "./protocol";
+import {
+  isFillMessage,
+  isHostReply,
+  isPopupMessage,
+  isPopupRequest,
+  isUnlockedChangedMessage,
+} from "./protocol";
 
 describe("isPopupRequest", () => {
   it.each([
@@ -9,6 +15,11 @@ describe("isPopupRequest", () => {
     { type: "signIn", email: "a@example.com", password: "pw", secondFactorCode: "123456" },
     { type: "unlock", profileId: "p1", password: "pw" },
     { type: "unlock", profileId: "p1", password: "pw", secondFactorCode: "123456" },
+    { type: "logins", query: "" },
+    { type: "logins", query: "mail", pageUrl: "https://example.com/login" },
+    { type: "credentials", recordId: "r1", purpose: "fill" },
+    { type: "credentials", recordId: "r1", purpose: "copyUsername" },
+    { type: "credentials", recordId: "r1", purpose: "copyPassword" },
   ])("accepts %o", (request) => {
     expect(isPopupRequest(request)).toBe(true);
   });
@@ -21,6 +32,13 @@ describe("isPopupRequest", () => {
     ["a field of the wrong type", { type: "unlock", profileId: 1, password: "pw" }],
     ["a wrong code type", { type: "unlock", profileId: "p1", password: "pw", secondFactorCode: 1 }],
     ["an extra field", { type: "status", unlocked: { profileId: "p1", bundle: {} } }],
+    ["a host-only clipboard clear", { type: "clearClipboard" }],
+    ["a search without a query", { type: "logins", pageUrl: "https://example.com" }],
+    ["a page URL that isn't text", { type: "logins", query: "", pageUrl: 1 }],
+    ["credentials without a record", { type: "credentials", purpose: "fill" }],
+    ["credentials without a purpose", { type: "credentials", recordId: "r1" }],
+    ["credentials for another purpose", { type: "credentials", recordId: "r1", purpose: "export" }],
+    ["the old copy report", { type: "copied", secret: true }],
     ["no type", {}],
     ["not an object", "status"],
   ])("rejects %s", (_, request) => {
@@ -37,6 +55,23 @@ describe("isPopupMessage", () => {
     expect(isPopupMessage({ target: "background", request: restore })).toBe(false);
     expect(isPopupMessage({ target: "background", request: { type: "lock" } })).toBe(true);
     expect(isPopupMessage({ target: "host", request: { type: "lock" } })).toBe(false);
+  });
+});
+
+describe("isFillMessage", () => {
+  const fill = { origin: "https://example.com", username: "me", password: "pw" };
+
+  it("takes one login for one origin", () => {
+    expect(isFillMessage({ target: "content", fill })).toBe(true);
+  });
+
+  it.each([
+    ["another target", { target: "background", fill }],
+    ["no origin", { target: "content", fill: { username: "me", password: "pw" } }],
+    ["a password that isn't text", { target: "content", fill: { ...fill, password: 1 } }],
+    ["no fill", { target: "content" }],
+  ])("rejects %s", (_, message) => {
+    expect(isFillMessage(message)).toBe(false);
   });
 });
 

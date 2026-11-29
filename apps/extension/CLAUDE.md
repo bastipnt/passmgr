@@ -29,8 +29,8 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
 ```
 background/  service worker (Chrome, index.ts) / event page (Firefox, event-page.ts): lock timer, storage.session
 host/        the vault host: the web app's providers without a UI (VaultHost) behind a request handler (host-api)
-popup/       action popup page (asks the background, never the host)
-content/     content script, injected into http(s) pages
+popup/       action popup page, React (asks the background, never the host): unlock, search, copy, fill
+content/     content script, injected into http(s) pages: fills the one login the popup sends
 offscreen/   offscreen document, Chrome only: runs the vault host
 shared/      message protocol and entry paths
 ```
@@ -39,8 +39,9 @@ shared/      message protocol and entry paths
 
 The extension is a client of its own (own profiles in SQLocal, own server session, own sync), on the same
 `@repo/client` providers as the web app: `host/VaultHost.tsx` mounts `SessionProvider` / `ClientProvider` /
-`StoreProvider` without a UI, and `HostBridge` maps the background's requests (`HostRequest`: status, sign in, unlock,
-lock, restore) onto `signInToAccount`, `useUnlock` and `useLock`. Sync and live updates run as on web, while the mode
+`StoreProvider` / `RecordsProvider` without a UI, and `HostBridge` maps the background's requests (`HostRequest`:
+status, sign in, unlock, lock, restore, logins, credentials, clear clipboard) onto `signInToAccount`, `useUnlock`,
+`useLock` and the decrypted records. Sync and live updates run as on web, while the mode
 is `online`. The host runs where there is a DOM and workers: Chrome's offscreen document (reason `WORKERS`), created by
 the background on demand; Firefox's event page itself. The popup only talks to the background (`askBackground`); only
 extension pages are answered (`isExtensionPage`), never a content script, and from the popup only its own request
@@ -58,10 +59,39 @@ types and fields (`isPopupRequest`): a `restore` comes from the background alone
 - **Auto-lock.** `AUTO_LOCK_MS` (the web app's default, `AUTO_LOCK_PREFERENCE.fallback`) after the popup was last used:
   a `chrome.alarms` alarm, and the stored `lockAt` checked on every request in case the alarm was missed. Locking
   clears `storage.session`, ends the server session (best-effort) and wipes the host's keys. Browser close locks: both
-  `storage.session` and the host are gone (`runtime.onStartup` clears anything left).
+  `storage.session` and the host are gone (`runtime.onStartup` clears anything left, and the clipboard if a clear was
+  still pending: Chrome keeps alarms across a restart). The manifest asks for Chrome 120, whose alarms fire after 30 s.
 - One request at a time in the background (`createBackground`), so a lock never interleaves with an unlock. The
   host numbers its own reports (`seq`) and every reply says how many it had sent; the background drops a report the
   last reply covers (e.g. the lock that opens a sign-in, queued behind it).
+
+## Popup: search, copy and fill
+
+- **Logins.** The popup asks for `logins` (query, the current tab's URL): the host answers with `listLogins`
+  (`host/logins.ts`): the logins for the tab (`@repo/client` `loginsForPage`: a website on the page's host or a domain
+  above it, `hostCoversPage`) and the search's results (the web app's `matchRecords`; all A–Z without a query), at most
+  `LOGIN_LIST_LIMIT` each, never a password. Each says whether it fits the tab (`fitsPage`, `loginFitsPage`: a covering
+  host, and on an http page a website saved as `http://`). A password leaves the host only for one chosen login
+  (`credentials` with its `purpose`), for a copy or a fill. The tab's URL is readable through `activeTab` (the click
+  that opened the popup).
+- **Copy.** The popup writes the clipboard itself (`popup/clipboard.ts`, `copyToClipboard` without a clear): it closes
+  on the click that pastes, so it can't hold a timer. The background arms the `CLIPBOARD_CLEAR_ALARM`
+  (`CLIPBOARD_CLEAR_MS`, the web app's default, `CLIPBOARD_CLEAR_PREFERENCE.fallback`) when it serves a password for a
+  copy (`purpose: "copyPassword"`), before the password leaves, so a popup closed mid-copy still gets it cleared. A
+  username copy arms nothing and leaves a pending clear in place. The alarm, or a lock with one pending, has the host
+  clear the clipboard (`host/clipboard.ts`: a `copy` command, as a page without focus can't use `navigator.clipboard`;
+  `clipboardWrite`, Chrome's offscreen reason `CLIPBOARD`). It can't read the clipboard back, so it clears unread, newer
+  content too.
+- **Fill.** Only the tab's top frame, only on a click. A login that doesn't fit the tab (`fitsPage` false: a lookalike
+  host found by search, an https login on an http page) fills only after the user confirms it. The popup checks the
+  content script may run on the page (`permissions.contains`; Firefox and Chrome's "on click" site access can withhold
+  it) and else offers "Allow on this site" (`permissions.request`, straight from the click), then asks the host for that
+  one login and sends it to the content script (`FillMessage`, `tabs.sendMessage`, frame 0) with the origin the popup
+  saw. The content script takes it only from an extension page (`isExtensionPage`), fills only when the page still has
+  that origin (`handleFill`), and sends nothing back but whether it filled or why not (no form, or the page `moved`:
+  the popup says to open it again) (`content/fill.ts`: the current password field, the username field marked as such or
+  the text field before it; a username-first form gets the username). It never asks the background anything. A tab
+  opened before the content script could run there has none: the popup says to reload.
 
 ## MV3 constraints
 

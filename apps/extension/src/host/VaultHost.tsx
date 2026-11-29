@@ -5,6 +5,7 @@ import {
   PreferencesProvider,
   type PreferencesStore,
   profileLabel,
+  RecordsProvider,
   SessionContext,
   SessionProvider,
   StoreProvider,
@@ -12,6 +13,7 @@ import {
   useAutoReconnect,
   useLock,
   useLogin,
+  useRecordsContext,
   useStore,
   useTRPCClient,
   useUnlock,
@@ -29,6 +31,7 @@ import {
   useState,
 } from "react";
 import type { UnlockedState } from "../shared/protocol";
+import { clearClipboard } from "./clipboard";
 import type { HostDeps } from "./host-api";
 import { createUnlockedReporter, trackServerSession } from "./unlocked-report";
 
@@ -76,10 +79,19 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
   const { loginUser, loginError } = useLogin();
   const lock = useLock();
   const trpc = useTRPCClient();
+  const records = useRecordsContext();
   useAutoReconnect();
 
-  const latest = useRef({ store, session, unlock, unlockLocal, unlockByEmail, unlockError });
-  latest.current = { store, session, unlock, unlockLocal, unlockByEmail, unlockError };
+  const latest = useRef({
+    store,
+    session,
+    unlock,
+    unlockLocal,
+    unlockByEmail,
+    unlockError,
+    records,
+  });
+  latest.current = { store, session, unlock, unlockLocal, unlockByEmail, unlockError, records };
   const login = useRef({ loginUser, loginError, lock, trpc });
   login.current = { loginUser, loginError, lock, trpc };
 
@@ -183,6 +195,17 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
         login.current.lock();
       },
       reportSeq: () => reportSeq.current,
+      records: async () => {
+        // Right after an unlock the records are still being decrypted.
+        await when(
+          () => !latest.current.session.vaultUnlocked || latest.current.records.ready,
+          false,
+        );
+        return latest.current.records.records;
+      },
+      clearClipboard: () => {
+        if (!clearClipboard()) logError("Clearing the clipboard failed");
+      },
     });
   }, []);
 
@@ -220,7 +243,9 @@ export function VaultHost(props: BridgeProps) {
         <TrackServerSession>
           <ClientProvider serverUrl={SERVER_URL} deviceName={DEVICE_NAME}>
             <StoreProvider profiles={profiles} biometricSupport={async () => false}>
-              <HostBridge {...props} />
+              <RecordsProvider>
+                <HostBridge {...props} />
+              </RecordsProvider>
             </StoreProvider>
           </ClientProvider>
         </TrackServerSession>

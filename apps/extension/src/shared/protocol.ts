@@ -27,14 +27,43 @@ export type SignInError =
   | "second_factor_required"
   | "second_factor_invalid";
 
+/**
+ * A login as the popup lists it: never its password. `fitsPage`: a website of it fits the current
+ * tab (`loginFitsPage`), so a fill needs no confirm.
+ */
+export type LoginItem = {
+  recordId: string;
+  title: string;
+  username?: string;
+  host?: string;
+  fitsPage?: boolean;
+};
+
+/** `suggested`: the logins for the current tab's website; `results`: the search's (all, A–Z, without one). */
+export type LoginList = { suggested: LoginItem[]; results: LoginItem[] };
+
+/** One login's username and password, asked for a copy or a fill. */
+export type Credentials = { username: string; password: string };
+
+/** What the popup asks a login's credentials for: a password copy arms the clipboard clear first. */
+export type CredentialsPurpose = "fill" | "copyUsername" | "copyPassword";
+
 /** What the popup asks the background. */
 export type PopupRequest =
   | { type: "status" }
   | { type: "signIn"; email: string; password: string; secondFactorCode?: string }
   | { type: "unlock"; profileId: string; password: string; secondFactorCode?: string }
-  | { type: "lock" };
+  | { type: "lock" }
+  | { type: "logins"; query: string; pageUrl?: string }
+  | { type: "credentials"; recordId: string; purpose: CredentialsPurpose };
 
-export type PopupReply = { status: VaultStatus; error?: SignInError };
+export type PopupReply = {
+  status: VaultStatus;
+  error?: SignInError;
+  logins?: LoginList;
+  /** Missing for a login that isn't in the open vault. */
+  credentials?: Credentials;
+};
 
 /**
  * The unlocked vault as the background keeps it in `storage.session` (memory only): the profile and
@@ -43,7 +72,10 @@ export type PopupReply = { status: VaultStatus; error?: SignInError };
 export type UnlockedState = { profileId: string; bundle: LoginBundle };
 
 /** What the background asks the vault host (offscreen document on Chrome, event page on Firefox). */
-export type HostRequest = PopupRequest | { type: "restore"; unlocked: UnlockedState };
+export type HostRequest =
+  | PopupRequest
+  | { type: "restore"; unlocked: UnlockedState }
+  | { type: "clearClipboard" };
 
 /**
  * `unlocked`: the state to keep after the request, null once locked. `seq`: how many
@@ -66,15 +98,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isString = (value: unknown) => typeof value === "string";
 const isOptionalString = (value: unknown) => value === undefined || isString(value);
+const PURPOSES = new Set<unknown>([
+  "fill",
+  "copyUsername",
+  "copyPassword",
+] satisfies CredentialsPurpose[]);
 
 type FieldChecks = Record<string, (value: unknown) => boolean>;
 
-/** The popup's requests and their fields: anything else (e.g. `restore`) never reaches the host. */
+/**
+ * The popup's requests and their fields: anything else (e.g. `restore`, `clearClipboard`) never
+ * reaches the host.
+ */
 const POPUP_REQUEST_FIELDS: Record<PopupRequest["type"], FieldChecks> = {
   status: {},
   signIn: { email: isString, password: isString, secondFactorCode: isOptionalString },
   unlock: { profileId: isString, password: isString, secondFactorCode: isOptionalString },
   lock: {},
+  logins: { query: isString, pageUrl: isOptionalString },
+  credentials: { recordId: isString, purpose: (value) => PURPOSES.has(value) },
 };
 
 export function isPopupRequest(value: unknown): value is PopupRequest {
@@ -131,7 +173,22 @@ export function isHostReply(value: unknown): value is HostReply {
   );
 }
 
-type Sender = { id?: string; url?: string };
+/**
+ * The popup's fill for the content script of the tab's top frame: the one login the user chose,
+ * for the page origin the popup saw (the tab may have navigated since).
+ */
+export type FillMessage = { target: "content"; fill: Credentials & { origin: string } };
+
+/** `moved`: the tab's page no longer has the origin the popup saw, so nothing was filled. */
+export type FillReply = { filled: true } | { filled: false; reason: "no_form" | "moved" };
+
+export function isFillMessage(message: unknown): message is FillMessage {
+  if (!isRecord(message) || message.target !== "content" || !isRecord(message.fill)) return false;
+  const { origin, username, password } = message.fill;
+  return isString(origin) && isString(username) && isString(password);
+}
+
+export type Sender = { id?: string; url?: string };
 
 /**
  * Only the extension's own pages (popup, offscreen document, background) may talk to the background

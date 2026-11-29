@@ -10,6 +10,10 @@ export function needsOffscreen(browser: Browser): boolean {
   return browser === "chrome";
 }
 
+// activeTab: the popup reads the current tab's URL; clipboardWrite: the vault host clears a copied
+// password without focus.
+const PERMISSIONS = ["storage", "alarms", "activeTab", "clipboardWrite"];
+
 // SQLite (SQLocal) and Argon2 (hash-wasm) compile WebAssembly; MV3 allows nothing looser.
 export const EXTENSION_PAGES_CSP = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
 
@@ -42,15 +46,16 @@ export function createManifest(
   if (browser === "chrome") {
     return {
       ...common,
-      minimum_chrome_version: "116",
+      // 120: alarms fire after 30 s (the clipboard clear); before, after 1 min at the earliest.
+      minimum_chrome_version: "120",
       background: { service_worker: ENTRY.background, type: "module" },
-      permissions: ["offscreen", "storage", "alarms"],
+      permissions: ["offscreen", ...PERMISSIONS],
     };
   }
   return {
     ...common,
     background: { scripts: [ENTRY.background], type: "module" },
-    permissions: ["storage", "alarms"],
+    permissions: PERMISSIONS,
     browser_specific_settings: {
       gecko: { id: "passmgr@bastipnt", strict_min_version: "128.0" },
     },

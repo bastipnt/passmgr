@@ -1,4 +1,4 @@
-import { AUTO_LOCK_PREFERENCE } from "@repo/client";
+import { AUTO_LOCK_PREFERENCE, CLIPBOARD_CLEAR_PREFERENCE } from "@repo/client";
 import { logError } from "@repo/util";
 import {
   isExtensionPage,
@@ -11,6 +11,9 @@ import type { Background, BackgroundApi } from "./controller";
 /** The web app's default auto-lock: the extension locks after as long without the popup. */
 export const AUTO_LOCK_MS = AUTO_LOCK_PREFERENCE.fallback * 60_000;
 
+/** The web app's default clipboard clear; at least 30 s, Chrome's shortest alarm since 120. */
+export const CLIPBOARD_CLEAR_MS = CLIPBOARD_CLEAR_PREFERENCE.fallback * 1_000;
+
 export function chromeBackgroundApi(): BackgroundApi {
   return {
     session: {
@@ -21,6 +24,7 @@ export function chromeBackgroundApi(): BackgroundApi {
     alarms: {
       create: (name, info) => chrome.alarms.create(name, info),
       clear: (name) => chrome.alarms.clear(name),
+      get: (name) => chrome.alarms.get(name),
     },
     now: () => Date.now(),
   };

@@ -1,4 +1,5 @@
 import type { LoginError, SecondFactorPrompt, UnlockError } from "@repo/client";
+import type { DecryptedRecord } from "@repo/schema";
 import { logError } from "@repo/util";
 import type {
   HostReply,
@@ -7,6 +8,7 @@ import type {
   UnlockedState,
   VaultStatus,
 } from "../shared/protocol";
+import { listLogins, loginCredentials } from "./logins";
 
 /** What the vault host's React tree (`VaultHost`) gives the request handler. */
 export type HostDeps = {
@@ -25,6 +27,9 @@ export type HostDeps = {
   lock: () => Promise<void>;
   /** How many unlocked-state reports the host sent so far (`HostReply.seq`). */
   reportSeq: () => number;
+  /** The open vault's records once decrypted; none while locked. */
+  records: () => Promise<readonly DecryptedRecord[]>;
+  clearClipboard: () => void;
 };
 
 /**
@@ -102,6 +107,17 @@ export function createHostApi(deps: HostDeps) {
         return await reply();
       case "lock":
         await deps.lock();
+        return await reply();
+      case "logins": {
+        const logins = listLogins(await deps.records(), request.query, request.pageUrl);
+        return { ...(await reply()), logins };
+      }
+      case "credentials": {
+        const credentials = loginCredentials(await deps.records(), request.recordId);
+        return { ...(await reply()), ...(credentials && { credentials }) };
+      }
+      case "clearClipboard":
+        deps.clearClipboard();
         return await reply();
     }
   };

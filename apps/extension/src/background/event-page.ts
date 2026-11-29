@@ -2,7 +2,7 @@
 import { startHost } from "../host/start-host";
 import type { HostReply, HostRequest } from "../shared/protocol";
 import { createBackground } from "./controller";
-import { AUTO_LOCK_MS, chromeBackgroundApi, listen } from "./runtime";
+import { AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS, chromeBackgroundApi, listen } from "./runtime";
 
 let host: ((request: HostRequest) => Promise<HostReply>) | null = null;
 
@@ -21,6 +21,7 @@ const background = createBackground(
     },
   },
   AUTO_LOCK_MS,
+  CLIPBOARD_CLEAR_MS,
 );
 
 listen(background);

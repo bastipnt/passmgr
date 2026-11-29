@@ -98,6 +98,7 @@ export * from "./src/providers/StoreProvider";
 export * from "./src/records/breach-check";
 export * from "./src/records/card";
 export * from "./src/records/diff-fields";
+export * from "./src/records/login-hosts";
 export * from "./src/records/merge-record";
 export * from "./src/records/pass-monitor";
 export * from "./src/records/password-health";

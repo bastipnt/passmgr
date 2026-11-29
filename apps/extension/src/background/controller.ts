@@ -8,6 +8,7 @@ import type {
 import { isUnlockedState } from "../shared/protocol";
 
 export const AUTO_LOCK_ALARM = "passmgr-auto-lock";
+export const CLIPBOARD_CLEAR_ALARM = "passmgr-clipboard-clear";
 const STATE_KEY = "unlocked";
 
 /** The extension APIs the background uses (`chrome.storage.session`, `chrome.alarms`). */
@@ -20,6 +21,7 @@ export type BackgroundApi = {
   alarms: {
     create(name: string, info: { when: number }): Promise<void> | void;
     clear(name: string): Promise<unknown>;
+    get(name: string): Promise<unknown>;
   };
   now(): number;
 };
@@ -34,6 +36,16 @@ export type HostLink = {
 
 type Stored = { unlocked: UnlockedState; lockAt: number };
 
+/** The host's reply without the unlocked state, which never leaves the background. */
+function popupReply({ status, error, logins, credentials }: HostReply): PopupReply {
+  return {
+    status,
+    ...(error && { error }),
+    ...(logins && { logins }),
+    ...(credentials && { credentials }),
+  };
+}
+
 function isStored(value: unknown): value is Stored {
   const v = value as Partial<Stored> | undefined;
   return typeof v?.lockAt === "number" && isUnlockedState(v.unlocked);
@@ -44,9 +56,15 @@ export type Background = ReturnType<typeof createBackground>;
 /**
  * The background's state: the unlocked vault lives in the host's memory and, so a host or a
  * background that was stopped can come back unlocked, in `storage.session` (memory only, gone with
- * the browser). Locks `autoLockMs` after the popup was last used. See apps/extension/CLAUDE.md.
+ * the browser). Locks `autoLockMs` after the popup was last used, and clears a copied secret from
+ * the clipboard `clipboardClearMs` after the copy. See apps/extension/CLAUDE.md.
  */
-export function createBackground(api: BackgroundApi, host: HostLink, autoLockMs: number) {
+export function createBackground(
+  api: BackgroundApi,
+  host: HostLink,
+  autoLockMs: number,
+  clipboardClearMs: number,
+) {
   // One at a time: a lock must not interleave with an unlock writing its state.
   let queue: Promise<unknown> = Promise.resolve();
   function serial<T>(fn: () => Promise<T>): Promise<T> {
@@ -95,8 +113,24 @@ export function createBackground(api: BackgroundApi, host: HostLink, autoLockMs:
     else await forget();
   }
 
+  /**
+   * Armed before the password leaves for the popup, so a popup closed mid-copy still gets it
+   * cleared. An alarm, not a timer: the popup closes on the click that pastes, the background stops.
+   */
+  async function armClipboardClear() {
+    await api.alarms.create(CLIPBOARD_CLEAR_ALARM, { when: api.now() + clipboardClearMs });
+  }
+
+  async function clearClipboard() {
+    await api.alarms.clear(CLIPBOARD_CLEAR_ALARM);
+    await readyHost();
+    seen(await host.call({ type: "clearClipboard" }));
+  }
+
   async function lock() {
     await forget();
+    // As on web, a lock clears a pending copy at once.
+    if (await api.alarms.get(CLIPBOARD_CLEAR_ALARM)) await clearClipboard();
     if (await host.running()) seen(await host.call({ type: "lock" }));
   }
 
@@ -110,12 +144,14 @@ export function createBackground(api: BackgroundApi, host: HostLink, autoLockMs:
       // A missed alarm (the browser slept) must not leave the vault open.
       await lockIfDue();
       if (request.type === "lock") await lock();
+      if (request.type === "credentials" && request.purpose === "copyPassword")
+        await armClipboardClear();
       await readyHost();
       const reply = await host.call(request.type === "lock" ? { type: "status" } : request);
       seen(reply);
       // Every popup request is activity: it restarts the auto-lock timer.
       await keep(reply.unlocked);
-      return reply.error ? { status: reply.status, error: reply.error } : { status: reply.status };
+      return popupReply(reply);
     });
   }
 
@@ -133,6 +169,7 @@ export function createBackground(api: BackgroundApi, host: HostLink, autoLockMs:
   }
 
   async function alarm(name: string) {
+    if (name === CLIPBOARD_CLEAR_ALARM) return await serial(clearClipboard);
     if (name !== AUTO_LOCK_ALARM) return;
     await serial(async () => {
       const stored = await read();
@@ -140,9 +177,15 @@ export function createBackground(api: BackgroundApi, host: HostLink, autoLockMs:
     });
   }
 
-  /** A browser start: `storage.session` is empty already; nothing of a previous run stays. */
+  /**
+   * A browser start: `storage.session` is empty already; nothing of a previous run stays. Chrome
+   * can keep alarms across a restart: a copy still pending is cleared now, as a lock would.
+   */
   async function startup() {
-    await serial(forget);
+    await serial(async () => {
+      await forget();
+      if (await api.alarms.get(CLIPBOARD_CLEAR_ALARM)) await clearClipboard();
+    });
   }
 
   return { handlePopup, hostChanged, alarm, startup };

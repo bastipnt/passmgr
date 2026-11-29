@@ -1,9 +1,42 @@
 import type { SecondFactorPrompt } from "@repo/client";
+import type { DecryptedRecord } from "@repo/schema";
 import { describe, expect, it, vi } from "vitest";
 import type { UnlockedState, VaultStatus } from "../shared/protocol";
 import { createHostApi, type HostDeps } from "./host-api";
 
 const UNLOCKED: UnlockedState = { profileId: "p1", bundle: { accountKeyB64: "a2V5" } };
+
+function record(recordId: string, fields: Record<string, unknown>): DecryptedRecord {
+  return {
+    recordId,
+    vaultId: "v1",
+    version: 1,
+    schemaVersion: 1,
+    clientUpdatedAt: "2026-09-01T10:00:00.000Z",
+    created_at: null,
+    firstCreatedAt: null,
+    ...fields,
+  } as DecryptedRecord;
+}
+
+const RECORDS = [
+  record("mail", {
+    type: "login",
+    title: "Mail",
+    username: "me",
+    password: "pw1",
+    websites: [{ value: "https://mail.example.com" }],
+  }),
+  record("bank", {
+    type: "login",
+    title: "Bank",
+    email: "me@example.com",
+    password: "pw2",
+    websites: [{ value: "bank.example.org" }],
+  }),
+  record("work", { type: "login", title: "Work mail", username: "boss", tags: ["job"] }),
+  record("note", { type: "note", title: "Mail server notes", note: "x" }),
+];
 
 /** A host whose account takes "right", with two-factor code "123456" when `twoFactor`. */
 function fakeDeps({ twoFactor = false } = {}) {
@@ -53,6 +86,8 @@ function fakeDeps({ twoFactor = false } = {}) {
       state.unlocked = null;
     }),
     reportSeq: () => state.seq,
+    records: vi.fn(async () => (state.unlocked ? RECORDS : [])),
+    clearClipboard: vi.fn(),
   };
   return { deps, state };
 }
@@ -167,5 +202,90 @@ describe("createHostApi", () => {
     state.unlocked = UNLOCKED;
     const reply = await createHostApi(deps)({ type: "lock" });
     expect(reply).toMatchObject({ status: { unlocked: false }, unlocked: null });
+  });
+});
+
+describe("logins", () => {
+  const unlocked = () => {
+    const fake = fakeDeps();
+    fake.state.unlocked = UNLOCKED;
+    return fake;
+  };
+
+  it("lists the logins A–Z without passwords, and those for the current page", async () => {
+    const reply = await createHostApi(unlocked().deps)({
+      type: "logins",
+      query: "",
+      pageUrl: "https://mail.example.com/inbox",
+    });
+
+    expect(reply.logins).toEqual({
+      suggested: [
+        {
+          recordId: "mail",
+          title: "Mail",
+          username: "me",
+          host: "mail.example.com",
+          fitsPage: true,
+        },
+      ],
+      results: [
+        {
+          recordId: "bank",
+          title: "Bank",
+          username: "me@example.com",
+          host: "bank.example.org",
+          fitsPage: false,
+        },
+        {
+          recordId: "mail",
+          title: "Mail",
+          username: "me",
+          host: "mail.example.com",
+          fitsPage: true,
+        },
+        { recordId: "work", title: "Work mail", username: "boss", fitsPage: false },
+      ],
+    });
+    expect(JSON.stringify(reply)).not.toContain("pw1");
+  });
+
+  it("searches logins only, title matches before username and tag matches", async () => {
+    const handle = createHostApi(unlocked().deps);
+    const ids = async (query: string) =>
+      (await handle({ type: "logins", query })).logins?.results.map((item) => item.recordId);
+
+    expect(await ids("mail")).toEqual(["mail", "work"]);
+    expect(await ids("boss")).toEqual(["work"]);
+    expect(await ids("job")).toEqual(["work"]);
+    expect(await ids("nothing")).toEqual([]);
+  });
+
+  it("lists nothing while locked", async () => {
+    const reply = await createHostApi(fakeDeps().deps)({ type: "logins", query: "" });
+    expect(reply.logins).toEqual({ suggested: [], results: [] });
+    expect(reply.status.unlocked).toBe(false);
+  });
+
+  it("hands out one login's username and password", async () => {
+    const handle = createHostApi(unlocked().deps);
+    expect(
+      (await handle({ type: "credentials", recordId: "bank", purpose: "fill" })).credentials,
+    ).toEqual({
+      username: "me@example.com",
+      password: "pw2",
+    });
+    expect(
+      await handle({ type: "credentials", recordId: "note", purpose: "fill" }),
+    ).not.toHaveProperty("credentials");
+    expect(
+      await handle({ type: "credentials", recordId: "gone", purpose: "fill" }),
+    ).not.toHaveProperty("credentials");
+  });
+
+  it("clears the clipboard", async () => {
+    const { deps } = fakeDeps();
+    await createHostApi(deps)({ type: "clearClipboard" });
+    expect(deps.clearClipboard).toHaveBeenCalled();
   });
 });

@@ -1,0 +1,286 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  FillReply,
+  LoginItem,
+  PopupReply,
+  PopupRequest,
+  VaultStatus,
+} from "../shared/protocol";
+import { Popup } from "./Popup";
+import { askBackground } from "./vault-client";
+
+vi.mock("./vault-client", () => ({ askBackground: vi.fn() }));
+
+const open: VaultStatus = {
+  unlocked: true,
+  mode: "online",
+  activeProfileId: "p1",
+  profiles: [{ profileId: "p1", mode: "linked", email: "me@example.com", label: "Me" }],
+};
+const locked: VaultStatus = { ...open, unlocked: false, mode: undefined };
+
+const MAIL: LoginItem = {
+  recordId: "mail",
+  title: "Mail",
+  username: "me",
+  host: "example.com",
+  fitsPage: true,
+};
+const LOOKALIKE: LoginItem = {
+  ...MAIL,
+  recordId: "fake",
+  title: "Fake",
+  host: "examp1e.com",
+  fitsPage: false,
+};
+
+/** Every step the popup takes, in order, across the background, the browser and the clipboard. */
+let steps: string[];
+let requests: PopupRequest[];
+let status: VaultStatus;
+let permitted: boolean;
+let tabUrl: string;
+let fillReply: FillReply;
+let root: Root;
+let container: HTMLElement;
+
+function answer(request: PopupRequest): PopupReply {
+  switch (request.type) {
+    case "logins":
+      return { status, logins: { suggested: [MAIL], results: [LOOKALIKE, MAIL] } };
+    case "credentials":
+      return { status, credentials: { username: "me", password: "s3cret" } };
+    case "unlock":
+      if (request.secondFactorCode !== "123456")
+        return {
+          status,
+          error: request.secondFactorCode ? "second_factor_invalid" : "second_factor_required",
+        };
+      status = open;
+      return { status };
+    default:
+      return { status };
+  }
+}
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  steps = [];
+  requests = [];
+  status = open;
+  permitted = true;
+  tabUrl = "https://example.com/login";
+  fillReply = { filled: true };
+  vi.mocked(askBackground).mockImplementation(async (request) => {
+    requests.push(request);
+    steps.push(request.type === "credentials" ? `credentials:${request.purpose}` : request.type);
+    return answer(request);
+  });
+  vi.stubGlobal("chrome", {
+    tabs: {
+      query: async () => [{ id: 7, url: tabUrl }],
+      sendMessage: vi.fn(async () => {
+        steps.push("sendMessage");
+        return fillReply;
+      }),
+    },
+    permissions: {
+      contains: async () => {
+        steps.push("canFill");
+        return permitted;
+      },
+      request: vi.fn(async () => true),
+    },
+  });
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: {
+      writeText: vi.fn(async (text: string) => {
+        steps.push(`write:${text}`);
+      }),
+    },
+  });
+  vi.spyOn(window, "close").mockImplementation(() => undefined);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function settle() {
+  for (let i = 0; i < 5; i++)
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+}
+
+async function render() {
+  act(() => root.render(<Popup />));
+  await settle();
+}
+
+function button(name: string, scope: ParentNode = container): HTMLButtonElement {
+  const found = [...scope.querySelectorAll("button")].find(
+    (el) => el.getAttribute("aria-label") === name || el.textContent === name,
+  );
+  if (!found) throw new Error(`No button "${name}"`);
+  return found;
+}
+
+async function click(target: HTMLElement) {
+  await act(async () => target.click());
+  await settle();
+}
+
+function type(label: string, value: string) {
+  const field = [...container.querySelectorAll("label")].find((el) => el.textContent === label);
+  const input = field && document.getElementById(field.htmlFor);
+  if (!(input instanceof HTMLInputElement)) throw new Error(`No field "${label}"`);
+  act(() => {
+    // React tracks the value through the prototype's setter; the event makes it read it.
+    Reflect.set(HTMLInputElement.prototype, "value", value, input);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const suggested = () => container.querySelector<HTMLElement>("section[aria-label^='Suggested']")!;
+
+describe("copy", () => {
+  it("asks for a password copy, so the background arms the clear before handing it out", async () => {
+    await render();
+    await click(button("Copy password for Mail", suggested()));
+
+    expect(steps.slice(-2)).toEqual(["credentials:copyPassword", "write:s3cret"]);
+    expect(container.textContent).toContain("Password copied. Clears in");
+  });
+
+  it("asks for a username copy, which arms no clear", async () => {
+    await render();
+    await click(button("Copy username for Mail", suggested()));
+
+    expect(steps.slice(-2)).toEqual(["credentials:copyUsername", "write:me"]);
+    expect(requests.filter((r) => r.type === "credentials")).toEqual([
+      { type: "credentials", recordId: "mail", purpose: "copyUsername" },
+    ]);
+  });
+});
+
+describe("fill", () => {
+  it("checks the site is allowed before it asks for the login, then fills the top frame", async () => {
+    await render();
+    await click(button("Fill", suggested()));
+
+    expect(steps.slice(-3)).toEqual(["canFill", "credentials:fill", "sendMessage"]);
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      7,
+      {
+        target: "content",
+        fill: { username: "me", password: "s3cret", origin: "https://example.com" },
+      },
+      { frameId: 0 },
+    );
+    expect(window.close).toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "the tab moved to another origin",
+      { filled: false, reason: "moved" },
+      "The page changed. Open the popup again.",
+    ],
+    [
+      "the page has no sign-in form",
+      { filled: false, reason: "no_form" },
+      "No sign-in form found on this page.",
+    ],
+  ] as const)("says why nothing was filled when %s", async (_, reply, text) => {
+    fillReply = reply;
+    await render();
+    await click(button("Fill", suggested()));
+
+    expect(container.querySelector("[role=alert]")?.textContent).toBe(text);
+    expect(window.close).not.toHaveBeenCalled();
+  });
+
+  it("asks for no login on a site it may not run on, and offers to allow it", async () => {
+    permitted = false;
+    await render();
+    await click(button("Fill", suggested()));
+
+    expect(steps).not.toContain("credentials:fill");
+    expect(steps).not.toContain("sendMessage");
+    expect(container.textContent).toContain("Allow on this site");
+  });
+
+  it("fills a login whose website doesn't fit the page only after a confirm", async () => {
+    await render();
+    const results = container.querySelector<HTMLElement>("section[aria-label='All logins']")!;
+    const fake = [...results.querySelectorAll("li")].find((li) =>
+      li.textContent?.includes("Fake"),
+    )!;
+
+    await click(button("Fill", fake));
+    const dialog = container.querySelector<HTMLElement>("[role=alertdialog]");
+    expect(dialog?.textContent).toContain("Fake is saved for examp1e.com, not example.com.");
+    expect(steps).not.toContain("canFill");
+    expect(steps).not.toContain("credentials:fill");
+
+    await click(button("Cancel", dialog!));
+    expect(container.querySelector("[role=alertdialog]")).toBeNull();
+    expect(steps).not.toContain("credentials:fill");
+
+    await click(button("Fill", fake));
+    await click(button("Fill anyway"));
+    expect(steps.slice(-3)).toEqual(["canFill", "credentials:fill", "sendMessage"]);
+  });
+
+  it("asks for a confirm before filling an https login on an http page", async () => {
+    tabUrl = "http://example.com/login";
+    const insecure = { ...MAIL, fitsPage: false };
+    vi.mocked(askBackground).mockImplementation(async (request) => {
+      steps.push(request.type === "credentials" ? `credentials:${request.purpose}` : request.type);
+      return request.type === "logins"
+        ? { status, logins: { suggested: [insecure], results: [] } }
+        : answer(request);
+    });
+    await render();
+
+    await click(button("Fill", suggested()));
+    expect(container.querySelector("[role=alertdialog]")?.textContent).toContain(
+      "example.com isn't secure (http)",
+    );
+    expect(steps).not.toContain("credentials:fill");
+  });
+});
+
+describe("unlock", () => {
+  it("asks for the two-factor code when the account wants one and sends it along", async () => {
+    status = locked;
+    await render();
+    expect(container.textContent).not.toContain("Two-factor code");
+
+    type("Password", "pw");
+    await click(button("Unlock"));
+    expect(requests.at(-1)).toEqual({ type: "unlock", profileId: "p1", password: "pw" });
+    expect(container.textContent).toContain("Enter the code from your authenticator app.");
+
+    type("Two-factor code", "123456");
+    await click(button("Unlock"));
+    expect(requests).toContainEqual({
+      type: "unlock",
+      profileId: "p1",
+      password: "pw",
+      secondFactorCode: "123456",
+    });
+    expect(container.querySelector("input[type=search]")).not.toBeNull();
+  });
+});

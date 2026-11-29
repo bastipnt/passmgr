@@ -9,8 +9,9 @@ describe("createManifest", () => {
     expect(manifest).toMatchObject({
       manifest_version: 3,
       version: "1.2.3",
+      minimum_chrome_version: "120",
       background: { service_worker: ENTRY.background, type: "module" },
-      permissions: ["offscreen", "storage", "alarms"],
+      permissions: ["offscreen", "storage", "alarms", "activeTab", "clipboardWrite"],
     });
     expect(manifest).not.toHaveProperty("browser_specific_settings");
   });
@@ -21,7 +22,7 @@ describe("createManifest", () => {
       manifest_version: 3,
       version: "1.2.3",
       background: { scripts: [ENTRY.background], type: "module" },
-      permissions: ["storage", "alarms"],
+      permissions: ["storage", "alarms", "activeTab", "clipboardWrite"],
       browser_specific_settings: { gecko: { id: expect.any(String) } },
     });
     expect(manifest.background).not.toHaveProperty("service_worker");

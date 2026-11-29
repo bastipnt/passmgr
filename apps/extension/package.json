@@ -14,9 +14,11 @@
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
     "@types/chrome": "^0.3.7",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "jsdom": "^29.1.1",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:",
