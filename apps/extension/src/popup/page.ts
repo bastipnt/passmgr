@@ -1,4 +1,4 @@
-import type { Credentials, FillMessage, FillReply } from "../shared/protocol";
+import type { Credentials, FillCodeMessage, FillMessage, FillReply } from "../shared/protocol";
 
 /** The current tab's page when it can be filled: an http(s) page. */
 export type Page = {
@@ -47,7 +47,18 @@ export type FillOutcome = "filled" | "no_form" | "moved" | "no_script";
 
 /** Hands the one chosen login to the content script of the tab's top frame. */
 export async function fillPage(page: Page, credentials: Credentials): Promise<FillOutcome> {
-  const message: FillMessage = { target: "content", fill: { ...credentials, origin: page.origin } };
+  return await sendFill(page, {
+    target: "content",
+    fill: { ...credentials, origin: page.origin },
+  });
+}
+
+/** Hands one login's current TOTP code to the content script of the tab's top frame. */
+export async function fillCodeOnPage(page: Page, code: string): Promise<FillOutcome> {
+  return await sendFill(page, { target: "content", fillCode: { code, origin: page.origin } });
+}
+
+async function sendFill(page: Page, message: FillMessage | FillCodeMessage): Promise<FillOutcome> {
   try {
     const reply: FillReply | undefined = await chrome.tabs.sendMessage(page.tabId, message, {
       frameId: 0,

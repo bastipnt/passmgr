@@ -97,8 +97,8 @@ timer). Lint enforces the single path: `no-restricted-properties` on `writeText`
 mobile `no-restricted-imports` of `expo-clipboard` outside `lib/clipboard.ts`.
 Non-secret copies (error details) use the platform clipboard's plain `write`, without the auto-clear.
 The browser extension's popup closes before a timer could fire: it copies with `copyToClipboard` and leaves the clear to
-a background alarm, armed before the password is handed to the popup (`apps/extension/CLAUDE.md`, "Popup: search,
-copy and fill").
+a background alarm, armed before a password or TOTP code is handed to the popup, or a generated password is copied
+(`apps/extension/CLAUDE.md`, "Popup: search, copy, fill, TOTP and generator").
 
 ## Duplicate
 

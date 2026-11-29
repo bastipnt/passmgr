@@ -3,7 +3,6 @@ import {
   deviceNameFromUserAgent,
   endServerSession,
   PreferencesProvider,
-  type PreferencesStore,
   profileLabel,
   RecordsProvider,
   SessionContext,
@@ -30,36 +29,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { preferences } from "../shared/preferences";
 import type { UnlockedState } from "../shared/protocol";
 import { clearClipboard } from "./clipboard";
 import type { HostDeps } from "./host-api";
 import { createUnlockedReporter, trackServerSession } from "./unlocked-report";
 
 const DEVICE_NAME = `${deviceNameFromUserAgent(navigator.userAgent)} (extension)`;
-
-const preferences: PreferencesStore = {
-  get: (key) => {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set: (key, value) => {
-    try {
-      localStorage.setItem(key, value);
-    } catch (e) {
-      logError("Saving a preference failed", e);
-    }
-  },
-  remove: (key) => {
-    try {
-      localStorage.removeItem(key);
-    } catch (e) {
-      logError("Removing a preference failed", e);
-    }
-  },
-};
 
 function exportUnlocked(profileId: string | undefined): UnlockedState | null {
   if (!profileId || !secretsStore.isVaultUnlocked) return null;

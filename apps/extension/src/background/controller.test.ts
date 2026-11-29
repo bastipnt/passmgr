@@ -85,6 +85,8 @@ function fakeHost() {
           };
         case "credentials":
           return { ...reply(), credentials: { username: "me", password: "pw" } };
+        case "totp":
+          return { ...reply(), totp: { code: "123456", expiresIn: 12 } };
         default:
           return reply();
       }
@@ -340,7 +342,34 @@ describe("logins and the clipboard", () => {
     await unlock();
     await background.handlePopup({ type: "credentials", recordId: "r1", purpose: "fill" });
     await background.handlePopup({ type: "credentials", recordId: "r1", purpose: "copyUsername" });
+    await background.handlePopup({ type: "totp", recordId: "r1", purpose: "fill" });
     expect(env.alarms.has(CLIPBOARD_CLEAR_ALARM)).toBe(false);
+  });
+
+  it("arms the clipboard clear before it hands out a TOTP code to copy", async () => {
+    await unlock();
+    const armed: boolean[] = [];
+    const watching: HostLink = {
+      ...host.link,
+      call: async (request) => {
+        if (request.type === "totp") armed.push(env.alarms.has(CLIPBOARD_CLEAR_ALARM));
+        return await host.link.call(request);
+      },
+    };
+    background = createBackground(env.api, watching, AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS);
+
+    expect(await background.handlePopup({ type: "totp", recordId: "r1", purpose: "copy" })).toEqual(
+      { status: open, totp: { code: "123456", expiresIn: 12 } },
+    );
+    expect(armed).toEqual([true]);
+    expect(env.alarms.get(CLIPBOARD_CLEAR_ALARM)).toBe(1_000 + CLIPBOARD_CLEAR_MS);
+  });
+
+  it("arms the clipboard clear for a generated password, asking the host only its status", async () => {
+    await unlock();
+    expect(await background.handlePopup({ type: "armClipboardClear" })).toEqual({ status: open });
+    expect(env.alarms.get(CLIPBOARD_CLEAR_ALARM)).toBe(1_000 + CLIPBOARD_CLEAR_MS);
+    expect(host.calls.at(-1)).toEqual({ type: "status" });
   });
 
   it("clears the clipboard in the host when the alarm fires, starting a stopped one", async () => {

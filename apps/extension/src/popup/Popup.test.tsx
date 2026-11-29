@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { PASSPHRASE_DEFAULTS, PASSWORD_DEFAULTS } from "@repo/crypto";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +29,7 @@ const MAIL: LoginItem = {
   username: "me",
   host: "example.com",
   fitsPage: true,
+  hasTotp: true,
 };
 const LOOKALIKE: LoginItem = {
   ...MAIL,
@@ -47,12 +49,20 @@ let fillReply: FillReply;
 let root: Root;
 let container: HTMLElement;
 
+function step(request: PopupRequest): string {
+  if (request.type === "credentials" || request.type === "totp")
+    return `${request.type}:${request.purpose}`;
+  return request.type;
+}
+
 function answer(request: PopupRequest): PopupReply {
   switch (request.type) {
     case "logins":
       return { status, logins: { suggested: [MAIL], results: [LOOKALIKE, MAIL] } };
     case "credentials":
       return { status, credentials: { username: "me", password: "s3cret" } };
+    case "totp":
+      return { status, totp: { code: "123456", expiresIn: 20 } };
     case "unlock":
       if (request.secondFactorCode !== "123456")
         return {
@@ -76,9 +86,10 @@ beforeEach(() => {
   fillReply = { filled: true };
   vi.mocked(askBackground).mockImplementation(async (request) => {
     requests.push(request);
-    steps.push(request.type === "credentials" ? `credentials:${request.purpose}` : request.type);
+    steps.push(step(request));
     return answer(request);
   });
+  localStorage.clear();
   vi.stubGlobal("chrome", {
     tabs: {
       query: async () => [{ id: 7, url: tabUrl }],
@@ -247,7 +258,7 @@ describe("fill", () => {
     tabUrl = "http://example.com/login";
     const insecure = { ...MAIL, fitsPage: false };
     vi.mocked(askBackground).mockImplementation(async (request) => {
-      steps.push(request.type === "credentials" ? `credentials:${request.purpose}` : request.type);
+      steps.push(step(request));
       return request.type === "logins"
         ? { status, logins: { suggested: [insecure], results: [] } }
         : answer(request);
@@ -259,6 +270,106 @@ describe("fill", () => {
       "example.com isn't secure (http)",
     );
     expect(steps).not.toContain("credentials:fill");
+  });
+});
+
+describe("TOTP", () => {
+  it("copies the matching login's code, after the background armed the clear", async () => {
+    await render();
+    await click(button("Copy one-time code for Mail", suggested()));
+
+    expect(steps.slice(-2)).toEqual(["totp:copy", "write:123456"]);
+    expect(container.textContent).toContain("Code 123 456 copied, valid for 20 s. Clears in");
+  });
+
+  it("fills the code into the top frame for the origin the popup saw", async () => {
+    await render();
+    await click(button("Fill one-time code for Mail", suggested()));
+
+    expect(steps.slice(-3)).toEqual(["canFill", "totp:fill", "sendMessage"]);
+    expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
+      7,
+      { target: "content", fillCode: { code: "123456", origin: "https://example.com" } },
+      { frameId: 0 },
+    );
+    expect(window.close).toHaveBeenCalled();
+  });
+
+  it("says when the page has no code field", async () => {
+    fillReply = { filled: false, reason: "no_form" };
+    await render();
+    await click(button("Fill one-time code for Mail", suggested()));
+
+    expect(container.querySelector("[role=alert]")?.textContent).toBe(
+      "No one-time code field found on this page.",
+    );
+  });
+
+  it("fills the code of a login that doesn't fit the page only after a confirm", async () => {
+    await render();
+    const results = container.querySelector<HTMLElement>("section[aria-label='All logins']")!;
+    const fake = [...results.querySelectorAll("li")].find((li) =>
+      li.textContent?.includes("Fake"),
+    )!;
+
+    await click(button("Fill one-time code for Fake", fake));
+    expect(container.querySelector("[role=alertdialog]")).not.toBeNull();
+    expect(steps).not.toContain("totp:fill");
+
+    await click(button("Fill anyway"));
+    expect(steps.slice(-3)).toEqual(["canFill", "totp:fill", "sendMessage"]);
+  });
+
+  it("offers no code for a login without one", async () => {
+    vi.mocked(askBackground).mockImplementation(async (request) =>
+      request.type === "logins"
+        ? { status, logins: { suggested: [{ ...MAIL, hasTotp: undefined }], results: [] } }
+        : answer(request),
+    );
+    await render();
+    expect(suggested().textContent).not.toContain("Code");
+  });
+});
+
+describe("generator", () => {
+  const generated = () => container.querySelector("output")?.textContent ?? "";
+
+  it("generates with the saved generator defaults and copies after arming the clear", async () => {
+    localStorage.setItem(
+      "pass-mgr-generator-password-options",
+      JSON.stringify({ ...PASSWORD_DEFAULTS, length: 24, symbols: false, minSymbols: 0 }),
+    );
+    await render();
+    await click(button("Generate"));
+
+    const password = generated();
+    expect(password).toMatch(/^[A-Za-z0-9]{24}$/);
+
+    await click(button("Copy"));
+    expect(steps.slice(-2)).toEqual(["armClipboardClear", `write:${password}`]);
+    expect(container.textContent).toContain("Password copied. Clears in");
+  });
+
+  it("switches to a passphrase for this password and regenerates", async () => {
+    await render();
+    await click(button("Generate"));
+    const first = generated();
+
+    await click(button("Regenerate"));
+    expect(generated()).not.toBe(first);
+
+    await click(button("Passphrase"));
+    // The word list loads on first use.
+    for (let i = 0; i < 50 && !generated().includes("-"); i++) await settle();
+    expect(generated().split("-")).toHaveLength(PASSPHRASE_DEFAULTS.wordCount);
+    expect(localStorage.getItem("pass-mgr-generator-mode")).toBeNull();
+  });
+
+  it("goes back to the logins", async () => {
+    await render();
+    await click(button("Generate"));
+    await click(button("Back"));
+    expect(container.querySelector("input[type=search]")).not.toBeNull();
   });
 });
 

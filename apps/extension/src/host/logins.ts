@@ -4,9 +4,12 @@ import {
   loginHosts,
   loginsForPage,
   matchRecords,
+  TOTP_PERIOD_MS,
 } from "@repo/client";
+import { getToken } from "@repo/crypto";
 import { type DecryptedRecord, isRecordType } from "@repo/schema";
-import type { Credentials, LoginItem, LoginList } from "../shared/protocol";
+import { logWarning } from "@repo/util";
+import type { Credentials, LoginItem, LoginList, TotpCode } from "../shared/protocol";
 
 /** The most a list carries: the popup shows a short list, the search narrows it. */
 export const LOGIN_LIST_LIMIT = 50;
@@ -27,6 +30,7 @@ function loginItem(record: Login, pageUrl: string | undefined): LoginItem {
     ...(username && { username }),
     ...(host && { host }),
     ...(pageUrl !== undefined && { fitsPage: loginFitsPage(record, pageUrl) }),
+    ...(record.totp?.trim() && { hasTotp: true }),
   };
 }
 
@@ -59,4 +63,26 @@ export function loginCredentials(
   const record = records.find((own) => own.recordId === recordId);
   if (!record || !isLogin(record)) return undefined;
   return { username: loginAccountName(record) ?? "", password: record.password ?? "" };
+}
+
+const TOTP_PERIOD_S = TOTP_PERIOD_MS / 1_000;
+
+/**
+ * A login's current TOTP code (the web app's `getToken`) and how many seconds it has left; undefined
+ * for any other record, a login without a secret, or one whose codes can't be made.
+ */
+export async function loginTotp(
+  records: readonly DecryptedRecord[],
+  recordId: string,
+  now = Date.now(),
+): Promise<TotpCode | undefined> {
+  const record = records.find((own) => own.recordId === recordId);
+  if (!record || !isLogin(record) || !record.totp?.trim()) return undefined;
+  try {
+    const code = await getToken(record.totp);
+    return { code, expiresIn: TOTP_PERIOD_S - (Math.floor(now / 1_000) % TOTP_PERIOD_S) };
+  } catch (e) {
+    logWarning("Making a TOTP code failed", e);
+    return undefined;
+  }
 }

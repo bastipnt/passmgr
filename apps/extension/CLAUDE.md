@@ -29,10 +29,11 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
 ```
 background/  service worker (Chrome, index.ts) / event page (Firefox, event-page.ts): lock timer, storage.session
 host/        the vault host: the web app's providers without a UI (VaultHost) behind a request handler (host-api)
-popup/       action popup page, React (asks the background, never the host): unlock, search, copy, fill
-content/     content script, injected into http(s) pages: fills the one login the popup sends
+popup/       action popup page, React (asks the background, never the host): unlock, search, copy, fill,
+             TOTP codes, password generator
+content/     content script, injected into http(s) pages: fills the one login (or its code) the popup sends
 offscreen/   offscreen document, Chrome only: runs the vault host
-shared/      message protocol and entry paths
+shared/      message protocol, entry paths, device preferences (localStorage)
 ```
 
 ## Vault host, unlock and lock
@@ -40,8 +41,8 @@ shared/      message protocol and entry paths
 The extension is a client of its own (own profiles in SQLocal, own server session, own sync), on the same
 `@repo/client` providers as the web app: `host/VaultHost.tsx` mounts `SessionProvider` / `ClientProvider` /
 `StoreProvider` / `RecordsProvider` without a UI, and `HostBridge` maps the background's requests (`HostRequest`:
-status, sign in, unlock, lock, restore, logins, credentials, clear clipboard) onto `signInToAccount`, `useUnlock`,
-`useLock` and the decrypted records. Sync and live updates run as on web, while the mode
+status, sign in, unlock, lock, restore, logins, credentials, TOTP code, clear clipboard) onto `signInToAccount`,
+`useUnlock`, `useLock` and the decrypted records. Sync and live updates run as on web, while the mode
 is `online`. The host runs where there is a DOM and workers: Chrome's offscreen document (reason `WORKERS`), created by
 the background on demand; Firefox's event page itself. The popup only talks to the background (`askBackground`); only
 extension pages are answered (`isExtensionPage`), never a content script, and from the popup only its own request
@@ -65,23 +66,24 @@ types and fields (`isPopupRequest`): a `restore` comes from the background alone
   host numbers its own reports (`seq`) and every reply says how many it had sent; the background drops a report the
   last reply covers (e.g. the lock that opens a sign-in, queued behind it).
 
-## Popup: search, copy and fill
+## Popup: search, copy, fill, TOTP and generator
 
 - **Logins.** The popup asks for `logins` (query, the current tab's URL): the host answers with `listLogins`
   (`host/logins.ts`): the logins for the tab (`@repo/client` `loginsForPage`: a website on the page's host or a domain
   above it, `hostCoversPage`) and the search's results (the web app's `matchRecords`; all A–Z without a query), at most
   `LOGIN_LIST_LIMIT` each, never a password. Each says whether it fits the tab (`fitsPage`, `loginFitsPage`: a covering
   host, and on an http page a website saved as `http://`). A password leaves the host only for one chosen login
-  (`credentials` with its `purpose`), for a copy or a fill. The tab's URL is readable through `activeTab` (the click
-  that opened the popup).
+  (`credentials` with its `purpose`), for a copy or a fill. A login with a TOTP secret is marked `hasTotp`. The
+  tab's URL is readable through `activeTab` (the click that opened the popup).
 - **Copy.** The popup writes the clipboard itself (`popup/clipboard.ts`, `copyToClipboard` without a clear): it closes
   on the click that pastes, so it can't hold a timer. The background arms the `CLIPBOARD_CLEAR_ALARM`
   (`CLIPBOARD_CLEAR_MS`, the web app's default, `CLIPBOARD_CLEAR_PREFERENCE.fallback`) when it serves a password for a
   copy (`purpose: "copyPassword"`), before the password leaves, so a popup closed mid-copy still gets it cleared. A
-  username copy arms nothing and leaves a pending clear in place. The alarm, or a lock with one pending, has the host
-  clear the clipboard (`host/clipboard.ts`: a `copy` command, as a page without focus can't use `navigator.clipboard`;
-  `clipboardWrite`, Chrome's offscreen reason `CLIPBOARD`). It can't read the clipboard back, so it clears unread, newer
-  content too.
+  username copy arms nothing and leaves a pending clear in place. The same clear is armed for a TOTP code copy
+  (`totp`, `purpose: "copy"`) and for a generated password (`armClipboardClear`, sent before the popup writes it).
+  The alarm, or a lock with one pending, has the host clear the clipboard (`host/clipboard.ts`: a `copy` command,
+  as a page without focus can't use `navigator.clipboard`; `clipboardWrite`, Chrome's offscreen reason `CLIPBOARD`).
+  It can't read the clipboard back, so it clears unread, newer content too.
 - **Fill.** Only the tab's top frame, only on a click. A login that doesn't fit the tab (`fitsPage` false: a lookalike
   host found by search, an https login on an http page) fills only after the user confirms it. The popup checks the
   content script may run on the page (`permissions.contains`; Firefox and Chrome's "on click" site access can withhold
@@ -92,6 +94,14 @@ types and fields (`isPopupRequest`): a `restore` comes from the background alone
   the popup says to open it again) (`content/fill.ts`: the current password field, the username field marked as such or
   the text field before it; a username-first form gets the username). It never asks the background anything. A tab
   opened before the content script could run there has none: the popup says to reload.
+- **TOTP.** The host makes the code (`totp` → `loginTotp`: the web app's `getToken`) and sends the popup only the
+  current code and the seconds it has left, never the secret. Copy as above; "Fill code" goes the way of a fill (top
+  frame, on a click, the same confirm for a login that doesn't fit the tab, `canFill`) as a `FillCodeMessage`: the
+  content script (`fillCode`) fills one box per digit, else the `one-time-code` field, else one whose name, id,
+  placeholder or label says code.
+- **Generator.** `popup/GeneratorView`: the web app's `generatePassword` / `generatePassphrase`, opened with the saved
+  generator defaults (`useGeneratorDefaults`, same keys and checks as web, in the extension's own localStorage,
+  `shared/preferences.ts`); mode and length changes are for that password only. It runs in the popup, needs no host.
 
 ## MV3 constraints
 

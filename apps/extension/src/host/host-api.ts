@@ -8,7 +8,7 @@ import type {
   UnlockedState,
   VaultStatus,
 } from "../shared/protocol";
-import { listLogins, loginCredentials } from "./logins";
+import { listLogins, loginCredentials, loginTotp } from "./logins";
 
 /** What the vault host's React tree (`VaultHost`) gives the request handler. */
 export type HostDeps = {
@@ -116,6 +116,12 @@ export function createHostApi(deps: HostDeps) {
         const credentials = loginCredentials(await deps.records(), request.recordId);
         return { ...(await reply()), ...(credentials && { credentials }) };
       }
+      case "totp": {
+        const totp = await loginTotp(await deps.records(), request.recordId);
+        return { ...(await reply()), ...(totp && { totp }) };
+      }
+      case "armClipboardClear":
+        return await reply();
       case "clearClipboard":
         deps.clearClipboard();
         return await reply();

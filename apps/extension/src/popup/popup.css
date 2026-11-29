@@ -165,7 +165,9 @@ ul {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+  justify-content: flex-end;
 }
 
 .error,
@@ -203,4 +205,47 @@ ul {
 
 .confirm .actions {
   justify-content: flex-end;
+}
+
+header h1 {
+  align-self: center;
+}
+
+.segmented {
+  display: flex;
+}
+
+.segmented button {
+  flex: 1;
+  border-radius: 0;
+}
+
+.segmented button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.segmented button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.segmented button[aria-pressed="true"] {
+  color: var(--accent-fg);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.generated {
+  min-height: 2.8em;
+  padding: 8px;
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.field input[type="range"] {
+  padding: 0;
+  background: none;
+  border: none;
 }

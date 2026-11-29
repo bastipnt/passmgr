@@ -37,13 +37,28 @@ export type HostLink = {
 type Stored = { unlocked: UnlockedState; lockAt: number };
 
 /** The host's reply without the unlocked state, which never leaves the background. */
-function popupReply({ status, error, logins, credentials }: HostReply): PopupReply {
+function popupReply({ status, error, logins, credentials, totp }: HostReply): PopupReply {
   return {
     status,
     ...(error && { error }),
     ...(logins && { logins }),
     ...(credentials && { credentials }),
+    ...(totp && { totp }),
   };
+}
+
+/** A request that puts a secret on the clipboard: a password or a TOTP code from the host, or a generated password. */
+function copiesSecret(request: PopupRequest): boolean {
+  if (request.type === "credentials") return request.purpose === "copyPassword";
+  if (request.type === "totp") return request.purpose === "copy";
+  return request.type === "armClipboardClear";
+}
+
+/** What the host answers a popup request with: a lock or an armed clear only need the status. */
+function forHost(request: PopupRequest): HostRequest {
+  return request.type === "lock" || request.type === "armClipboardClear"
+    ? { type: "status" }
+    : request;
 }
 
 function isStored(value: unknown): value is Stored {
@@ -144,10 +159,9 @@ export function createBackground(
       // A missed alarm (the browser slept) must not leave the vault open.
       await lockIfDue();
       if (request.type === "lock") await lock();
-      if (request.type === "credentials" && request.purpose === "copyPassword")
-        await armClipboardClear();
+      if (copiesSecret(request)) await armClipboardClear();
       await readyHost();
-      const reply = await host.call(request.type === "lock" ? { type: "status" } : request);
+      const reply = await host.call(forHost(request));
       seen(reply);
       // Every popup request is activity: it restarts the auto-lock timer.
       await keep(reply.unlocked);

@@ -3,6 +3,7 @@ import type { DecryptedRecord } from "@repo/schema";
 import { describe, expect, it, vi } from "vitest";
 import type { UnlockedState, VaultStatus } from "../shared/protocol";
 import { createHostApi, type HostDeps } from "./host-api";
+import { loginTotp } from "./logins";
 
 const UNLOCKED: UnlockedState = { profileId: "p1", bundle: { accountKeyB64: "a2V5" } };
 
@@ -281,6 +282,59 @@ describe("logins", () => {
     expect(
       await handle({ type: "credentials", recordId: "gone", purpose: "fill" }),
     ).not.toHaveProperty("credentials");
+  });
+
+  describe("TOTP", () => {
+    const SECRET = "JBSWY3DPEHPK3PXP";
+    const withTotp = [
+      record("otp", { type: "login", title: "Git", username: "me", totp: SECRET }),
+      record("uri", {
+        type: "login",
+        title: "Odd",
+        totp: `otpauth://totp/x?secret=${SECRET}&digits=8`,
+      }),
+      ...RECORDS,
+    ];
+    const handle = () => {
+      const { deps } = unlocked();
+      vi.mocked(deps.records).mockResolvedValue(withTotp);
+      return createHostApi(deps);
+    };
+
+    it("marks the logins that have a code, never sending the secret", async () => {
+      const reply = await handle()({ type: "logins", query: "" });
+      const flagged = reply.logins?.results.filter((item) => item.hasTotp).map((i) => i.recordId);
+      expect(flagged).toEqual(["otp", "uri"]);
+      expect(JSON.stringify(reply)).not.toContain(SECRET);
+    });
+
+    it("hands out one login's current code, not its secret", async () => {
+      const reply = await handle()({ type: "totp", recordId: "otp", purpose: "copy" });
+      expect(reply.totp?.code).toMatch(/^\d{6}$/);
+      expect(reply.totp?.expiresIn).toBeGreaterThan(0);
+      expect(reply.totp?.expiresIn).toBeLessThanOrEqual(30);
+      expect(JSON.stringify(reply)).not.toContain(SECRET);
+    });
+
+    it.each([
+      ["a login without a secret", "mail"],
+      ["a secret whose codes it can't make", "uri"],
+      ["a note", "note"],
+      ["a record that's gone", "gone"],
+    ])("gives no code for %s", async (_, recordId) => {
+      const reply = await handle()({ type: "totp", recordId, purpose: "fill" });
+      expect(reply).not.toHaveProperty("totp");
+    });
+
+    it("counts the seconds the code has left in its 30 s step", async () => {
+      expect((await loginTotp(withTotp, "otp", 61_000))?.expiresIn).toBe(29);
+      expect((await loginTotp(withTotp, "otp", 89_999))?.expiresIn).toBe(1);
+    });
+  });
+
+  it("answers an armed clipboard clear with the status alone", async () => {
+    const reply = await createHostApi(unlocked().deps)({ type: "armClipboardClear" });
+    expect(Object.keys(reply).sort()).toEqual(["seq", "status", "unlocked"]);
   });
 
   it("clears the clipboard", async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isFillCodeMessage,
   isFillMessage,
   isHostReply,
   isPopupMessage,
@@ -20,6 +21,9 @@ describe("isPopupRequest", () => {
     { type: "credentials", recordId: "r1", purpose: "fill" },
     { type: "credentials", recordId: "r1", purpose: "copyUsername" },
     { type: "credentials", recordId: "r1", purpose: "copyPassword" },
+    { type: "totp", recordId: "r1", purpose: "copy" },
+    { type: "totp", recordId: "r1", purpose: "fill" },
+    { type: "armClipboardClear" },
   ])("accepts %o", (request) => {
     expect(isPopupRequest(request)).toBe(true);
   });
@@ -39,6 +43,11 @@ describe("isPopupRequest", () => {
     ["credentials without a purpose", { type: "credentials", recordId: "r1" }],
     ["credentials for another purpose", { type: "credentials", recordId: "r1", purpose: "export" }],
     ["the old copy report", { type: "copied", secret: true }],
+    ["a code without a record", { type: "totp", purpose: "copy" }],
+    ["a code without a purpose", { type: "totp", recordId: "r1" }],
+    ["a code for another purpose", { type: "totp", recordId: "r1", purpose: "secret" }],
+    ["a code with an extra field", { type: "totp", recordId: "r1", purpose: "copy", secret: "x" }],
+    ["an armed clear carrying the secret", { type: "armClipboardClear", text: "pw" }],
     ["no type", {}],
     ["not an object", "status"],
   ])("rejects %s", (_, request) => {
@@ -72,6 +81,24 @@ describe("isFillMessage", () => {
     ["no fill", { target: "content" }],
   ])("rejects %s", (_, message) => {
     expect(isFillMessage(message)).toBe(false);
+  });
+});
+
+describe("isFillCodeMessage", () => {
+  const fillCode = { origin: "https://example.com", code: "123456" };
+
+  it("takes one code for one origin", () => {
+    expect(isFillCodeMessage({ target: "content", fillCode })).toBe(true);
+    expect(isFillMessage({ target: "content", fillCode })).toBe(false);
+  });
+
+  it.each([
+    ["another target", { target: "background", fillCode }],
+    ["no origin", { target: "content", fillCode: { code: "123456" } }],
+    ["a code that isn't text", { target: "content", fillCode: { ...fillCode, code: 123456 } }],
+    ["a login fill", { target: "content", fill: { ...fillCode, username: "me", password: "pw" } }],
+  ])("rejects %s", (_, message) => {
+    expect(isFillCodeMessage(message)).toBe(false);
   });
 });
 
