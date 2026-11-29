@@ -309,9 +309,19 @@ describe("loginRouter — per-account throttling", () => {
     ["unknown", "nobody@example.com"],
   ])("locks a %s email after the free attempts are used up", async (_label, target) => {
     await register(email, password);
-    await startLogins(target, LOGIN_FREE_ATTEMPTS + 1);
+    await startLogins(target, LOGIN_FREE_ATTEMPTS);
     const throttledBefore = await counterValue("passmgr_rate_limited_total", { limiter: "login" });
-    await expect(startLogins(target, 1)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    // Sent together: the first lock lasts only 1 s, which a loaded machine can outlast between two
+    // sequential starts.
+    const caller = createCaller(buildTestContext(undefined));
+    const { startLoginRequest } = await clientStartLogin(password, target);
+    const results = await Promise.allSettled([
+      caller.login.startLogin({ email: target, startLoginRequest }),
+      caller.login.startLogin({ email: target, startLoginRequest }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected");
+    expect(refused?.reason).toMatchObject({ code: "TOO_MANY_REQUESTS" });
     expect(await counterValue("passmgr_rate_limited_total", { limiter: "login" })).toBe(
       throttledBefore + 1,
     );

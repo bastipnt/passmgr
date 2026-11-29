@@ -21,6 +21,8 @@ export default defineConfig({
     // `--localstorage-file`), which shadows jsdom's.
     execArgv: ["--no-experimental-webstorage"],
     testTimeout: 10_000,
+    // Uncapped, several full `pnpm test` runs at once oversubscribe the CPU and time out jsdom tests.
+    maxWorkers: 4,
     mockReset: true,
     restoreMocks: true,
     coverage: {
