@@ -79,6 +79,33 @@ can't handle, restore the pre-deploy backup.
 `infra/deploy/remote-deploy.sh` takes a `pg_dump` before each migrate step (kept on the host, last 10). That is not an
 off-site backup. Back up `.env.production` separately: a database without its `OPAQUE_*` secrets is useless.
 
+### Admin CLI
+
+Users and invites are managed from inside the server container. There is no admin API or UI:
+
+```bash
+compose() { docker compose -f docker-compose.prod.yml --env-file .env.production "$@"; }
+admin() { compose exec server bun apps/server/scripts/admin.ts "$@"; }
+admin help
+```
+
+| Command | What it does |
+|---|---|
+| `users count` | Total, verified and disabled accounts. |
+| `users list` | One line per account: id, created, email verified, disabled since, last activity (newest live session, `–` without one), vaults it is an active member of. |
+| `users find --email <addr>` | The account of this email (looked up by its keyed hash, `SERVER_DATA_KEY`), or `not found`. |
+| `users disable <id>` | Blocks the account: every session and open record stream ends now, and login, device login, recovery and every request are refused (FORBIDDEN `account_disabled`, shown only once the password or recovery key was right). Data and shared vaults stay. |
+| `users enable <id>` | Lifts the block; the user signs in again. |
+| `users delete <id> [--force]` | Deletes the account for good, as the user's own deletion does. A user who is the only owner of a shared vault with other members is refused and the vaults are printed; `--force` first makes the longest-standing other member owner of each. |
+| `invite create [--email <addr>] [--ttl <hours>] [--url <base>]` | Prints a single-use registration link (base: `--url`, default the first `CORS_ORIGIN`) and the invite's id. `--email` binds it to that address, `--ttl` defaults to 24 hours. The invitee creates the account in the web app: OPAQUE and the recovery key run on their device, so the server can't create accounts itself. |
+| `invite list` | Open invites: id, whether bound to an email (`bound` / `any`), expiry. Expired and used ones don't show. |
+| `invite revoke <id>` | Deletes an open invite; it can't be redeemed any more. |
+
+Nothing prints an email or a session id. Disable, enable and delete each record an entry in the user's activity log
+(while the account exists; the user sees "disabled by the administrator") and, like invite create and revoke, write a
+JSON log line (`admin.*`) to stderr. Those lines go to the terminal that ran the command, not to the server's log
+stream: keep them if you need a record. Exit codes: `0` done, `1` refused or not found, `2` bad usage.
+
 ---
 
 ## Environment Variables
@@ -105,7 +132,7 @@ All variables go in `.env.production` (root of the repo). `.env.production.examp
 | `WEB_DIGEST`, `SERVER_DIGEST` | — | Pin the images by `sha256:…` digest (CI does). |
 | `POSTGRES_DB` | `passmgr` | Database name. |
 | `CORS_ORIGIN` | `https://$PUBLIC_HOSTNAME` | Exact web origin(s), comma-separated (CORS + WebAuthn origin check). |
-| `REGISTRATION_DISABLED` | `true` | `true` requires an invite (`apps/server/scripts/create-invite.ts`). |
+| `REGISTRATION_DISABLED` | `true` | `true` requires an invite (`admin.ts invite create`, see [Admin CLI](#admin-cli)). |
 | `TRUST_PROXY` | `loopback,uniquelocal` | IPs/CIDRs or proxy-addr names of the proxies in front of the server. Never a hop count. |
 | `SMTP_URL`, `MAIL_FROM` | — | SMTP for email verification codes. Unset = no verification. See `docs/ops/email.md`. |
 | `LOG_LEVEL` | `info` | pino log level. |

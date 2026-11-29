@@ -4,6 +4,7 @@ import {
   SUBSCRIPTION_SIGNATURE_PATH,
   verifyHmac,
 } from "@repo/crypto";
+import { ACCOUNT_DISABLED } from "@repo/schema";
 import { decodeCanonicalBase64, fromBase64 } from "@repo/util";
 import { TRPCError } from "@trpc/server";
 import type { Context } from "../context";
@@ -39,7 +40,8 @@ type AuthFailReason =
   | "stale_timestamp"
   | "invalid_signature"
   | "replay_detected"
-  | "stale_auth";
+  | "stale_auth"
+  | "account_disabled";
 
 type AuthLog = { warn: (obj: object, msg: string) => void } | undefined;
 
@@ -121,6 +123,11 @@ async function verifySignedRequest(opts: {
   // window, which means this is a replay of a previously-valid request.
   const claimed = await claimNonce(nonce);
   if (!claimed) return denyAuth(log, path, "replay_detected", sessionId);
+
+  // After the signature: only the session's holder learns why.
+  if (session.disabled) {
+    return denyAuth(log, path, "account_disabled", sessionId, "FORBIDDEN", ACCOUNT_DISABLED);
+  }
 
   return { sessionId, session };
 }

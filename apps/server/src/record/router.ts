@@ -50,8 +50,9 @@ function watchSession(sessionId: string, onError: (err: unknown) => void): () =>
   } else {
     const timer = setInterval(() => {
       void (async () => {
-        if (await getSession(sessionId)) return;
-        if (await isSignedOut(sessionId)) emitSessionSignedOut(sessionId);
+        const session = await getSession(sessionId);
+        if (session && !session.disabled) return;
+        if (session || (await isSignedOut(sessionId))) emitSessionSignedOut(sessionId);
         else emitSessionEnded(sessionId);
       })().catch(onError);
     }, STREAM_SESSION_RECHECK_MS);

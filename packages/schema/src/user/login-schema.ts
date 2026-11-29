@@ -5,6 +5,12 @@ import { emailSchema } from "./email-schema";
 import { passwordKeySchema, recoveryWrapSchema, userKeyPairSchema } from "./key-schema";
 import { opaqueMessageSchema } from "./opaque-schema";
 
+/**
+ * FORBIDDEN message for an account an administrator disabled. Only given after the
+ * password, device credential or recovery proof checked out, so it reveals no account.
+ */
+export const ACCOUNT_DISABLED = "account_disabled";
+
 export const startLoginInputSchema = z.object({
   email: emailSchema,
   startLoginRequest: opaqueMessageSchema,

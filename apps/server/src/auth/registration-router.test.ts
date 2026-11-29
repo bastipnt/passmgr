@@ -181,7 +181,7 @@ describe("registrationRouter — invites while REGISTRATION_DISABLED=true", () =
   });
 
   it("valid invite registers the user and is consumed", async () => {
-    const invite = await createInvite();
+    const { code: invite } = await createInvite();
     await runRegistration("invited@example.com", "pw-pw-pw-pw", invite);
 
     expect(await db.select().from(usersTable)).toHaveLength(1);
@@ -189,7 +189,7 @@ describe("registrationRouter — invites while REGISTRATION_DISABLED=true", () =
   });
 
   it("invite is single use", async () => {
-    const invite = await createInvite();
+    const { code: invite } = await createInvite();
     await runRegistration("first@example.com", "pw-pw-pw-pw", invite);
 
     await expect(
@@ -205,7 +205,7 @@ describe("registrationRouter — invites while REGISTRATION_DISABLED=true", () =
   });
 
   it("email-bound invite rejects a different email", async () => {
-    const invite = await createInvite({ email: "bob@example.com" });
+    const { code: invite } = await createInvite({ email: "bob@example.com" });
 
     await expect(runRegistration("eve@example.com", "pw-pw-pw-pw", invite)).rejects.toMatchObject({
       code: "FORBIDDEN",
@@ -214,14 +214,14 @@ describe("registrationRouter — invites while REGISTRATION_DISABLED=true", () =
   });
 
   it("email-bound invite accepts its email case-insensitively", async () => {
-    const invite = await createInvite({ email: "bob@example.com" });
+    const { code: invite } = await createInvite({ email: "bob@example.com" });
     await runRegistration("Bob@Example.com", "pw-pw-pw-pw", invite);
 
     expect(await db.select().from(usersTable)).toHaveLength(1);
   });
 
   it("stores only a hash of the code", async () => {
-    const invite = await createInvite();
+    const { code: invite } = await createInvite();
     const keys = await redis.keys("invite:*");
 
     expect(keys).toHaveLength(1);

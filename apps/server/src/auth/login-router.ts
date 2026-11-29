@@ -32,6 +32,7 @@ import { recordAuthFailure, recordLogin, recordRateLimited } from "../metrics";
 import { b64ToBytes, bytesToB64, opaqueConfig, opaqueServer, serverKey } from "../opaque";
 import { router } from "../trpc";
 import { recordAccountEvent } from "../user/account-events";
+import { accountDisabledError, isUserDisabled } from "../user/disabled";
 import { allowedOrigins } from "../util/allowed-origins";
 import {
   claimLoginAttempt,
@@ -101,6 +102,28 @@ function denyThrottled(log: LoginLog | undefined, emailHash: string, lockMs: num
 }
 
 type LoginStage = "finishLogin" | "finishDeviceLogin" | "verifySecondFactor";
+
+const STAGE_FLOW = {
+  finishLogin: "login",
+  finishDeviceLogin: "device_login",
+  verifySecondFactor: "second_factor",
+} as const;
+
+/**
+ * Refuse a disabled account. Only called once the password or device credential checked out:
+ * before that, a disabled account answers like any other.
+ */
+async function denyIfDisabled(
+  log: LoginLog | undefined,
+  stage: LoginStage,
+  userId: string,
+  emailHash: string,
+): Promise<void> {
+  if (!(await isUserDisabled(userId))) return;
+  log?.warn({ stage, reason: "account_disabled", emailHash }, "auth.login.failure");
+  recordAuthFailure(STAGE_FLOW[stage], stage, "account_disabled");
+  throw accountDisabledError();
+}
 
 /**
  * What a completed login hands out besides the session: the password and
@@ -192,6 +215,7 @@ type VerifiedLogin = {
  */
 async function completeLogin(log: LoginLog | undefined, stage: LoginStage, login: VerifiedLogin) {
   const { userId, emailHash, rawAuthKey, deviceName, deviceCredentialId } = login;
+  await denyIfDisabled(log, stage, userId, emailHash);
   if (await hasTotp(userId)) {
     const challengeId = await setSecondFactorChallenge(login);
     log?.info({ emailHash }, "auth.login.second_factor_required");
@@ -461,6 +485,7 @@ export const loginRouter = router({
         await takeSecondFactorChallenge(challengeId);
         denySecondFactor(log, "revoked", SECOND_FACTOR_EXPIRED, emailHash);
       }
+      await denyIfDisabled(log, "verifySecondFactor", userId, emailHash);
       const keys = await loginKeys(log, "verifySecondFactor", userId, emailHash);
 
       const lockMs = await claimLoginAttempt(emailHash, throttle);

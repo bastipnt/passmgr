@@ -15,6 +15,7 @@ import { recordRecoveryAttempt } from "../metrics";
 import { b64ToBytes, bytesToB64, opaqueConfig, opaqueServer, serverKey } from "../opaque";
 import { router } from "../trpc";
 import { recordAccountEvent } from "../user/account-events";
+import { accountDisabledError, isUserDisabled } from "../user/disabled";
 import { recoveryAttempts, resetLoginThrottle, revokeUserSessions } from "../util/redis-utils";
 import { deleteDeviceCredentials } from "./device-credentials";
 
@@ -31,6 +32,12 @@ function denyRecovery(
   log?.warn({ stage, reason, emailHash }, "auth.recovery.failure");
   recordRecoveryAttempt(stage, reason);
   throw new TRPCError({ code: "UNAUTHORIZED", message: "recovery failed" });
+}
+
+function denyDisabled(log: RecoveryLog | undefined, stage: string, emailHash: string): never {
+  log?.warn({ stage, reason: "account_disabled", emailHash }, "auth.recovery.failure");
+  recordRecoveryAttempt(stage, "account_disabled");
+  throw accountDisabledError();
 }
 
 /**
@@ -51,6 +58,7 @@ export const recoveryRouter = router({
       const [found] = await db
         .select({
           userId: usersTable.userId,
+          disabledAt: usersTable.disabledAt,
           keySetId: keysTable.keySetId,
           recoveryVerifier: keysTable.recoveryVerifier,
           recoveryKekSalt: keysTable.recoveryKekSalt,
@@ -69,11 +77,13 @@ export const recoveryRouter = router({
         .where(and(eq(usersTable.emailHash, emailHash), isNull(usersTable.deleted_at)))
         .limit(1);
       if (!found) denyRecovery(log, "startRecovery", "unknown_user", emailHash);
-      const { userId, ...keys } = found;
+      const { userId, disabledAt, ...keys } = found;
       const stored = fromBase64(keys.recoveryVerifier);
       if (stored.length !== presented.length || !timingSafeEqual(stored, presented)) {
         denyRecovery(log, "startRecovery", "wrong_key", emailHash);
       }
+      // After the proof, so the refusal reveals nothing to someone without the key.
+      if (disabledAt !== null) denyDisabled(log, "startRecovery", emailHash);
 
       let req: RegistrationRequest;
       try {
@@ -136,6 +146,8 @@ export const recoveryRouter = router({
         // The key set changed since startRecovery (concurrent rekey/recovery):
         // the client wrapped an account key the server no longer vouches for.
         if (active?.keySetId !== attempt.keySetId) return false;
+        // Disabled since startRecovery.
+        if (await isUserDisabled(userId, tx)) return "disabled";
 
         const now = new Date();
         await tx
@@ -151,6 +163,7 @@ export const recoveryRouter = router({
         return true;
       });
       if (!swapped) denyRecovery(log, "finishRecovery", "key_set_changed", emailHash);
+      if (swapped === "disabled") denyDisabled(log, "finishRecovery", emailHash);
 
       await revokeUserSessions(userId);
       await resetLoginThrottle(emailHash);

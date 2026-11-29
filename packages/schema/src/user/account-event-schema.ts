@@ -17,7 +17,15 @@ export const ACCOUNT_EVENT_TYPES = [
   "device_credential_removed",
   "session_revoked",
   "other_sessions_revoked",
+  "account_disabled",
+  "account_enabled",
 ] as const;
+
+/** Written by the server's admin CLI (`apps/server/scripts/admin.ts`), not by a device of the user. */
+export const ADMIN_ACCOUNT_EVENT_TYPES = [
+  "account_disabled",
+  "account_enabled",
+] as const satisfies readonly (typeof ACCOUNT_EVENT_TYPES)[number][];
 
 export const accountEventTypeSchema = z.enum(ACCOUNT_EVENT_TYPES);
 export type AccountEventType = z.infer<typeof accountEventTypeSchema>;

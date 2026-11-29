@@ -46,6 +46,9 @@ per user) — never `UPDATE` key material in place.
 tRPC batching is off (`allowBatching: false`, `src/trpc-options.ts`): the per-IP rate limit counts HTTP requests, and a
 batch would run many calls in one. Clients use `httpLink`, never `httpBatchLink`.
 
+A session of a disabled account (Admin CLI below) is refused with FORBIDDEN `ACCOUNT_DISABLED` after its signature checked
+out (`userdisabled:<userId>` in Redis, read with the session).
+
 All procedures chain: `publicProcedure` → `loggedProcedure` → `protectedProcedure` (→ `freshAuthProcedure` for key changes,
 → `verifiedProcedure` for sync and sharing: FORBIDDEN `email_unverified` until the email is verified, see Email verification
 in `docs/architecture/auth.md`; once verified, the Redis key `emailverified:<userId>` answers with the session read instead of Postgres)
@@ -65,6 +68,28 @@ An `INTERNAL_SERVER_ERROR` reaches the client as a constant message (`errorForma
 goes through `loggableError` (`src/util/loggable-error.ts`: type, code, message, stack frames along the cause chain, no
 other fields), which drops every message once a database error is in the chain: a failed query's holds the SQL and its
 params. Zod integers stored in an int4 column are `z.int32()`, so an out-of-range value is a 400, not a failed query.
+
+## Admin CLI
+
+`scripts/admin.ts` (commands in `src/admin/cli.ts`, the work in `src/admin/users.ts`) manages a running server from
+its container: `docker compose … exec server bun apps/server/scripts/admin.ts <command>`; locally `pnpm --filter server
+admin <command>` (`invite` is `admin invite create`). No admin API, no admin UI. Commands: `users count | list |
+find --email | disable <id> | enable <id> | delete <id> [--force]`, `invite create [--email] [--ttl] [--url] | list |
+revoke <id>`; usage and operator notes in `docs/ops/deploy.md` (Admin CLI). Output never holds an email or a session
+id. Disable, enable and delete write a pino-shaped JSON line to stderr (`admin.*`) and, while the user exists, an
+`account_events` entry (`account_disabled` / `account_enabled`, `ADMIN_ACCOUNT_EVENT_TYPES`); invite create /
+revoke log only.
+
+- **Disable** sets `users.disabledAt` and `userdisabled:<userId>`, then `revokeUserSessions` (sessions signed out, record
+  streams get `signedOut`). `finishLogin`, `finishDeviceLogin`, `verifySecondFactor`, `startRecovery` and
+  `finishRecovery` refuse with FORBIDDEN `ACCOUNT_DISABLED`, always after the password / credential / recovery proof,
+  so an unproven caller can't tell a disabled account from any other. Data and shared vaults stay. **Enable** clears
+  both.
+- **Delete** is `deleteAccount` plus `endDeletedUserSessions`; `--force` first makes the longest-standing other active
+  member owner of each vault `SOLE_OWNER` names (no quota check, like a leave).
+- **Invites**: `invite:<sha256 of code>` → `{email?, id, expiresAt}`, `inviteid:<id>` → that hash (both with the
+  invite's TTL), and the `invites` sorted set of ids by expiry; `listInvites` drops expired and redeemed members,
+  `consumeInvite` and `revokeInvite` delete all three.
 
 ## Environment Variables
 
@@ -89,7 +114,7 @@ validates the OPAQUE secrets, `PREFIX`, `TRUST_PROXY`, `CORS_ORIGIN` (parsed by 
 - `OPAQUE_OPRF_SEED`, `OPAQUE_AKE_PRIVATE_KEY` — OPAQUE server secrets, base64 of 32 bytes each (generate with `bun apps/server/scripts/opaque-cf-bootstrap.ts`; must be stable)
 - `SERVER_DATA_KEY` (old name `OPAQUE_SERVER_SETUP`, read as fallback for one release) — key for email hashing, email-at-rest, TOTP secret and backup-code keys (must be stable;
   ≥ 32 bytes, `openssl rand -base64 32`; the key is the string's UTF-8 bytes as given, never trimmed or decoded)
-- `REGISTRATION_DISABLED` — `true` requires an invite (`apps/server/scripts/create-invite.ts`)
+- `REGISTRATION_DISABLED` — `true` requires an invite (`admin.ts invite create`, see Admin CLI below)
 - `SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com`), `MAIL_FROM` — mail for email verification codes; unset = no
   verification (every account counts as verified). Dev: Mailpit from `pnpm db:up`, `SMTP_URL=smtp://localhost:1025`
   (UI on :8025); prod: Stalwart or any SMTP relay, see `docs/ops/email.md`

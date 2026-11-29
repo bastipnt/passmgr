@@ -30,7 +30,7 @@ import { consumeInvite, getInvite } from "../util/redis-utils";
 
 /**
  * Open registration lets anyone through. When REGISTRATION_DISABLED=true a
- * valid invite (minted via `scripts/create-invite.ts`) is required: peeked at
+ * valid invite (minted via `scripts/admin.ts invite create`) is required: peeked at
  * start, atomically consumed at finish so it can only create one account.
  */
 async function assertRegistrationAllowed(

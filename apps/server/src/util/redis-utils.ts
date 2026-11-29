@@ -104,6 +104,9 @@ type Invite = {
   email?: string;
 };
 
+// `id` and `expiresAt` are missing on invites minted before invites had ids.
+type StoredInvite = Invite & { id?: string; expiresAt?: number };
+
 type LoginAttempt = {
   // null when startLogin answered with a fake record (unknown email).
   userId: string | null;
@@ -133,6 +136,12 @@ function totpEnrollmentKey(userId: string) {
 // revokeUserSessions). No TTL: sliding sessions can outlive any fixed window.
 function sessionEpochKey(userId: string) {
   return `sessionepoch:${userId}`;
+}
+
+// Set while an administrator has the account disabled (`users.disabledAt`), so every
+// request is refused with the session read instead of asking Postgres.
+function userDisabledKey(userId: string) {
+  return `userdisabled:${userId}`;
 }
 
 // Set once a request found the user's email verified, so `verifiedProcedure`
@@ -181,21 +190,34 @@ function sessionTtlSeconds(session: Session, now: number): number {
 
 export async function getSession(
   sessionId: string,
-): Promise<(Session & { emailVerified: boolean }) | undefined> {
+): Promise<(Session & { emailVerified: boolean; disabled: boolean }) | undefined> {
   const rawSession = await redis.get(sessionKey(sessionId));
   if (rawSession === null) return undefined;
 
   const session: Session = JSON.parse(rawSession);
-  const [epoch, emailVerified] = await redis.mget(
+  const [epoch, emailVerified, disabled] = await redis.mget(
     sessionEpochKey(session.userId),
     emailVerifiedKey(session.userId),
+    userDisabledKey(session.userId),
   );
   if (!isLive(session, epoch ?? null, Date.now())) {
     await deleteSession(sessionId, session.userId);
     return undefined;
   }
 
-  return { ...session, emailVerified: emailVerified !== null };
+  return { ...session, emailVerified: emailVerified !== null, disabled: disabled !== null };
+}
+
+/**
+ * Refuse the user's sessions (`getSession`'s `disabled`) until `clearUserDisabled`. No TTL:
+ * Postgres' `disabledAt` gates new logins, this the sessions racing the disable.
+ */
+export async function markUserDisabled(userId: string): Promise<void> {
+  await redis.set(userDisabledKey(userId), "1");
+}
+
+export async function clearUserDisabled(userId: string): Promise<void> {
+  await redis.del(userDisabledKey(userId));
 }
 
 export async function forgetEmailVerified(userId: string): Promise<void> {
@@ -425,6 +447,7 @@ export async function endDeletedUserSessions(
   await revokeUserSessions(userId, exceptSessionId);
   await redis.pexpire(sessionEpochKey(userId), SESSION_MAX_AGE_MS);
   await forgetEmailVerified(userId);
+  await clearUserDisabled(userId);
 }
 
 /**
@@ -636,39 +659,110 @@ export async function claimNonce(nonce: string): Promise<boolean> {
  * Only the SHA-256 of the code is stored, so a Redis dump doesn't leak
  * redeemable invites.
  */
-function inviteKey(code: string) {
-  return `invite:${createHash("sha256").update(code).digest("base64url")}`;
+function inviteHash(code: string) {
+  return createHash("sha256").update(code).digest("base64url");
 }
+
+function inviteKey(hash: string) {
+  return `invite:${hash}`;
+}
+
+// An invite's id (what `invite list` / `invite revoke` name it by) → its code hash.
+function inviteIdKey(id: string) {
+  return `inviteid:${id}`;
+}
+
+// Sorted set of open invite ids, scored by expiry (Unix ms). Members may outlive
+// their invite (expired, redeemed elsewhere); readers drop them.
+const INVITE_INDEX_KEY = "invites";
+
+/** An open invite as the admin CLI lists it. */
+export type OpenInvite = { id: string; email?: string; expiresAt: number };
 
 /**
  * Mint a single-use registration invite. Lets one user register while
- * REGISTRATION_DISABLED=true. Returns the code — it is not recoverable later.
+ * REGISTRATION_DISABLED=true. The code is not recoverable later: only its
+ * hash and the id are kept.
  */
 export async function createInvite(
   invite: Invite = {},
   ttlSeconds = INVITE_TTL_SECONDS,
-): Promise<string> {
+): Promise<{ code: string; id: string; expiresAt: number }> {
   const code = randomBytes(32).toString("base64url");
-  await redis.set(inviteKey(code), JSON.stringify(invite), "EX", ttlSeconds);
-  return code;
+  const id = randomBytes(6).toString("hex");
+  const expiresAt = Date.now() + ttlSeconds * 1000;
+  const hash = inviteHash(code);
+  await execOrThrow(
+    redis
+      .multi()
+      .set(inviteKey(hash), JSON.stringify({ ...invite, id, expiresAt }), "EX", ttlSeconds)
+      .set(inviteIdKey(id), hash, "EX", ttlSeconds)
+      .zadd(INVITE_INDEX_KEY, expiresAt, id),
+  );
+  return { code, id, expiresAt };
+}
+
+function parseInvite(raw: string): Invite {
+  const { email } = JSON.parse(raw) as StoredInvite;
+  return email === undefined ? {} : { email };
 }
 
 export async function getInvite(code: string): Promise<Invite | undefined> {
-  const rawInvite = await redis.get(inviteKey(code));
+  const rawInvite = await redis.get(inviteKey(inviteHash(code)));
   if (rawInvite === null) return undefined;
 
-  return JSON.parse(rawInvite);
+  return parseInvite(rawInvite);
 }
 
 /**
  * Atomically redeem an invite. Returns `undefined` when it doesn't exist,
- * expired, or was already used.
+ * expired, was revoked or was already used.
  */
 export async function consumeInvite(code: string): Promise<Invite | undefined> {
-  const rawInvite = await redis.getdel(inviteKey(code));
+  const rawInvite = await redis.getdel(inviteKey(inviteHash(code)));
   if (rawInvite === null) return undefined;
 
-  return JSON.parse(rawInvite);
+  const { id } = JSON.parse(rawInvite) as StoredInvite;
+  // Invites minted before they had ids have no index entries.
+  if (id !== undefined) {
+    await redis.multi().del(inviteIdKey(id)).zrem(INVITE_INDEX_KEY, id).exec();
+  }
+  return parseInvite(rawInvite);
+}
+
+/** The invites that can still be redeemed, soonest expiry first. Drops dead index entries. */
+export async function listInvites(now = Date.now()): Promise<OpenInvite[]> {
+  await redis.zremrangebyscore(INVITE_INDEX_KEY, "-inf", now);
+  const ids = await redis.zrange(INVITE_INDEX_KEY, 0, -1);
+  if (ids.length === 0) return [];
+
+  const hashes = await redis.mget(ids.map(inviteIdKey));
+  const indexed = ids.flatMap((id, i) => {
+    const hash = hashes[i];
+    return hash ? [{ id, hash }] : [];
+  });
+  const dead = ids.filter((_, i) => !hashes[i]);
+  const raws = indexed.length === 0 ? [] : await redis.mget(indexed.map((i) => inviteKey(i.hash)));
+  const open: OpenInvite[] = [];
+  indexed.forEach(({ id }, i) => {
+    const raw = raws[i];
+    if (!raw) {
+      dead.push(id);
+      return;
+    }
+    const { email, expiresAt } = JSON.parse(raw) as StoredInvite;
+    open.push({ id, ...(email !== undefined && { email }), expiresAt: expiresAt ?? now });
+  });
+  if (dead.length > 0) await redis.zrem(INVITE_INDEX_KEY, ...dead);
+  return open;
+}
+
+/** Delete an open invite so it can't be redeemed. False when there is none with this id. */
+export async function revokeInvite(id: string): Promise<boolean> {
+  const hash = await redis.getdel(inviteIdKey(id));
+  await redis.zrem(INVITE_INDEX_KEY, id);
+  if (hash === null) return false;
+  return (await redis.del(inviteKey(hash))) === 1;
 }
 
 const EMAIL_CODE_TTL_SECONDS = 15 * 60;

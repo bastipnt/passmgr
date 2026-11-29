@@ -14,6 +14,8 @@ export const usersTable = pgTable("users", {
   emailHash: varchar().notNull().unique(),
   // Null until the owner entered a code sent to the address: no sync or sharing until then.
   emailVerifiedAt: timestamp(),
+  // Set by an administrator (`admin.ts users disable`): no login, recovery or session until cleared.
+  disabledAt: timestamp(),
 
   registrationRecord: varchar().notNull().unique(),
 

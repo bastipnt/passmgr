@@ -25,12 +25,14 @@ export const createCaller = createCallerFactory(appRouter);
 export async function register(
   email: string,
   password: string,
+  invite?: string,
 ): Promise<{ recoveryKey: Uint8Array; accountKey: Uint8Array }> {
   const caller = createCaller(buildTestContext(undefined));
   const started = await clientStartRegistration(password, email);
   const { registrationResponse } = await caller.register.startRegistration({
     email,
     registrationRequest: started.registrationRequest,
+    invite,
   });
   const { registrationRecord } = await started.finish(registrationResponse);
   const { recoveryKey, accountKey, userKeys, personalVault, userKeyPair } =
@@ -41,6 +43,7 @@ export async function register(
     userKeys,
     personalVault,
     userKeyPair,
+    invite,
   });
   return { recoveryKey, accountKey };
 }

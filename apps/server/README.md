@@ -64,16 +64,18 @@ Make sure Postgres + Redis are up (`pnpm db:up` from repo root) and migrations h
 
 ## Inviting users
 
-With `REGISTRATION_DISABLED=true` (the prod default) sign-up needs a single-use invite. Mint one on the server:
+With `REGISTRATION_DISABLED=true` (the prod default) sign-up needs a single-use invite. Mint one on the server with the
+admin CLI (`scripts/admin.ts`, every command: `docs/ops/deploy.md`, Admin CLI):
 
 ```bash
 docker compose -f docker-compose.prod.yml --env-file .env.production exec server \
-  bun apps/server/scripts/create-invite.ts --email alice@example.com
+  bun apps/server/scripts/admin.ts invite create --email alice@example.com
 # https://<host>/create?invite=...
-# Single use, expires <ISO date>, only for alice@example.com
+# Invite <id>: single use, expires <ISO date>, only for the given email
 ```
 
-Flags: `--email` (optional, binds invite to that address), `--ttl <hours>` (default 24), `--url <base>` (default: the first `$CORS_ORIGIN`). Locally: `pnpm --filter server invite -- --url http://localhost:5173`.
+Flags: `--email` (optional, binds invite to that address), `--ttl <hours>` (default 24), `--url <base>` (default: the first `$CORS_ORIGIN`). Locally: `pnpm --filter server invite -- --url http://localhost:5173`. `invite list` shows the open ones,
+`invite revoke <id>` withdraws one.
 
 The invitee registers in the web app as usual — OPAQUE and key derivation run on their device, so the server never sees the password or recovery key. Redis stores only a SHA-256 of the code.
 

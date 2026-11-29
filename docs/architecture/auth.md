@@ -196,7 +196,8 @@ hasn't signed in, registered or recovered from; only a hint, the name is the cli
 `login_failed` (wrong password for an existing account, `finishLogin`), `second_factor_failed` (wrong code: the password
 was right); both failures are written without awaiting, so the answer takes as long as for an unknown email, `password_changed`, `password_keys_updated` (rekey), `account_recovered`,
 `email_verified`, two-factor on / off / new backup codes, biometric device credential added / removed, `session_revoked`
-(the device is the one signed out) and `other_sessions_revoked`. Each row holds only type, device name and time: no
+(the device is the one signed out), `other_sessions_revoked`, and the administrator's `account_disabled` /
+`account_enabled` (`ADMIN_ACCOUNT_EVENT_TYPES`, no device; shown as "Administrator"). Each row holds only type, device name and time: no
 IP, nothing secret. The device name is sealed to the user's current X25519 public key (`sealAnonymous`, no sender key,
 `deviceKeyVersion`), so the server writes it but can't read it back, and a copy of Postgres doesn't show which
 devices someone uses (`device_credentials` keeps no device name either; only a live Redis session holds it in clear); the client opens it in `useAccountActivity` (`secretsStore.openAccountEventDeviceName`; another
@@ -219,6 +220,17 @@ handed to another owner) and their versions stay with `records.userId` null. Una
 A vault key they sealed to a member after a rotation and that wasn't accepted yet can't be opened any more (its sender's
 keypair is gone, so `keyUpdates` leaves it out); the rotation their leaving triggers seals a new one.
 All sessions end; the client locks and removes the profile from the device.
+
+## Disabled accounts
+
+An administrator can disable an account from the server (`admin.ts users disable`, `apps/server/CLAUDE.md` Admin
+CLI): `users.disabledAt` plus `userdisabled:<userId>` in Redis, then `revokeUserSessions`, so every device is signed
+out (`SESSION_SIGNED_OUT`, record streams get `signedOut`) and locks. From then on login, device login, the second
+factor and recovery are refused with FORBIDDEN `ACCOUNT_DISABLED`, but only after the password, device credential or
+recovery key checked out: before that a disabled account answers like any other, so the refusal can't be used to find
+accounts. A session that raced the disable is refused the same way on every protected call (`getSession` reads the
+flag). Nothing else changes: vaults, shared vaults and records stay. `users enable` clears both; the devices sign in
+again. The clients don't tell the refusal apart: a login shows it like wrong credentials (`LoginFinishFailedError`).
 
 ## Emergency kit
 

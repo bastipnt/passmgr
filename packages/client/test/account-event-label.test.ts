@@ -20,12 +20,18 @@ describe("account event labels", () => {
   it("names the event and marks a new device", () => {
     expect(accountEventTitle(event({}))).toBe("Signed in");
     expect(accountEventTitle(event({ newDevice: true }))).toBe("Signed in on a new device");
+    expect(accountEventTitle(event({ type: "account_disabled" }))).toBe(
+      "Account disabled by the administrator",
+    );
   });
 
   it("shows the device and how long ago", () => {
     expect(accountEventDetail(event({}), now)).toBe("Firefox on Linux · 2 hours ago");
     expect(accountEventDetail(event({ deviceName: null }), now)).toBe(
       "Unknown device · 2 hours ago",
+    );
+    expect(accountEventDetail(event({ type: "account_enabled", deviceName: null }), now)).toBe(
+      "Administrator · 2 hours ago",
     );
   });
 
