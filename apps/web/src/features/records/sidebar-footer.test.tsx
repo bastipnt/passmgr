@@ -48,13 +48,13 @@ const records = [
 
 // zxcvbn takes up to 0.5s a password and several times that under a full run; its ratings are
 // packages/crypto's tests, this file checks what the Pass Monitor counts from them.
-vi.mock("@repo/crypto/services/strength-worker-service", () => ({
-  strengthWorkerService: {
-    rate: async (password: string) =>
+vi.mock("@repo/crypto/services/strength-worker-service", async () => ({
+  strengthWorkerService: (await import("@/test/strength-worker-mock")).strengthWorkerStub(
+    (password) =>
       password === "123456"
         ? { level: "weak", label: "Weak" }
         : { level: "very-strong", label: "Very strong" },
-  },
+  ),
 }));
 
 const mocks = vi.hoisted(() => ({

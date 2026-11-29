@@ -217,17 +217,17 @@ describe("RestoreBackupPage", () => {
       screen.getByLabelText("Key file"),
       new File([await readFile(kdbxFixture("kdbxweb-demo.key"))], "demo.key"),
     );
-    await user.type(screen.getByLabelText("Database password"), "wrong");
+    await fill(screen.getByLabelText("Database password"), "wrong", user);
     await user.click(screen.getByRole("button", { name: /^continue$/i }));
-    await screen.findByText(/doesn't open this keepass database/i, undefined, { timeout: 15_000 });
+    await screen.findByText(/doesn't open this keepass database/i);
 
     await user.clear(screen.getByLabelText("Database password"));
-    await user.type(screen.getByLabelText("Database password"), "demo");
+    await fill(screen.getByLabelText("Database password"), "demo", user);
     await user.click(screen.getByRole("button", { name: /^continue$/i }));
-    await screen.findByText(/item\(s\) ready to import/, undefined, { timeout: 15_000 });
+    await screen.findByText(/item\(s\) ready to import/);
     expect(screen.getByText(/keepass database · passwords\.kdbx/i)).toBeInTheDocument();
     expect(screen.queryByText(/this file isn't encrypted/i)).not.toBeInTheDocument();
-  }, 30_000);
+  });
 
   it("warns in a private window", async () => {
     mockPersistent = false;

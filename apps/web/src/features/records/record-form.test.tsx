@@ -84,10 +84,10 @@ describe("RecordForm", () => {
     const ref = createRef<RecordFormHandle>();
     renderWithProviders(<RecordForm type="identity" onSubmit={onSubmit} ref={ref} />);
 
-    await userEvent.type(screen.getByLabelText("Title"), "Me");
+    await fill(screen.getByLabelText("Title"), "Me");
     const birthDate = screen.getByLabelText("Date of birth") as HTMLInputElement;
     birthDate.type = "text";
-    await userEvent.type(birthDate, "31.12.1990");
+    await fill(birthDate, "31.12.1990");
 
     ref.current?.triggerSubmit();
     expect(await screen.findByText("Use YYYY-MM-DD")).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe("RecordForm", () => {
   it("shows the strength line under the password", async () => {
     renderWithProviders(<RecordForm type="wifi" onSubmit={vi.fn()} />);
 
-    await userEvent.type(screen.getByLabelText("Password"), "hunter2hunter2");
+    await fill(screen.getByLabelText("Password"), "hunter2hunter2");
 
     expect(screen.getByText("14 characters")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate password" })).toBeInTheDocument();
@@ -214,7 +214,7 @@ describe("RecordForm", () => {
     renderWithProviders(<RecordForm type="card" onSubmit={vi.fn()} />);
 
     const number = screen.getByLabelText("Card number") as HTMLInputElement;
-    await userEvent.type(number, "4111111111111111");
+    await fill(number, "4111111111111111");
 
     expect(number.value).toBe("4111 1111 1111 1111");
     expect(screen.getByText("Visa")).toBeInTheDocument();
@@ -223,7 +223,7 @@ describe("RecordForm", () => {
   it("flags a card number that fails the checksum", async () => {
     renderWithProviders(<RecordForm type="card" onSubmit={vi.fn()} />);
 
-    await userEvent.type(screen.getByLabelText("Card number"), "4111111111111112");
+    await fill(screen.getByLabelText("Card number"), "4111111111111112");
 
     expect(screen.getByText(/doesn't look right/)).toBeInTheDocument();
   });
@@ -233,9 +233,9 @@ describe("RecordForm", () => {
     const ref = createRef<RecordFormHandle>();
     renderWithProviders(<RecordForm type="card" onSubmit={onSubmit} ref={ref} />);
 
-    await userEvent.type(screen.getByLabelText("Title"), "Visa");
+    await fill(screen.getByLabelText("Title"), "Visa");
     const expiry = screen.getByLabelText("Expiry date") as HTMLInputElement;
-    await userEvent.type(expiry, "1329");
+    await fill(expiry, "1329");
     expect(expiry.value).toBe("13/29");
 
     ref.current?.triggerSubmit();
@@ -248,9 +248,9 @@ describe("RecordForm", () => {
     const ref = createRef<RecordFormHandle>();
     renderWithProviders(<RecordForm type="api_key" onSubmit={onSubmit} ref={ref} />);
 
-    await userEvent.type(screen.getByLabelText("Title"), "Stripe");
-    await userEvent.type(screen.getByLabelText("Key ID"), "pk_test");
-    await userEvent.type(screen.getByLabelText("Secret"), "sk_test");
+    await fill(screen.getByLabelText("Title"), "Stripe");
+    await fill(screen.getByLabelText("Key ID"), "pk_test");
+    await fill(screen.getByLabelText("Secret"), "sk_test");
 
     ref.current?.triggerSubmit();
     await waitFor(() =>
@@ -305,7 +305,7 @@ describe("RecordForm", () => {
     const ref = createRef<RecordFormHandle>();
     renderWithProviders(<RecordForm type="note" onSubmit={onSubmit} ref={ref} />);
 
-    await userEvent.type(screen.getByLabelText("Title"), "Wi-Fi codes");
+    await fill(screen.getByLabelText("Title"), "Wi-Fi codes");
     const tags = screen.getByLabelText("Tags");
     await userEvent.type(tags, "home,");
     await userEvent.type(tags, "  Family {Enter}");
@@ -324,8 +324,8 @@ describe("RecordForm", () => {
     const ref = createRef<RecordFormHandle>();
     renderWithProviders(<RecordForm type="note" onSubmit={onSubmit} ref={ref} />);
 
-    await userEvent.type(screen.getByLabelText("Tags"), "work");
-    await userEvent.type(screen.getByLabelText("Title"), "Notes");
+    await fill(screen.getByLabelText("Tags"), "work");
+    await fill(screen.getByLabelText("Title"), "Notes");
 
     ref.current?.triggerSubmit();
     await waitFor(() =>
@@ -344,7 +344,7 @@ describe("RecordForm", () => {
   it("generates an SSH key into the form", async () => {
     renderWithProviders(<RecordForm type="ssh_key" onSubmit={vi.fn()} />);
 
-    await userEvent.type(screen.getByLabelText("Title"), "Work laptop");
+    await fill(screen.getByLabelText("Title"), "Work laptop");
     await userEvent.click(screen.getByRole("button", { name: "Generate new key" }));
 
     expect((screen.getByLabelText("Public key") as HTMLTextAreaElement).value).toMatch(
@@ -370,7 +370,7 @@ describe("RecordForm", () => {
     renderWithProviders(<RecordForm type="login" onSubmit={vi.fn()} />);
 
     expect(screen.getByText("0 words")).toBeInTheDocument();
-    await userEvent.type(screen.getByRole("textbox", { name: "Note" }), "Door code{enter}4711 🔑");
+    await fill(screen.getByRole("textbox", { name: "Note" }), "Door code\n4711 🔑");
     expect(screen.getByText("4 words · 16 characters")).toBeInTheDocument();
   });
 
