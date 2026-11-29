@@ -3,8 +3,8 @@ import type { LoginBundle } from "./session-persistence.types";
 
 export type { LoginBundle };
 
-// Inlined by Metro (EXPO_PUBLIC_*). The app build has no Node types: tsconfig.native.json loads them
-// only for the native driver test (node:sqlite).
+// Inlined by Metro (EXPO_PUBLIC_*). A guard: the only typecheck covering this file (tsconfig.native.json) loads
+// Node types for the driver test (node:sqlite), but the app build has none, so this file must not use them.
 declare const process: { env: Record<string, string | undefined> };
 
 /** One Keychain/Keystore item per profile (ADR 0001 D2). */

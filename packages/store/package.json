@@ -31,6 +31,7 @@
     "expo": "*",
     "expo-secure-store": "*",
     "expo-sqlite": "*",
+    "react-native": "*",
     "sqlocal": "*"
   },
   "peerDependenciesMeta": {
@@ -43,12 +44,16 @@
     "expo-sqlite": {
       "optional": true
     },
+    "react-native": {
+      "optional": true
+    },
     "sqlocal": {
       "optional": true
     }
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
     "@vitest/browser-playwright": "^4.1.10",
     "@vitest/coverage-v8": "catalog:",
     "drizzle-kit": "catalog:",
