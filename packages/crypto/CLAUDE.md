@@ -16,7 +16,8 @@ Argon2id itself (`util/argon2-impl.ts`): web / Node run hash-wasm (WASM inlined 
 `'wasm-unsafe-eval'`), falling back to @noble per thread once the WASM fails; mobile `react-native-argon2`. Web derives in the
 worker (`argon2WorkerService`; `generateUserKeys` takes it as `derive`), in-thread where there's no `Worker` (Node).
 The web worker services (Argon2, strength, decrypt) share `util/worker-client.ts` (`WorkerClient`: lazy worker, replies
-by id, a load error fails every waiting call and reaches its `onFailure` hook even with none waiting;
+by id, a load error fails every waiting call and reaches its `onFailure` hook even with none waiting; events from a
+replaced worker are ignored;
 `runOffThread` / `hasWorker`: the in-thread fallback where there's no
 `Worker`). Record decryption (`decrypt-in-thread.ts`) is the same code in the decrypt worker, on mobile and in Node;
 `init` transfers the vault key buffers to the worker, `wipe` rejects pending decrypts and zeroes the worker's keys

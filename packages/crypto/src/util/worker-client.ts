@@ -74,7 +74,9 @@ export class WorkerClient {
   private getWorker(): Worker {
     if (this.worker) return this.worker;
     const worker = this.start();
+    // A terminated worker can still deliver a queued event, and ids run on across workers: drop it.
     worker.onmessage = (event: MessageEvent<Reply>) => {
+      if (this.worker !== worker) return;
       const reply = event.data;
       const entry = this.pending.get(reply.id);
       if (!entry) return;
@@ -86,6 +88,7 @@ export class WorkerClient {
     // never settle. Fail what's waiting and drop the worker so the next call retries.
     worker.onerror = (event: ErrorEvent) => {
       event.preventDefault();
+      if (this.worker !== worker) return;
       const error = new Error(`${this.name} failed: ${event.message || "could not load"}`);
       this.terminate(error);
       this.onFailure?.(error);

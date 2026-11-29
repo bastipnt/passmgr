@@ -225,6 +225,50 @@ describe("WorkerClient", () => {
     expect(workers).toHaveLength(1);
   });
 
+  it("ignores a late error from a worker it already replaced", async () => {
+    const failures: Error[] = [];
+    const gate = deferred<void>();
+    const workers: FakeWorker[] = [];
+    const c = new WorkerClient(
+      () => {
+        const worker = new FakeWorker(async (request) => {
+          await gate.promise;
+          return { result: request };
+        });
+        workers.push(worker);
+        return worker as unknown as Worker;
+      },
+      "Fake worker",
+      { onFailure: (error) => failures.push(error) },
+    );
+    const first = c.request("first");
+    c.terminate();
+    await expect(first).rejects.toThrow("Fake worker terminated");
+    const second = c.request("second");
+    workers[0]?.fail("late");
+    expect(workers[1]?.terminated).toBe(false);
+    expect(c.started).toBe(true);
+    expect(failures).toHaveLength(0);
+    gate.resolve();
+    expect(await second).toBe("second");
+    expect(workers).toHaveLength(2);
+  });
+
+  it("ignores a late reply from a worker it already replaced", async () => {
+    const gate = deferred<void>();
+    const { client: c, workers } = client(async (request) => {
+      await gate.promise;
+      return { result: request };
+    });
+    const first = c.request("first");
+    c.terminate();
+    await expect(first).rejects.toThrow("Fake worker terminated");
+    const second = c.request("second");
+    workers[0]?.onmessage?.({ data: { id: 1, result: "stale" } });
+    gate.resolve();
+    expect(await second).toBe("second");
+  });
+
   it("ignores a reply for a call that is no longer waiting", async () => {
     const { client: c, workers } = client(async () => ({ result: 1 }));
     await c.request("x");
