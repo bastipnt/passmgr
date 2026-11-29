@@ -1,6 +1,8 @@
 ---
 name: design-session
-description: Live design session on the passmgr web app. Sets up a design/<id> branch, the web app, API and Storybook, and agent-browser logged in to the dev account, then iterates on the user's design prompts.
+description: >-
+  Live design session on the passmgr web app. Sets up a design/<id> branch, the web app, API and Storybook,
+  and agent-browser logged in to the dev account, then iterates on the user's design prompts.
 disable-model-invocation: true
 argument-hint: <id>
 ---
