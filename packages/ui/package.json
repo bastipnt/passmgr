@@ -9,6 +9,8 @@
   "scripts": {
     "lint": "oxlint --type-aware",
     "typecheck": "tsc7 -b --noEmit",
+    "test": "vitest run --project unit",
+    "test:watch": "vitest --project unit",
     "storybook": "BROWSER=none storybook dev -p 6006",
     "build:storybook": "storybook build"
   },
@@ -29,6 +31,9 @@
     "@storybook/react-vite": "^10.4.6",
     "@tailwindcss/postcss": "catalog:",
     "@tailwindcss/vite": "catalog:",
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@testing-library/user-event": "^14.6.1",
     "@turbo/gen": "^2.10.4",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
@@ -36,6 +41,7 @@
     "@vitejs/plugin-react": "catalog:",
     "@vitest/browser-playwright": "^4.1.10",
     "@vitest/coverage-v8": "catalog:",
+    "jsdom": "^29.1.1",
     "lucide-react": "catalog:",
     "oxlint": "catalog:",
     "oxlint-tsgolint": "catalog:",
