@@ -82,6 +82,12 @@ types and fields (`isPopupRequest`): a `restore` comes from the background alone
   host, and on an http page a website saved as `http://`). A password leaves the host only for one chosen login
   (`credentials` with its `purpose`), for a copy or a fill. A login with a TOTP secret is marked `hasTotp`. The
   tab's URL is readable through `activeTab` (the click that opened the popup).
+  First sync: a new profile starts empty and its records arrive with the first sync, after the host counted the local
+  copy ready. While the profile never synced (no stored pull cursor, or a first pull still running over several
+  pages; only with a live server session, not on an error, a pause or a failed round, which end nothing by
+  themselves) the reply says `syncing` (`host/first-sync.ts`). The popup shows "Syncing…" instead of "No logins
+  yet." and asks again every `SYNC_POLL_MS` (it has no push channel) until a list without `syncing` comes, or it
+  closes.
 - **Copy.** The popup writes the clipboard itself (`popup/clipboard.ts`, `copyToClipboard` without a clear): it closes
   on the click that pastes, so it can't hold a timer. The background arms the `CLIPBOARD_CLEAR_ALARM`
   (`CLIPBOARD_CLEAR_MS`, the web app's default, `CLIPBOARD_CLEAR_PREFERENCE.fallback`) when it serves a password for a

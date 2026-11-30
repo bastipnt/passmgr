@@ -15,6 +15,7 @@ import {
   ItemDescription,
   ItemTitle,
 } from "@repo/ui/components/Item";
+import { Spinner } from "@repo/ui/components/Spinner";
 import { TotpRing } from "@repo/ui/components/TotpRing";
 import {
   KeyRoundIcon,
@@ -24,7 +25,7 @@ import {
   UserIcon,
   WandSparklesIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CredentialsPurpose, LoginItem, LoginList, VaultStatus } from "../shared/protocol";
 import { copyText } from "./clipboard";
 import { IconButton } from "./IconButton";
@@ -40,6 +41,8 @@ import {
 } from "./page";
 
 const SEARCH_DELAY_MS = 120;
+/** How often a list that says "syncing" is asked for again: the popup has no push channel. */
+export const SYNC_POLL_MS = 1500;
 
 const FILL_FAILED: Record<Exclude<FillOutcome, "filled">, string> = {
   no_form: "No sign-in form found on this page.",
@@ -163,22 +166,35 @@ export function LoginsView({
     currentPage().then(setPage, () => setPage(null));
   }, []);
 
+  const syncing = list?.syncing === true;
+  const ask = useCallback(
+    (isStale: () => boolean) =>
+      void send({ type: "logins", query, ...(page && { pageUrl: page.url }) }).then((reply) => {
+        if (!isStale() && reply?.logins) setList(reply.logins);
+      }),
+    [page, query, send],
+  );
+
   useEffect(() => {
     if (page === undefined) return;
     let stale = false;
-    const timer = setTimeout(
-      () => {
-        void send({ type: "logins", query, ...(page && { pageUrl: page.url }) }).then((reply) => {
-          if (!stale && reply?.logins) setList(reply.logins);
-        });
-      },
-      query ? SEARCH_DELAY_MS : 0,
-    );
+    const timer = setTimeout(() => ask(() => stale), query ? SEARCH_DELAY_MS : 0);
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [page, query, send]);
+  }, [page, query, ask]);
+
+  // Its own effect: a flip of `syncing` starts or stops the poll without asking again at once.
+  useEffect(() => {
+    if (page === undefined || !syncing) return;
+    let stale = false;
+    const poll = setInterval(() => ask(() => stale), SYNC_POLL_MS);
+    return () => {
+      stale = true;
+      clearInterval(poll);
+    };
+  }, [page, syncing, ask]);
 
   async function credentialsOf(login: LoginItem, purpose: CredentialsPurpose) {
     const reply = await send({ type: "credentials", recordId: login.recordId, purpose });
@@ -340,8 +356,9 @@ export function LoginsView({
           </h2>
           {list.results.length === 0 ? (
             <Empty className="p-4">
-              <EmptyDescription>
-                {query.trim() ? "No logins match." : "No logins yet."}
+              <EmptyDescription className="flex items-center justify-center gap-2">
+                {syncing && <Spinner />}
+                {syncing ? "Syncing…" : query.trim() ? "No logins match." : "No logins yet."}
               </EmptyDescription>
             </Empty>
           ) : (

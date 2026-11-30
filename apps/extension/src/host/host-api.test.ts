@@ -88,6 +88,7 @@ function fakeDeps({ twoFactor = false } = {}) {
     }),
     reportSeq: () => state.seq,
     records: vi.fn(async () => (state.unlocked ? RECORDS : [])),
+    syncing: vi.fn(async () => false),
     clearClipboard: vi.fn(),
   };
   return { deps, state };
@@ -260,6 +261,23 @@ describe("logins", () => {
     expect(await ids("boss")).toEqual(["work"]);
     expect(await ids("job")).toEqual(["work"]);
     expect(await ids("nothing")).toEqual([]);
+  });
+
+  it("says a sync is running on a never-synced profile, and not once it synced", async () => {
+    const { deps } = unlocked();
+    const handle = createHostApi(deps);
+    vi.mocked(deps.syncing).mockResolvedValue(true);
+    vi.mocked(deps.records).mockResolvedValueOnce([]);
+    expect((await handle({ type: "logins", query: "" })).logins).toEqual({
+      suggested: [],
+      results: [],
+      syncing: true,
+    });
+
+    vi.mocked(deps.syncing).mockResolvedValue(false);
+    const synced = (await handle({ type: "logins", query: "" })).logins;
+    expect(synced?.syncing).toBeUndefined();
+    expect(synced?.results).toHaveLength(3);
   });
 
   it("lists nothing while locked", async () => {

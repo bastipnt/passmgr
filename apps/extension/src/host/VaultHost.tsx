@@ -14,6 +14,7 @@ import {
   useLogin,
   useRecordsContext,
   useStore,
+  useSyncStatus,
   useTRPCClient,
   useUnlock,
 } from "@repo/client";
@@ -32,6 +33,7 @@ import {
 import { preferences } from "../shared/preferences";
 import type { UnlockedState } from "../shared/protocol";
 import { clearClipboard } from "./clipboard";
+import { isFirstSyncPending } from "./first-sync";
 import type { HostDeps } from "./host-api";
 import { createUnlockedReporter, trackServerSession } from "./unlocked-report";
 
@@ -56,6 +58,7 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
   const lock = useLock();
   const trpc = useTRPCClient();
   const records = useRecordsContext();
+  const sync = useSyncStatus();
   useAutoReconnect();
 
   const latest = useRef({
@@ -66,8 +69,18 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
     unlockByEmail,
     unlockError,
     records,
+    sync,
   });
-  latest.current = { store, session, unlock, unlockLocal, unlockByEmail, unlockError, records };
+  latest.current = {
+    store,
+    session,
+    unlock,
+    unlockLocal,
+    unlockByEmail,
+    unlockError,
+    records,
+    sync,
+  };
   const login = useRef({ loginUser, loginError, lock, trpc });
   login.current = { loginUser, loginError, lock, trpc };
 
@@ -178,6 +191,15 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
           false,
         );
         return latest.current.records.records;
+      },
+      syncing: async () => {
+        const { session, sync, store } = latest.current;
+        if (!session.vaultUnlocked || !store.vault) return false;
+        return isFirstSyncPending({
+          mode: session.mode,
+          status: sync,
+          cursors: await store.vault.getSyncCursors(),
+        });
       },
       clearClipboard: () => {
         if (!clearClipboard()) logError("Clearing the clipboard failed");

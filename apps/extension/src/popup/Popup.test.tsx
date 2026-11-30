@@ -10,6 +10,7 @@ import type {
   PopupRequest,
   VaultStatus,
 } from "../shared/protocol";
+import { SYNC_POLL_MS } from "./LoginsView";
 import { Popup } from "./Popup";
 import { askBackground } from "./vault-client";
 
@@ -164,6 +165,48 @@ function type(label: string, value: string) {
 }
 
 const suggested = () => container.querySelector<HTMLElement>("section[aria-label^='Suggested']")!;
+
+describe("first sync", () => {
+  it("shows Syncing… and fills the list in once the sync landed", async () => {
+    let synced = false;
+    vi.mocked(askBackground).mockImplementation(async (request) => {
+      requests.push(request);
+      if (request.type !== "logins") return answer(request);
+      return {
+        status,
+        logins: synced
+          ? { suggested: [], results: [MAIL] }
+          : { suggested: [], results: [], syncing: true },
+      };
+    });
+    // Only the poll's interval is faked: the search delay and `settle` run on real timers.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      await render();
+      expect(container.textContent).toContain("Syncing…");
+      expect(container.textContent).not.toContain("No logins yet.");
+      const asked = () => requests.filter((r) => r.type === "logins").length;
+      const first = asked();
+
+      synced = true;
+      await act(async () => {
+        vi.advanceTimersByTime(SYNC_POLL_MS);
+      });
+      await settle();
+      expect(container.textContent).toContain("Mail");
+      expect(container.textContent).not.toContain("Syncing…");
+      // One poll asked; the flip itself asked nothing more.
+      expect(asked()).toBe(first + 1);
+
+      await act(async () => {
+        vi.advanceTimersByTime(SYNC_POLL_MS * 3);
+      });
+      expect(asked()).toBe(first + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe("copy", () => {
   it("asks for a password copy, so the background arms the clear before handing it out", async () => {

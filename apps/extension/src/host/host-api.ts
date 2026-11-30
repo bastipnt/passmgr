@@ -29,6 +29,8 @@ export type HostDeps = {
   reportSeq: () => number;
   /** The open vault's records once decrypted; none while locked. */
   records: () => Promise<readonly DecryptedRecord[]>;
+  /** The open vault's profile never synced: its records may still be on the server only. */
+  syncing: () => Promise<boolean>;
   clearClipboard: () => void;
 };
 
@@ -109,7 +111,8 @@ export function createHostApi(deps: HostDeps) {
         await deps.lock();
         return await reply();
       case "logins": {
-        const logins = listLogins(await deps.records(), request.query, request.pageUrl);
+        const list = listLogins(await deps.records(), request.query, request.pageUrl);
+        const logins = (await deps.syncing()) ? { ...list, syncing: true as const } : list;
         return { ...(await reply()), logins };
       }
       case "credentials": {

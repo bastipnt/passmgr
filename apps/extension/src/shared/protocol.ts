@@ -41,8 +41,11 @@ export type LoginItem = {
   hasTotp?: boolean;
 };
 
-/** `suggested`: the logins for the current tab's website; `results`: the search's (all, A–Z, without one). */
-export type LoginList = { suggested: LoginItem[]; results: LoginItem[] };
+/**
+ * `suggested`: the logins for the current tab's website; `results`: the search's (all, A–Z, without one).
+ * `syncing`: the profile has never synced, so the list may miss records the first sync brings.
+ */
+export type LoginList = { suggested: LoginItem[]; results: LoginItem[]; syncing?: true };
 
 /** One login's username and password, asked for a copy or a fill. */
 export type Credentials = { username: string; password: string };
