@@ -9,6 +9,10 @@ SB_URL="http://localhost:6006"
 # Account login only works from the :5173 origin (the local API's CORS allow-list).
 AB_APP="passmgr-design"
 AB_SB="passmgr-design-sb"
+EXT_SH="$ROOT/.claude/skills/passmgr-session/scripts/ext.sh"
+
+# A leading --ext points ab (css.sh, shot.sh) at the extension popup's browser instead of the web app's.
+if [[ "${1:-}" == "--ext" ]]; then AB_APP="$("$EXT_SH" session)"; shift; fi
 
 ab() { agent-browser --session "$AB_APP" "$@"; }
 ab_sb() { agent-browser --session "$AB_SB" "$@"; }

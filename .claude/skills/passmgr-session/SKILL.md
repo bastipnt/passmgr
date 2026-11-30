@@ -1,6 +1,6 @@
 ---
 name: passmgr-session
-description: Get the passmgr web app to an unlocked vault with test records in one call, instead of clicking through create / login / unlock by hand. Use before any browser check of the web app (built-in browser pane or Playwright / playwright-cli), and after anything that reloaded the page (a reload locks the vault). Also has the iOS simulator recipe for real-Safari checks.
+description: Get the passmgr web app to an unlocked vault with test records in one call, instead of clicking through create / login / unlock by hand. Use before any browser check of the web app (built-in browser pane or Playwright / playwright-cli), and after anything that reloaded the page (a reload locks the vault). Also runs the browser extension's popup signed in (scripts/ext.sh), and has the iOS simulator recipe for real-Safari checks.
 ---
 
 # passmgr test session
@@ -76,3 +76,33 @@ No JS injection there, so set it up by taps. iPhone 17 Pro, points 402×874; scr
 The vault stays unlocked until a reload. To measure layout in real Safari, render a temporary `fixed` `<pre>` showing
 `innerHeight`, `documentElement.scrollHeight`, `visualViewport` and the elements whose bottom passes the viewport
 (how the `#root` `min-h-screen` scroll bug was found). Remove it afterwards. `xcrun simctl shutdown <udid>` when done.
+
+## 5. Browser extension (`scripts/ext.sh`, agent-browser)
+
+The extension's popup, signed in to the dev account, in your own headless Chrome (agent-browser session
+`passmgr-ext`, the popup opened as a tab at 360×600). Needs the API on :3000 and a dev build in
+`apps/extension/dist/dev/chrome`. Run everything unsandboxed (localhost, the agent-browser daemon).
+
+1. Build: if the user runs `pnpm --filter extension dev:browser`, it already rebuilds `dist/dev/chrome`. Else run
+   `node scripts/dev.ts chrome --no-browser` from `apps/extension` as a long-running background command: it builds,
+   then rebuilds on every change (`chrome: built in …`), without opening a browser. Don't run two: they write the
+   same directory.
+2. `.claude/skills/passmgr-session/scripts/ext.sh login` prints `"unlocked"`.
+
+| command | does |
+| --- | --- |
+| `ext.sh login` / `lock` / `state` | unlocked popup from any state / Lock / `unlocked`, `locked`, `signedOut`, `loading` |
+| `ext.sh refresh` | reloads the popup page after a change to `src/popup/`; the vault stays unlocked |
+| `ext.sh restart` | new browser on the current build, signed in again: after a change to background, host or offscreen |
+| `ext.sh close` | closes the session; the next command starts with a fresh profile, signed out |
+
+Inspect with `agent-browser --session passmgr-ext …` (`snapshot -i -c`, `eval`, `screenshot --el body <path>`,
+`console`, `errors`). The popup page has `chrome.*`, so `eval` can also read `chrome.storage` or send the
+background a request.
+
+Gotchas:
+- Your copy doesn't reload by itself after a build: `refresh` or `restart`. `chrome.runtime.reload()` unloads an
+  extension agent-browser loaded with `--extension`, hence `restart` opens a new browser.
+- The popup in a tab has no page of its own (the tab is the popup), so suggested logins and fill can't be tried there.
+- Firefox: agent-browser loads no extensions there; use `dev:browser firefox` and check by hand.
+- `ext.sh close` when done.

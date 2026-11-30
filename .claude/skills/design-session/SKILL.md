@@ -64,6 +64,17 @@ A reload or `agent-browser open` locks the vault (keys live in memory), and so d
 reload (`main.tsx`, providers, `session.js`). If `app.sh state` prints `unlock`, run `app.sh login`.
 Navigate with `app.sh go`. Story ids: `curl -s localhost:6006/index.json`.
 
+## Extension
+
+For a session on the extension's popup, use the passmgr-session skill's `scripts/ext.sh` (its § 5) as your own
+browser, with these changes:
+
+- Run `$S/serve.sh --ext` instead of `$S/serve.sh`. It also runs `dev:browser` (log in
+  `.design-session/extension.log`): the extension in the user's Chrome through web-ext, reloaded after each build.
+  That is the browser the user watches; it also builds `dist/dev/chrome` for yours.
+- After each build (`chrome: built` in the log), `ext.sh refresh` or `ext.sh restart` before you check.
+- `css.sh --ext …` and `shot.sh --ext <name> --el body` measure and shoot the popup instead of the web app.
+
 ## Variants
 
 When the user wants to compare options for a component, put them side by side in a scratch story,
@@ -75,5 +86,5 @@ canvas, use the Doop or Figma MCP when it is connected.
 ## End
 
 When the user ends the session: summarize `notes.md` for them, commit only if they ask (Conventional Commits),
-stop the `serve.sh` task, and run `agent-browser --session passmgr-design close` and
-`agent-browser --session passmgr-design-sb close`.
+stop the `serve.sh` task, and run `agent-browser --session passmgr-design close`,
+`agent-browser --session passmgr-design-sb close` and `.claude/skills/passmgr-session/scripts/ext.sh close`.

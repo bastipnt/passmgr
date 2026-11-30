@@ -4,7 +4,9 @@ import { build, type InlineConfig } from "vite";
 import { type Browser, createManifest, ENTRY, needsOffscreen } from "./manifest.ts";
 import { zipDirectory } from "./zip.ts";
 
-const SRC = path.resolve(import.meta.dirname, "../src");
+const ROOT = path.resolve(import.meta.dirname, "..");
+const SRC = path.join(ROOT, "src");
+const DEV_SERVER_URL = "http://localhost:3000/trpc";
 
 /** Chrome's service worker, or Firefox's event page, which hosts the vault itself. */
 function backgroundEntry(browser: Browser, src: string): string {
@@ -108,6 +110,14 @@ export type BuildOptions = {
   /** The entry tree (src/ by default; the bundle test passes a fixture tree with real imports). */
   src?: string;
 };
+
+/** The version from package.json; the server URL from EXTENSION_SERVER_URL, else the local dev server. */
+export async function defaultBuildOptions(): Promise<BuildOptions> {
+  const { version } = JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8")) as {
+    version: string;
+  };
+  return { version, serverUrl: process.env.EXTENSION_SERVER_URL || DEV_SERVER_URL };
+}
 
 /** Builds the unpacked extension into distDir/<browser> and packs it as distDir/passmgr-<browser>.zip. */
 export async function buildExtension(

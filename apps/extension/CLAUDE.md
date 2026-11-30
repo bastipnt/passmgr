@@ -10,6 +10,13 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
 `dist/<browser>/` and packs it as `dist/passmgr-<browser>.zip`. Load `dist/chrome` via chrome://extensions
 ("Load unpacked") or `dist/firefox/manifest.json` via about:debugging ("Load Temporary Add-on").
 
+- `pnpm --filter extension dev:browser [chrome|firefox]` (`scripts/dev.ts`, default chrome): builds that browser into
+  `dist/dev/`, opens it in that browser through web-ext with its own persistent profile (`.dev-profile/<browser>/`,
+  git-ignored, so a sign-in survives restarts) and rebuilds on every change in `src/` or `packages/`. web-ext
+  reloads the extension after each build that succeeded (it watches `dist/dev/reload-<browser>`, written last); a
+  failed build keeps the last good one loaded. `--no-browser` only builds and watches, for a browser of your own
+  (agents:  passmgr-session skill, `scripts/ext.sh`). Not named `dev`, so the root `pnpm dev` (turbo) doesn't open a
+  browser.
 - Plain Vite (rolldown), no WXT. Two builds per browser (`scripts/bundle.ts`): the pages build (background, popup,
   offscreen) as ES modules with shared chunks, and the content script on its own as one IIFE, because content scripts
   load as classic scripts in both browsers. The background entry differs per browser: `background/index.ts` (Chrome

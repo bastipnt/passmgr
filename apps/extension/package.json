@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.ts",
+    "dev:browser": "node scripts/dev.ts",
     "lint": "oxlint --type-aware",
     "typecheck": "tsc7 --noEmit",
     "test": "vitest run",
@@ -23,7 +24,8 @@
     "oxlint-tsgolint": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "web-ext": "^10.8.0"
   },
   "dependencies": {
     "@repo/client": "workspace:*",
