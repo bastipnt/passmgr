@@ -21,7 +21,7 @@ plus the device registry (`pass-mgr-profiles`).
 | Account key | wrapped by the Argon2id password KEK, and by the recovery KEK (needs the recovery key to open): `local` profiles keep that recovery wrap + the recovery verifier, `linked` ones the server's recovery wrap without the verifier, refreshed by every login (since 2026-10-23, for a password reset offline) |
 | Pending recovery (`pendingRecovery` in `key_material`; a `linked` profile's password reset made on the device, until the server took or refused it) | XChaCha20-Poly1305 under the account key (AAD `passmgr/pending-recovery/v1`): the old recovery key's proof (`recoveryAuthKey`, never the key) and the new key set (password + recovery wraps, verifier) |
 | Web biometric enrollment | account key, wrapped with a WebAuthn-PRF-derived key (`packages/crypto/src/biometric.ts`), plus the credential id. A linked profile logs in to the server with the credential itself (device login: the server holds its public key, the private key stays in the authenticator), so nothing stored on the device logs in |
-| Browser extension unlocked state (`apps/extension`, while unlocked) | the profile id and its login bundle (account key + server session: session id, `authKey`, salt) in `chrome.storage.session`, so the vault reopens after the browser stops the background or the offscreen document. In memory only (never written to disk by the browser), cleared on browser close, on the auto-lock (the web app's default, 15 min without using the popup), on Lock and on a sign-out from elsewhere; readable by the extension's own pages only (default `TRUSTED_CONTEXTS`, not content scripts), never sent to the popup. No password and no OPAQUE password. The extension's preferences (generator defaults & co.) sit in its `localStorage` (no key material); a TOTP secret stays in the vault host, the popup gets only the current code |
+| Browser extension unlocked state (`apps/extension`, while unlocked) | the profile id and its login bundle (account key + server session: session id, `authKey`, salt) in `chrome.storage.session`, so the vault reopens after the browser stops the background or the offscreen document. In memory only (never written to disk by the browser), cleared on browser close, on the auto-lock (the web app's default, 15 min without using the popup), on Lock and on a sign-out from elsewhere; readable by the extension's own pages only (default `TRUSTED_CONTEXTS`, not content scripts), never sent to the popup. No master password and no OPAQUE password; a site's login captured from a submitted form (origin, username, password) waits there too, also while locked, for at most 5 min (see Browser extension save prompt). The extension's preferences (generator defaults & co.) sit in its `localStorage` (no key material); a TOTP secret stays in the vault host, the popup gets only the current code |
 | Mobile login bundle | account key (+ optional server session) in Keychain / Keystore, `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`, read behind the OS biometric/passcode prompt; plus an unguarded marker item per profile that only says a bundle exists (no key material) |
 | Mobile autofill entries (only while the OS has the app's autofill on) | per profile, every login with a password (title, username, password, website hosts) in one file, encrypted to a device-only key: iOS a Secure Enclave P-256 key (ECIES), `WhenPasscodeSetThisDeviceOnly` + `biometryCurrentSet`; Android a Keystore RSA key wrapping a per-write AES-GCM key, strong biometric, usable 15 s after it, invalidated by a new enrollment. Encrypting needs no prompt (the public half); only the credential provider extension after Face ID / Touch ID (iOS, files and key shared through the app group and keychain access group; `AutofillVault.swift`) or `AutofillAuthActivity` after the biometric match (Android, `AutofillVault.kt`) reads them back. App group / `noBackupFilesDir`, excluded from backups. Kept across a lock, dropped on sign out (here or from another device), profile removal, recovery / password change (`forgetQuickUnlock`) and, once the profile is next open, when the OS autofill is off. iOS also hands the system a username + host per login (QuickType bar suggestions, `ASCredentialIdentityStore`), no password |
 | Mobile autofill "Create login" / "Save to Passmgr" (pending logins) | a login created or saved in the OS autofill (title, website, username, password), one file each, named `<profileId>.<loginId>.pending`, encrypted to the same device key as the autofill entries (encrypting needs no prompt; plaintext only in the extension / activity while the form is open). Same directory, excluded from backups. Read by the app behind a biometric prompt on its next unlock, written into the vault (outbox) and deleted. Dropped with the profile, and with the device key (a new biometric enrollment) — a login created then is lost from Passmgr, though the site already has it. Android passes a save's typed username / password through the system to the save form (`PendingIntent`, as the system's own `SaveRequest` does), and the fill list hands the profile labels and generator settings to the create form the same way |
@@ -187,6 +187,35 @@ iframe of its own (`apps/extension/CLAUDE.md`, Inline menu). What a web page can
   clicks a fill needs (two for a confirm). It can only fill a login offered for its own frame.
 - `storage.session` keeps the frames that opened a menu (tab, frame id, URL; at most `MENU_FRAMES_LIMIT`) in memory
   until the browser closes.
+
+## Browser extension save prompt
+
+After a login form is submitted the content script sends the typed username and password to the background, which
+offers to save or update it (`apps/extension/CLAUDE.md`, Save prompt):
+
+- **A site's password waits in memory.** One pending login (origin, username, password) sits in `storage.session`,
+  also while the vault is locked, until it is saved, dismissed, 5 min pass, the vault locks or the browser closes.
+  Like the unlocked state it is memory only and not readable by content scripts; a memory dump of the browser
+  process in that window yields it, locked or not.
+- **The origin is the browser's word.** The background takes it from the frame the browser reports, never from the
+  message; a page can only make the extension offer a login for its own origin. The in-page prompt opens only for a
+  login submitted in a frame on the top page's site (an https frame in an http page is not), and only on a top page
+  on the site of both that frame and that top page (the same host, or one covering the other; never http after
+  https; the port is not compared): a tab that moved to another site within the 5 min gets no prompt and no token.
+  A login submitted in a frame of another site gets no in-page prompt, only the popup's offer behind the badge, so
+  a page that frames another site's login form can't clickjack its save or
+  update. An update is offered only for a
+  login saved for exactly that origin with exactly that username, in a vault the user can write; anything else is a
+  new login. Nothing is written without the user's click in the prompt (an extension frame the page can't script)
+  or the popup.
+- **No password goes back.** The prompt and the popup get the host, the username and the matching login's title;
+  a content script gets only the prompt's token.
+- **What a page can do.** It can submit made-up credentials (only the user's own, trusted events count, but a page
+  can lure a click) to put an offer on screen, replacing a waiting one; cover or fade the prompt (clickjacking) to
+  have it saved as a new login for the page's own origin, or update its own login; and see that a prompt appeared.
+  The top frame of every page asks the background once on load whether a prompt waits for its tab. A page on a
+  domain covering or below the captured host (`example.com` for `login.example.com`) gets that login's prompt
+  and can clickjack it; a site whose subdomains belong to different people (a hosting domain) is that case too.
 
 ## Device loss / theft scenarios
 

@@ -37,12 +37,12 @@ describe("createManifest", () => {
     }
   });
 
-  it("runs the content script in every frame and lets web pages frame the inline menu alone", () => {
+  it("runs the content script in every frame and lets web pages frame the inline menu and the save prompt alone", () => {
     for (const browser of ["chrome", "firefox"] as const) {
       expect(createManifest(browser, "1.0.0", SERVER)).toMatchObject({
         content_scripts: [{ matches: ["https://*/*", "http://*/*"], all_frames: true }],
         web_accessible_resources: [
-          { resources: [ENTRY.menu], matches: ["https://*/*", "http://*/*"] },
+          { resources: [ENTRY.menu, ENTRY.save], matches: ["https://*/*", "http://*/*"] },
         ],
       });
     }

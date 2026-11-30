@@ -31,6 +31,7 @@ function pagesConfig(
     background: backgroundEntry(browser, src),
     popup: path.join(src, ENTRY.popup),
     menu: path.join(src, ENTRY.menu),
+    save: path.join(src, ENTRY.save),
   };
   if (needsOffscreen(browser)) input.offscreen = path.join(src, ENTRY.offscreen);
 
@@ -40,7 +41,7 @@ function pagesConfig(
     publicDir: false,
     logLevel: "warn",
     define: define(serverUrl),
-    // Only the popup and the menu import CSS; the content script build stays CSS-free.
+    // Only the popup, the menu and the save prompt import CSS; the content script build stays CSS-free.
     plugins: [tailwindcss()],
     // SQLocal's and the crypto workers are module workers.
     worker: { format: "es" },

@@ -90,6 +90,9 @@ function fakeDeps({ twoFactor = false } = {}) {
     records: vi.fn(async () => (state.unlocked ? RECORDS : [])),
     syncing: vi.fn(async () => false),
     clearClipboard: vi.fn(),
+    canWrite: vi.fn((vaultId: string) => vaultId !== "readonly"),
+    createRecord: vi.fn(async () => {}),
+    updateRecord: vi.fn(async () => {}),
   };
   return { deps, state };
 }
@@ -368,5 +371,126 @@ describe("logins", () => {
     const { deps } = fakeDeps();
     await createHostApi(deps)({ type: "clearClipboard" });
     expect(deps.clearClipboard).toHaveBeenCalled();
+  });
+});
+
+const MAIL_ORIGIN = "https://mail.example.com";
+
+describe("save and update a captured login", () => {
+  async function unlocked() {
+    const fake = fakeDeps();
+    const handle = createHostApi(fake.deps);
+    await handle({ type: "unlock", profileId: "p1", password: "right" });
+    return { ...fake, handle };
+  }
+  const login = (fields: Partial<{ origin: string; username: string; password: string }> = {}) => ({
+    origin: MAIL_ORIGIN,
+    username: "me",
+    password: "new-pw",
+    ...fields,
+  });
+
+  it("offers nothing while locked", async () => {
+    const { deps } = fakeDeps();
+    const reply = await createHostApi(deps)({ type: "saveOffer", login: login() });
+    expect(reply.saveOffer).toBeUndefined();
+    expect(deps.records).not.toHaveBeenCalled();
+  });
+
+  it("offers the update of the login saved for exactly that origin and username", async () => {
+    const { handle } = await unlocked();
+    expect((await handle({ type: "saveOffer", login: login() })).saveOffer).toEqual({
+      kind: "update",
+      recordId: "mail",
+      title: "Mail",
+    });
+  });
+
+  it("offers nothing for a login the vault holds as captured", async () => {
+    const { handle } = await unlocked();
+    const reply = await handle({ type: "saveOffer", login: login({ password: "pw1" }) });
+    expect(reply.saveOffer).toBeUndefined();
+  });
+
+  it("offers a new login for another username, a covering domain's page or another port", async () => {
+    const { handle } = await unlocked();
+    for (const other of [
+      login({ username: "you" }),
+      login({ origin: "https://a.mail.example.com" }),
+      login({ origin: "https://mail.example.com:8443" }),
+      login({ origin: "http://mail.example.com" }),
+    ])
+      expect((await handle({ type: "saveOffer", login: other })).saveOffer).toEqual({
+        kind: "save",
+      });
+  });
+
+  it("offers nothing when the only match is in a vault the user can't write", async () => {
+    const { deps, handle } = await unlocked();
+    vi.mocked(deps.canWrite).mockReturnValue(false);
+    expect((await handle({ type: "saveOffer", login: login() })).saveOffer).toBeUndefined();
+  });
+
+  it("creates a new login for the origin, titled by its host", async () => {
+    const { deps, handle } = await unlocked();
+    const reply = await handle({ type: "saveLogin", login: login({ username: "you" }) });
+
+    expect(reply.saved).toBe(true);
+    expect(deps.createRecord).toHaveBeenCalledWith({
+      type: "login",
+      title: "mail.example.com",
+      websites: [{ value: MAIL_ORIGIN }],
+      username: "you",
+      password: "new-pw",
+    });
+    expect(deps.updateRecord).not.toHaveBeenCalled();
+  });
+
+  it("updates only the password of the login offered", async () => {
+    const { deps, handle } = await unlocked();
+    const reply = await handle({ type: "saveLogin", login: login(), recordId: "mail" });
+
+    expect(reply.saved).toBe(true);
+    const [record, data] = vi.mocked(deps.updateRecord).mock.calls[0]!;
+    expect(record.recordId).toBe("mail");
+    expect(data).toEqual({
+      type: "login",
+      title: "Mail",
+      username: "me",
+      password: "new-pw",
+      websites: [{ value: "https://mail.example.com" }],
+    });
+  });
+
+  it("saves nothing other than what was offered", async () => {
+    const { deps, handle } = await unlocked();
+    // An update of a login that isn't the match, and a new login where an update is offered.
+    expect((await handle({ type: "saveLogin", login: login(), recordId: "bank" })).saved).toBe(
+      false,
+    );
+    expect((await handle({ type: "saveLogin", login: login() })).saved).toBe(false);
+    expect(
+      (await handle({ type: "saveLogin", login: login({ username: "you" }), recordId: "mail" }))
+        .saved,
+    ).toBe(false);
+    expect(deps.createRecord).not.toHaveBeenCalled();
+    expect(deps.updateRecord).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing while locked", async () => {
+    const { deps } = fakeDeps();
+    const reply = await createHostApi(deps)({
+      type: "saveLogin",
+      login: login({ username: "you" }),
+    });
+    expect(reply.saved).toBe(false);
+    expect(deps.createRecord).not.toHaveBeenCalled();
+  });
+
+  it("says a write that failed didn't save", async () => {
+    const { deps, handle } = await unlocked();
+    vi.mocked(deps.createRecord).mockRejectedValue(new Error("disk full"));
+    const reply = await handle({ type: "saveLogin", login: login({ username: "you" }) });
+    expect(reply.saved).toBe(false);
   });
 });

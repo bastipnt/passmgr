@@ -58,6 +58,7 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
     const pages = [...files.keys()].filter((name) => name.endsWith(".html"));
     expect(pages).toContain(ENTRY.popup);
     expect(pages).toContain(ENTRY.menu);
+    expect(pages).toContain(ENTRY.save);
     for (const page of pages) {
       const html = files.get(page) ?? "";
       const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(([, ref = ""]) => ref);

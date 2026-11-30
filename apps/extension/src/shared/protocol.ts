@@ -1,4 +1,5 @@
 import type { LoginError, SessionMode, UnlockError } from "@repo/client";
+import { MAX_FIELD_LENGTH } from "@repo/schema";
 import type { LoginBundle, ProfileMode } from "@repo/store";
 
 /** A profile on this device, as the popup lists it. */
@@ -61,6 +62,21 @@ export type TotpPurpose = "copy" | "fill";
 /** A login's current TOTP code and the seconds it stays valid; its secret stays in the host. */
 export type TotpCode = { code: string; expiresIn: number };
 
+/** A login the content script saw submitted in its frame: what the user typed there. */
+export type CapturedLogin = { username: string; password: string };
+
+/** A captured login with the origin of the frame the browser reported for it (never the page's word). */
+export type OriginLogin = CapturedLogin & { origin: string };
+
+/**
+ * What the save prompt offers for a captured login: a new login for the frame's origin, or the new
+ * password for a login saved for exactly that origin with that username.
+ */
+export type SaveOffer = { kind: "save" } | { kind: "update"; recordId: string; title: string };
+
+/** A save offer as the popup and the save prompt show it: never the password. */
+export type SaveOfferView = SaveOffer & { host: string; username: string };
+
 /** What the popup asks the background. */
 export type PopupRequest =
   | { type: "status" }
@@ -70,7 +86,10 @@ export type PopupRequest =
   | { type: "logins"; query: string; pageUrl?: string }
   | { type: "credentials"; recordId: string; purpose: CredentialsPurpose }
   | { type: "totp"; recordId: string; purpose: TotpPurpose }
-  | { type: "armClipboardClear" };
+  | { type: "armClipboardClear" }
+  | { type: "pendingLogin" }
+  | { type: "savePending"; recordId?: string }
+  | { type: "dismissPending" };
 
 export type PopupReply = {
   status: VaultStatus;
@@ -80,6 +99,10 @@ export type PopupReply = {
   credentials?: Credentials;
   /** Missing for a login without a TOTP secret (or one whose codes can't be made). */
   totp?: TotpCode;
+  /** The captured login waiting for a save or update, once unlocked. */
+  pendingLogin?: SaveOfferView;
+  /** Whether a `savePending` saved the login. */
+  saved?: boolean;
 };
 
 /**
@@ -92,13 +115,20 @@ export type UnlockedState = { profileId: string; bundle: LoginBundle };
 export type HostRequest =
   | PopupRequest
   | { type: "restore"; unlocked: UnlockedState }
-  | { type: "clearClipboard" };
+  | { type: "clearClipboard" }
+  | { type: "saveOffer"; login: OriginLogin }
+  | { type: "saveLogin"; login: OriginLogin; recordId?: string };
 
 /**
  * `unlocked`: the state to keep after the request, null once locked. `seq`: how many
  * `unlockedChanged` reports the host had sent when it read that state; a report up to it is older.
  */
-export type HostReply = PopupReply & { unlocked: UnlockedState | null; seq: number };
+export type HostReply = PopupReply & {
+  unlocked: UnlockedState | null;
+  seq: number;
+  /** Missing when the vault is locked or already holds the login as captured. */
+  saveOffer?: SaveOffer;
+};
 
 /** The host's own change to the unlocked state; `seq` counts the host's reports, from 1. */
 export type UnlockedChanged = { unlockedChanged: UnlockedState | null; seq: number };
@@ -137,6 +167,9 @@ const POPUP_REQUEST_FIELDS: Record<PopupRequest["type"], FieldChecks> = {
   credentials: { recordId: isString, purpose: (value) => PURPOSES.has(value) },
   totp: { recordId: isString, purpose: (value) => TOTP_PURPOSES.has(value) },
   armClipboardClear: {},
+  pendingLogin: {},
+  savePending: { recordId: isOptionalString },
+  dismissPending: {},
 };
 
 /** A request of one of the table's types, with exactly its fields. */
@@ -318,3 +351,84 @@ export function isMenuMessage(
 
 /** The inline menu asks the content script of its frame to close it (no data: the page may read it). */
 export const MENU_CLOSE = "passmgr:close-menu";
+
+/** The longest username or password a capture carries: a record field's limit. */
+export const MAX_CAPTURED_LENGTH = MAX_FIELD_LENGTH;
+
+/**
+ * The content script's report of a submitted login form in its frame. The background takes the
+ * frame's origin from the sender the browser reports, never from the message.
+ */
+export type CapturedLoginMessage = { target: "background"; capturedLogin: CapturedLogin };
+
+const isCapturedField = (value: unknown, min: number) =>
+  isString(value) && value.length >= min && value.length <= MAX_CAPTURED_LENGTH;
+
+export function isCapturedLoginMessage(message: unknown): message is CapturedLoginMessage {
+  if (!isRecord(message) || message.target !== "background" || Object.keys(message).length !== 2)
+    return false;
+  const login = message.capturedLogin;
+  return (
+    isRecord(login) &&
+    Object.keys(login).length === 2 &&
+    isCapturedField(login.username, 0) &&
+    isCapturedField(login.password, 1)
+  );
+}
+
+/** The top frame's content script asks once per page whether a save prompt waits for its tab. */
+export type SavePromptCheckMessage = { target: "background"; savePromptCheck: true };
+
+export function isSavePromptCheckMessage(message: unknown): message is SavePromptCheckMessage {
+  return (
+    isRecord(message) &&
+    message.target === "background" &&
+    message.savePromptCheck === true &&
+    Object.keys(message).length === 2
+  );
+}
+
+/** The background tells the top frame's content script to ask for the save prompt (a check). */
+export type SavePromptMessage = { target: "content"; savePrompt: true };
+
+export function isSavePromptMessage(message: unknown): message is SavePromptMessage {
+  return (
+    isRecord(message) &&
+    message.target === "content" &&
+    message.savePrompt === true &&
+    Object.keys(message).length === 2
+  );
+}
+
+/** What the save prompt (an extension page in an iframe) asks the background, by its token. */
+export type SaveRequest =
+  | { type: "offer"; token: string }
+  | { type: "save"; token: string; recordId?: string }
+  | { type: "dismiss"; token: string };
+
+/** `gone`: nothing waits for this token (anymore): saved, dismissed, expired or locked away. */
+export type SaveReply =
+  | { state: "gone" }
+  | { state: "locked" }
+  | { state: "open"; offer: SaveOfferView }
+  | { state: "saved" }
+  | { state: "failed" };
+
+const SAVE_REQUEST_FIELDS: Record<SaveRequest["type"], FieldChecks> = {
+  offer: { token: isString },
+  save: { token: isString, recordId: isOptionalString },
+  dismiss: { token: isString },
+};
+
+export function isSaveMessage(
+  message: unknown,
+): message is { target: "background"; save: SaveRequest } {
+  return (
+    isRecord(message) &&
+    message.target === "background" &&
+    hasFields(message.save, SAVE_REQUEST_FIELDS)
+  );
+}
+
+/** The save prompt asks the content script of the top frame to close it (no data: the page may read it). */
+export const SAVE_PROMPT_CLOSE = "passmgr:close-save-prompt";

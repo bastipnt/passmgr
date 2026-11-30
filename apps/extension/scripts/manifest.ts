@@ -43,8 +43,8 @@ export function createManifest(
         all_frames: true,
       },
     ],
-    // The inline menu is framed into web pages; nothing else is reachable from them.
-    web_accessible_resources: [{ resources: [ENTRY.menu], matches: WEB_PAGES }],
+    // The inline menu and the save prompt are framed into web pages; nothing else is reachable from them.
+    web_accessible_resources: [{ resources: [ENTRY.menu, ENTRY.save], matches: WEB_PAGES }],
     host_permissions: [`${new URL(serverUrl).origin}/*`],
     content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
   };

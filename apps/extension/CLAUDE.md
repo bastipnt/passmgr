@@ -18,8 +18,8 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
   (agents:  passmgr-session skill, `scripts/ext.sh`). Not named `dev`, so the root `pnpm dev` (turbo) doesn't open a
   browser.
 - Plain Vite (rolldown), no WXT. Two builds per browser (`scripts/bundle.ts`): the pages build (background, popup,
-  inline menu, offscreen) as ES modules with shared chunks, and the content script on its own as one IIFE, because
-  content scripts load as classic scripts in both browsers. The background entry differs per browser:
+  inline menu, save prompt, offscreen) as ES modules with shared chunks, and the content script on its own as one
+  IIFE, because content scripts load as classic scripts in both browsers. The background entry differs per browser:
   `background/index.ts` (Chrome service worker) or `background/event-page.ts` (Firefox, hosts the vault itself).
 - The Chrome build fails when the service worker or a chunk it imports holds a dynamic `import()` or touches
   `document` (`serviceWorkerProblems`): keep React, SQLite and the client hooks out of `background/index.ts`.
@@ -39,8 +39,10 @@ host/        the vault host: the web app's providers without a UI (VaultHost) be
 popup/       action popup page, React (asks the background, never the host): unlock, search, copy, fill,
              TOTP codes, password generator; styled with `@repo/ui` and Tailwind
 menu/        inline menu page, React, framed into web pages under a login field (web_accessible_resources)
+save/        save prompt page, React, framed into the top page after a login form was submitted (same)
 content/     content script, injected into every http(s) frame: detects login fields, opens the inline menu
-             iframe, fills the one login (or its code) the popup or the menu sends
+             iframe, reports submitted logins, opens the save prompt iframe (top frame), fills the one login
+             (or its code) the popup or the menu sends
 offscreen/   offscreen document, Chrome only: runs the vault host
 shared/      message protocol, entry paths, device preferences (localStorage)
 ```
@@ -55,8 +57,8 @@ status, sign in, unlock, lock, restore, logins, credentials, TOTP code, clear cl
 is `online`. The host runs where there is a DOM and workers: Chrome's offscreen document (reason `WORKERS`), created by
 the background on demand; Firefox's event page itself. The popup only talks to the background (`askBackground`); only
 extension pages are answered (`isExtensionPage`), and from the popup only its own request types and fields
-(`isPopupRequest`): a `restore` comes from the background alone. A content script gets one answer only, a menu token
-for its login field report (see Inline menu), never anything of the vault.
+(`isPopupRequest`): a `restore` comes from the background alone. A content script gets a token only, for its login
+field report (see Inline menu) or its top frame's save prompt (see Save prompt), never anything of the vault.
 
 - **Unlocked state.** After an unlock the background keeps the profile id and the login bundle (account key, server
   session; `secretsStore.exportPersistableBundle`) in `chrome.storage.session`: memory only, cleared when the browser
@@ -119,7 +121,7 @@ for its login field report (see Inline menu), never anything of the vault.
   Spinner, TotpRing, Tooltip behind `IconButton`) and `@repo/ui/styles/globals.css`, as the web app: no
   CSS of its own, fonts (DM Sans, Bricolage Grotesque, JetBrains Mono) bundled by that stylesheet. Only the pages build
   runs `@tailwindcss/vite` (the content script stays CSS-free); `globals.css` `@source`s `popup/`, so a new
-  directory with classes needs one too (`menu/` has one).
+  directory with classes needs one too (`menu/` and `save/` have one).
   `main.tsx` mounts `ThemeProvider` and `applyStoredAccent` on the
   extension's own localStorage: light/dark follows the system, the accent is the default until a picker exists. Size
   (360 px wide, at most 560 px tall) is set on `body` in `popup/index.html`. Avoid `@repo/ui` components that need
@@ -159,6 +161,41 @@ for its login field report (see Inline menu), never anything of the vault.
   the toolbar (no unlock in the menu), and the background starts no host to tell.
 - **Closing.** The menu asks its frame's content script to close it with a `postMessage` (`MENU_CLOSE`, no data),
   taken only from the iframe's own window.
+
+## Save prompt: save and update a submitted login
+
+- **Capture.** `content/capture.ts` reports a login form the user submits (a trusted `submit`, a click on a form's
+  submit control or on a button of a sign-in without a form, Enter in a field; a page's synthetic events don't
+  count), once per distinct login: the typed password (a sign-up's or a change's `new-password` one, else the last
+  filled one) and the username next to it, or the one a username-first step asked for (memory only). The message
+  (`CapturedLoginMessage`) carries those two fields alone, at most `MAX_CAPTURED_LENGTH` each; it gets no answer.
+- **Pending login.** The background takes the origin from the sender frame (`loginFrameOf`, as for the menu) and
+  keeps one pending login (the newest wins: origin, username, password, tab, a random token, and the top page's
+  origin as the browser reports it, only when that page is on the capturing frame's site, `onCapturedSite`: never
+  an http page around an https frame) in `storage.session`.
+  It is dropped after `PENDING_LOGIN_MS` (5 min, `PENDING_LOGIN_ALARM`), on a lock (Lock, the auto-lock, a sign-out
+  from elsewhere; not a failed unlock), when saved or dismissed, and with the browser. The action icon's badge
+  shows it. Captured while locked, it waits: no host starts; the popup offers it after the unlock (`pendingLogin`,
+  `savePending`, `dismissPending`). Captured while unlocked, it is kept only if the vault doesn't hold it already.
+- **Offer.** The host decides (`host/save-login.ts` `saveOffer`): nothing when a login saved for exactly the frame's
+  origin (`loginMatchesOrigin`) with exactly that username has that password; the update of such a login in a
+  vault the user can write; nothing when the only matches are read-only; else a new login for the origin (titled
+  by its host, `newLoginValues`) in the personal vault. A covering domain never gets an update. The popup and the
+  prompt get the offer (`SaveOfferView`: kind, title, host, username), never the password. Saving goes through the
+  host (`saveLogin`), which recomputes the offer and writes only what the user saw (the update of that `recordId`,
+  or a new login without one); a save restarts the auto-lock, an offer doesn't.
+- **In-page prompt.** Unlocked, the background tells the tab's top frame to ask (`SavePromptMessage`, no token:
+  that frame may show another site by then). A sign-in usually navigates, so the top frame of every page also asks
+  once on load (`savePromptCheck`: the pending login of its tab, unlocked only). The token goes only to a top page
+  on the site of both the capturing frame and the top page it was captured on (`onCapturedSite` with each: the
+  same host or one covering the other, never http after https; not a sibling host, which needs the public suffix
+  list) and none when the browser didn't report the captured top page. A login submitted in a frame of another
+  site (an SSO iframe, or a page framing another site's form to clickjack the prompt) gets no in-page prompt at
+  all; it and any login elsewhere wait for the popup. The content
+  script (`content/save-prompt.ts`) frames `save/index.html#<token>` in the top right, styled as the menu
+  (`content/frame.ts`). The page asks the background for its offer by the token (`SaveRequest`, accepted only from
+  the save page in the same tab), saves or dismisses on a trusted click, and closes with a `postMessage`
+  (`SAVE_PROMPT_CLOSE`) taken only from its own window.
 
 ## MV3 constraints
 

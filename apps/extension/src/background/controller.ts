@@ -1,4 +1,5 @@
 import type {
+  CapturedLogin,
   Credentials,
   FillMessage,
   HostReply,
@@ -9,12 +10,18 @@ import type {
   MenuItem,
   MenuReply,
   MenuRequest,
+  OriginLogin,
   PopupReply,
   PopupRequest,
+  SaveOffer,
+  SaveOfferView,
+  SavePromptMessage,
+  SaveReply,
+  SaveRequest,
   UnlockedState,
 } from "../shared/protocol";
 import { isFillReply, isUnlockedState } from "../shared/protocol";
-import type { LoginFrame } from "./frames";
+import { type LoginFrame, onCapturedSite } from "./frames";
 
 export const AUTO_LOCK_ALARM = "passmgr-auto-lock";
 export const CLIPBOARD_CLEAR_ALARM = "passmgr-clipboard-clear";
@@ -22,6 +29,10 @@ const STATE_KEY = "unlocked";
 const FRAMES_KEY = "menuFrames";
 /** The frames whose menus stay answerable; an older one's menu says `gone` (focus the field again). */
 export const MENU_FRAMES_LIMIT = 32;
+export const PENDING_LOGIN_ALARM = "passmgr-pending-login";
+const PENDING_KEY = "pendingLogin";
+/** How long a captured login waits for a save or update (and for an unlock first). */
+export const PENDING_LOGIN_MS = 5 * 60_000;
 
 /** The extension APIs the background uses (`chrome.storage.session`, `chrome.alarms`). */
 export type BackgroundApi = {
@@ -38,8 +49,10 @@ export type BackgroundApi = {
   now(): number;
   /** `tabs.sendMessage` to one frame's content script; rejects when the frame has none. */
   sendToFrame(tabId: number, frameId: number, message: unknown): Promise<unknown>;
-  /** An unguessable token for a menu frame. */
+  /** An unguessable token for a menu frame or a save prompt. */
   randomToken(): string;
+  /** The action icon's badge text; "" removes it. */
+  setBadge(text: string): Promise<void>;
 };
 
 /** Where the vault runs: Chrome's offscreen document, or Firefox's event page itself. */
@@ -52,16 +65,52 @@ export type HostLink = {
 
 type Stored = { unlocked: UnlockedState; lockAt: number };
 
+/**
+ * A captured login waiting for a save or update: one at a time, the newest wins. `pageOrigin`: the
+ * top page it was captured on, absent when the browser didn't say or the capturing frame is of
+ * another site (no in-page prompt then: a page could frame a login form and clickjack the prompt).
+ */
+type Pending = OriginLogin & {
+  token: string;
+  tabId: number;
+  capturedAt: number;
+  pageOrigin?: string;
+};
+
+function isPending(value: unknown): value is Pending {
+  const v = value as Partial<Pending> | undefined;
+  return (
+    typeof v?.token === "string" &&
+    typeof v.tabId === "number" &&
+    typeof v.origin === "string" &&
+    typeof v.username === "string" &&
+    typeof v.password === "string" &&
+    typeof v.capturedAt === "number" &&
+    (v.pageOrigin === undefined || typeof v.pageOrigin === "string")
+  );
+}
+
+function offerView(offer: SaveOffer, pending: Pending): SaveOfferView {
+  return { ...offer, host: new URL(pending.origin).host, username: pending.username };
+}
+
 /** The host's reply without the unlocked state, which never leaves the background. */
-function popupReply({ status, error, logins, credentials, totp }: HostReply): PopupReply {
+function popupReply({ status, error, logins, credentials, totp, saved }: HostReply): PopupReply {
   return {
     status,
     ...(error && { error }),
     ...(logins && { logins }),
     ...(credentials && { credentials }),
     ...(totp && { totp }),
+    ...(saved !== undefined && { saved }),
   };
 }
+
+const PENDING_REQUESTS = new Set<PopupRequest["type"]>([
+  "pendingLogin",
+  "savePending",
+  "dismissPending",
+]);
 
 /** A request that puts a secret on the clipboard: a password or a TOTP code from the host, or a generated password. */
 function copiesSecret(request: PopupRequest): boolean {
@@ -70,9 +119,14 @@ function copiesSecret(request: PopupRequest): boolean {
   return request.type === "armClipboardClear";
 }
 
-/** What the host answers a popup request with: a lock or an armed clear only need the status. */
+/**
+ * What the host answers a popup request with: a lock, an armed clear and the pending login's
+ * requests (the background answers those itself) only need the status.
+ */
 function forHost(request: PopupRequest): HostRequest {
-  return request.type === "lock" || request.type === "armClipboardClear"
+  return request.type === "lock" ||
+    request.type === "armClipboardClear" ||
+    PENDING_REQUESTS.has(request.type)
     ? { type: "status" }
     : request;
 }
@@ -183,8 +237,58 @@ export function createBackground(
     seen(await host.call({ type: "clearClipboard" }));
   }
 
+  async function readPending(): Promise<Pending | null> {
+    const { [PENDING_KEY]: value } = await api.session.get(PENDING_KEY);
+    if (!isPending(value)) return null;
+    if (value.capturedAt + PENDING_LOGIN_MS > api.now()) return value;
+    await dropPending();
+    return null;
+  }
+
+  async function dropPending() {
+    await api.session.remove(PENDING_KEY);
+    await api.alarms.clear(PENDING_LOGIN_ALARM);
+    await api.setBadge("");
+  }
+
+  async function keepPending(pending: Pending) {
+    await api.session.set({ [PENDING_KEY]: pending });
+    await api.alarms.create(PENDING_LOGIN_ALARM, { when: pending.capturedAt + PENDING_LOGIN_MS });
+    await api.setBadge("1");
+  }
+
+  const originLogin = ({ origin, username, password }: Pending): OriginLogin => ({
+    origin,
+    username,
+    password,
+  });
+
+  /**
+   * The host's offer for the pending login: undefined for a login the vault holds as captured,
+   * "locked" when the host turned out locked (its state is forgotten, as for the menu).
+   */
+  async function offerFor(pending: Pending): Promise<SaveOffer | "locked" | undefined> {
+    const reply = await host.call({ type: "saveOffer", login: originLogin(pending) });
+    seen(reply);
+    if (reply.unlocked) return reply.saveOffer;
+    await forget();
+    return "locked";
+  }
+
+  /** Saves or updates the pending login as offered (`recordId`: the login the user saw to update). */
+  async function savePending(pending: Pending, recordId: string | undefined) {
+    const reply = await host.call({ type: "saveLogin", login: originLogin(pending), recordId });
+    seen(reply);
+    // Saving is use of the vault: it restarts the auto-lock.
+    await keep(reply.unlocked);
+    if (reply.saved) await dropPending();
+    return reply;
+  }
+
   async function lock() {
     await forget();
+    // A captured login waits through a locked vault until the next unlock, not across a lock.
+    await dropPending();
     // As on web, a lock clears a pending copy at once.
     if (await api.alarms.get(CLIPBOARD_CLEAR_ALARM)) await clearClipboard();
     if (await host.running()) seen(await host.call({ type: "lock" }));
@@ -206,6 +310,8 @@ export function createBackground(
       seen(reply);
       // Every popup request is activity: it restarts the auto-lock timer.
       await keep(reply.unlocked);
+      if (reply.unlocked && PENDING_REQUESTS.has(request.type))
+        return await handlePending(request, popupReply(reply));
       return popupReply(reply);
     });
   }
@@ -216,7 +322,10 @@ export function createBackground(
       // Sent before a reply this background already kept (e.g. the lock that opens a sign-in).
       if (seq <= seenSeq) return;
       seenSeq = seq;
-      if (!unlocked) return await forget();
+      if (!unlocked) {
+        await dropPending();
+        return await forget();
+      }
       const stored = await read();
       // Locked meanwhile: a late change must not bring the state back.
       if (stored) await store(unlocked, stored.lockAt);
@@ -300,8 +409,107 @@ export function createBackground(
     });
   }
 
+  /** The popup's requests about the pending login, once the vault is open. */
+  async function handlePending(request: PopupRequest, reply: PopupReply): Promise<PopupReply> {
+    const pending = await readPending();
+    if (!pending) return request.type === "savePending" ? { ...reply, saved: false } : reply;
+    if (request.type === "dismissPending") {
+      await dropPending();
+      return reply;
+    }
+    if (request.type === "savePending")
+      return popupReply(await savePending(pending, request.recordId));
+    const offer = await offerFor(pending);
+    if (offer === "locked") return { ...reply, status: { ...reply.status, unlocked: false } };
+    if (!offer) {
+      // The vault holds it as captured already: nothing left to offer.
+      await dropPending();
+      return reply;
+    }
+    return { ...reply, pendingLogin: offerView(offer, pending) };
+  }
+
+  /**
+   * A content script saw a login form submitted in `frame`. The login waits in `storage.session`
+   * (the newest replaces an older one) for `pendingLoginMs`; the badge shows it. Unlocked, it waits
+   * only if the vault doesn't hold it as captured, and the tab's top frame opens the save prompt.
+   */
+  async function captured(frame: LoginFrame, login: CapturedLogin) {
+    await serial(async () => {
+      await lockIfDue();
+      const pending: Pending = {
+        ...login,
+        origin: frame.origin,
+        tabId: frame.tabId,
+        token: api.randomToken(),
+        capturedAt: api.now(),
+        ...(frame.topOrigin &&
+          onCapturedSite(frame.origin, frame.topOrigin) && { pageOrigin: frame.topOrigin }),
+      };
+      // Locked: no host to ask; the popup offers it after the unlock.
+      if (!(await read())) return await keepPending(pending);
+      await readyHost();
+      const offer = await offerFor(pending);
+      if (!offer) return;
+      await keepPending(pending);
+      if (offer === "locked" || !pending.pageOrigin) return;
+      // No token: the top frame may already show another site, so it asks (`savePromptCheck`).
+      const message: SavePromptMessage = { target: "content", savePrompt: true };
+      await api.sendToFrame(frame.tabId, 0, message).catch(() => undefined);
+    });
+  }
+
+  /**
+   * The top frame of a page asks, once on load or when told, whether a save prompt waits for its
+   * tab: a sign-in usually navigates. Only a page on the site of both the captured frame and its top
+   * page (`onCapturedSite`) gets the token: two covering steps would reach a sibling host. Locked, it gets nothing (the popup offers the login after the unlock).
+   */
+  async function savePromptCheck(frame: LoginFrame): Promise<{ token: string } | undefined> {
+    if (frame.frameId !== 0) return undefined;
+    return await serial(async () => {
+      const pending = await readPending();
+      if (!pending || pending.tabId !== frame.tabId) return undefined;
+      if (!onCapturedSite(pending.pageOrigin, frame.origin)) return undefined;
+      if (!onCapturedSite(pending.origin, frame.origin)) return undefined;
+      await lockIfDue();
+      if (!(await read())) return undefined;
+      await readyHost();
+      const offer = await offerFor(pending);
+      if (offer === "locked") return undefined;
+      if (offer) return { token: pending.token };
+      await dropPending();
+      return undefined;
+    });
+  }
+
+  /** The save prompt's requests, from a save prompt iframe in tab `tabId`. */
+  async function handleSave(request: SaveRequest, tabId: number): Promise<SaveReply> {
+    return await serial(async () => {
+      const pending = await readPending();
+      if (!pending || pending.token !== request.token || pending.tabId !== tabId)
+        return { state: "gone" };
+      if (request.type === "dismiss") {
+        await dropPending();
+        return { state: "gone" };
+      }
+      await lockIfDue();
+      if (!(await read())) return { state: "locked" };
+      await readyHost();
+      if (request.type === "save") {
+        const reply = await savePending(pending, request.recordId);
+        return { state: reply.saved ? "saved" : "failed" };
+      }
+      const offer = await offerFor(pending);
+      if (offer === "locked") return { state: "locked" };
+      if (offer) return { state: "open", offer: offerView(offer, pending) };
+      await dropPending();
+      return { state: "gone" };
+    });
+  }
+
   async function alarm(name: string) {
     if (name === CLIPBOARD_CLEAR_ALARM) return await serial(clearClipboard);
+    if (name === PENDING_LOGIN_ALARM) return await serial(async () => void (await readPending()));
     if (name !== AUTO_LOCK_ALARM) return;
     await serial(async () => {
       const stored = await read();
@@ -316,9 +524,20 @@ export function createBackground(
   async function startup() {
     await serial(async () => {
       await forget();
+      await dropPending();
       if (await api.alarms.get(CLIPBOARD_CLEAR_ALARM)) await clearClipboard();
     });
   }
 
-  return { handlePopup, hostChanged, alarm, startup, loginField, handleMenu };
+  return {
+    handlePopup,
+    hostChanged,
+    alarm,
+    startup,
+    loginField,
+    handleMenu,
+    captured,
+    savePromptCheck,
+    handleSave,
+  };
 }

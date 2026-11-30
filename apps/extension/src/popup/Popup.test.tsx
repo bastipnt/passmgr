@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { PASSPHRASE_DEFAULTS, PASSWORD_DEFAULTS } from "@repo/crypto";
+import { generatePassphrase, PASSPHRASE_DEFAULTS, PASSWORD_DEFAULTS } from "@repo/crypto";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import type {
   LoginItem,
   PopupReply,
   PopupRequest,
+  SaveOfferView,
   VaultStatus,
 } from "../shared/protocol";
 import { SYNC_POLL_MS } from "./LoginsView";
@@ -15,6 +16,10 @@ import { Popup } from "./Popup";
 import { askBackground } from "./vault-client";
 
 vi.mock("./vault-client", () => ({ askBackground: vi.fn() }));
+vi.mock("@repo/crypto", async (importOriginal) => {
+  const crypto = await importOriginal<typeof import("@repo/crypto")>();
+  return { ...crypto, generatePassphrase: vi.fn(crypto.generatePassphrase) };
+});
 
 const open: VaultStatus = {
   unlocked: true,
@@ -47,6 +52,7 @@ let status: VaultStatus;
 let permitted: boolean;
 let tabUrl: string;
 let fillReply: FillReply;
+let pending: SaveOfferView | undefined;
 let root: Root;
 let container: HTMLElement;
 
@@ -64,6 +70,10 @@ function answer(request: PopupRequest): PopupReply {
       return { status, credentials: { username: "me", password: "s3cret" } };
     case "totp":
       return { status, totp: { code: "123456", expiresIn: 20 } };
+    case "pendingLogin":
+      return { status, ...(pending && { pendingLogin: pending }) };
+    case "savePending":
+      return { status, saved: true };
     case "unlock":
       if (request.secondFactorCode !== "123456")
         return {
@@ -85,6 +95,7 @@ beforeEach(() => {
   permitted = true;
   tabUrl = "https://example.com/login";
   fillReply = { filled: true };
+  pending = undefined;
   vi.mocked(askBackground).mockImplementation(async (request) => {
     requests.push(request);
     steps.push(step(request));
@@ -402,9 +413,17 @@ describe("generator", () => {
     expect(generated()).not.toBe(first);
 
     await click(button("Passphrase"));
-    // The word list loads on first use.
-    for (let i = 0; i < 50 && !generated().includes("-"); i++) await settle();
-    expect(generated().split("-")).toHaveLength(PASSPHRASE_DEFAULTS.wordCount);
+    // The word list loads on first use; a password can hold "-" and a word can too ("t-shirt").
+    const passphrase = () => {
+      const last = vi.mocked(generatePassphrase).mock.settledResults.at(-1);
+      return last?.type === "fulfilled" ? last.value : undefined;
+    };
+    for (let i = 0; i < 50 && generated() !== passphrase(); i++) await settle();
+    expect(generatePassphrase).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wordCount: PASSPHRASE_DEFAULTS.wordCount, separator: "-" }),
+    );
+    expect(generated()).toBe(passphrase());
+    expect(generated()).toMatch(/^[a-z]+(-[a-z]+){3,}$/);
     expect(localStorage.getItem("pass-mgr-generator-mode")).toBeNull();
   });
 
@@ -436,5 +455,49 @@ describe("unlock", () => {
       secondFactorCode: "123456",
     });
     expect(container.querySelector("input[type=search]")).not.toBeNull();
+  });
+});
+
+describe("captured login", () => {
+  it("offers the login captured on a page, never asking for its password", async () => {
+    pending = { kind: "save", host: "example.com", username: "me" };
+    await render();
+    const section = container.querySelector<HTMLElement>("section[aria-label='Captured login']")!;
+    expect(section.textContent).toContain("Save the login for example.com as me?");
+
+    await click(button("Save", section));
+
+    expect(requests.filter((request) => request.type.endsWith("Pending"))).toEqual([
+      { type: "savePending" },
+    ]);
+    expect(container.querySelector("section[aria-label='Captured login']")).toBeNull();
+  });
+
+  it("updates the matching login it names, or lets the capture go", async () => {
+    pending = {
+      kind: "update",
+      recordId: "mail",
+      title: "Mail",
+      host: "example.com",
+      username: "me",
+    };
+    await render();
+    const section = () =>
+      container.querySelector<HTMLElement>("section[aria-label='Captured login']");
+    expect(section()?.textContent).toContain("Update the password of Mail as me?");
+    await click(button("Update", section()!));
+    expect(requests.at(-1)).toEqual({ type: "savePending", recordId: "mail" });
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render();
+    await click(button("Not now", section()!));
+    expect(requests.at(-1)).toEqual({ type: "dismissPending" });
+    expect(section()).toBeNull();
+  });
+
+  it("shows nothing when no login waits", async () => {
+    await render();
+    expect(container.querySelector("section[aria-label='Captured login']")).toBeNull();
   });
 });

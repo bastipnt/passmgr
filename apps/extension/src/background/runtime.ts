@@ -2,10 +2,13 @@ import { AUTO_LOCK_PREFERENCE, CLIPBOARD_CLEAR_PREFERENCE } from "@repo/client";
 import { logError } from "@repo/util";
 import { ENTRY } from "../shared/entry";
 import {
+  isCapturedLoginMessage,
   isExtensionPage,
   isLoginFieldMessage,
   isMenuMessage,
   isPopupMessage,
+  isSaveMessage,
+  isSavePromptCheckMessage,
   isUnlockedChangedMessage,
   isUnlockedState,
 } from "../shared/protocol";
@@ -17,6 +20,8 @@ export const AUTO_LOCK_MS = AUTO_LOCK_PREFERENCE.fallback * 60_000;
 
 /** The web app's default clipboard clear; at least 30 s, Chrome's shortest alarm since 120. */
 export const CLIPBOARD_CLEAR_MS = CLIPBOARD_CLEAR_PREFERENCE.fallback * 1_000;
+
+const BADGE_COLOR = "#2563eb";
 
 export function chromeBackgroundApi(): BackgroundApi {
   return {
@@ -33,6 +38,10 @@ export function chromeBackgroundApi(): BackgroundApi {
     now: () => Date.now(),
     sendToFrame: (tabId, frameId, message) => chrome.tabs.sendMessage(tabId, message, { frameId }),
     randomToken: () => crypto.randomUUID(),
+    setBadge: async (text) => {
+      await chrome.action.setBadgeText({ text });
+      if (text) await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
+    },
   };
 }
 
@@ -43,7 +52,26 @@ export function chromeBackgroundApi(): BackgroundApi {
 export function listen(background: Background) {
   const origin = chrome.runtime.getURL("");
   const menuUrl = chrome.runtime.getURL(ENTRY.menu);
+  const saveUrl = chrome.runtime.getURL(ENTRY.save);
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    // A content script's capture: the login goes in, nothing comes back.
+    if (isCapturedLoginMessage(message)) {
+      const frame = loginFrameOf(sender, chrome.runtime.id);
+      if (frame)
+        background.captured(frame, message.capturedLogin).catch((e: unknown) => {
+          logError("Keeping a captured login failed", e);
+        });
+      return false;
+    }
+    if (isSavePromptCheckMessage(message)) {
+      const frame = loginFrameOf(sender, chrome.runtime.id);
+      if (!frame) return false;
+      background.savePromptCheck(frame).then(sendResponse, (e: unknown) => {
+        logError("Checking for a save prompt failed", e);
+        sendResponse(undefined);
+      });
+      return true;
+    }
     // A content script's one message: it gets a token for its frame's menu, nothing of the vault.
     if (isLoginFieldMessage(message)) {
       const frame = loginFrameOf(sender, chrome.runtime.id);
@@ -60,6 +88,15 @@ export function listen(background: Background) {
       if (tabId === null) return false;
       background.handleMenu(message.menu, tabId).then(sendResponse, (e: unknown) => {
         logError("Inline menu request failed", e);
+        sendResponse(undefined);
+      });
+      return true;
+    }
+    if (isSaveMessage(message)) {
+      const tabId = menuTabOf(sender, chrome.runtime.id, saveUrl);
+      if (tabId === null) return false;
+      background.handleSave(message.save, tabId).then(sendResponse, (e: unknown) => {
+        logError("Save prompt request failed", e);
         sendResponse(undefined);
       });
       return true;

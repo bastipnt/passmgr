@@ -6,4 +6,6 @@ export const ENTRY = {
   offscreen: "offscreen/index.html",
   /** The inline menu, framed into web pages (web_accessible_resources). */
   menu: "menu/index.html",
+  /** The save prompt, framed into the top page of a tab after a login form was submitted. */
+  save: "save/index.html",
 } as const;

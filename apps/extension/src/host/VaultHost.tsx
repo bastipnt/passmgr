@@ -5,6 +5,7 @@ import {
   PreferencesProvider,
   profileLabel,
   RecordsProvider,
+  requireActive,
   SessionContext,
   SessionProvider,
   StoreProvider,
@@ -17,6 +18,7 @@ import {
   useSyncStatus,
   useTRPCClient,
   useUnlock,
+  vaultLookups,
 } from "@repo/client";
 import { ProfileStore, secretsStore } from "@repo/store";
 import { createWebDriver } from "@repo/store/drivers/web";
@@ -203,6 +205,17 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
       },
       clearClipboard: () => {
         if (!clearClipboard()) logError("Clearing the clipboard failed");
+      },
+      canWrite: (vaultId) => vaultLookups(latest.current.records.vaults).canWrite(vaultId),
+      createRecord: async (data) => {
+        const { store, records } = latest.current;
+        const created = await requireActive(store).records.create(data);
+        await records.refreshRecord(created.recordId);
+      },
+      updateRecord: async (record, data) => {
+        const { store, records } = latest.current;
+        const updated = await requireActive(store).records.update(record, data);
+        await records.refreshRecord(updated.recordId);
       },
     });
   }, []);

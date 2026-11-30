@@ -1,14 +1,16 @@
 import type { LoginError, SecondFactorPrompt, UnlockError } from "@repo/client";
-import type { DecryptedRecord } from "@repo/schema";
+import type { DecryptedRecord, RecordData } from "@repo/schema";
 import { logError } from "@repo/util";
 import type {
   HostReply,
   HostRequest,
+  OriginLogin,
   SignInError,
   UnlockedState,
   VaultStatus,
 } from "../shared/protocol";
 import { listLogins, loginCredentials, loginTotp } from "./logins";
+import { newLoginData, saveOffer, updatedLoginData } from "./save-login";
 
 /** What the vault host's React tree (`VaultHost`) gives the request handler. */
 export type HostDeps = {
@@ -32,6 +34,11 @@ export type HostDeps = {
   /** The open vault's profile never synced: its records may still be on the server only. */
   syncing: () => Promise<boolean>;
   clearClipboard: () => void;
+  /** Whether this user may write to the vault (a shared vault can be read-only). */
+  canWrite: (vaultId: string) => boolean;
+  /** A new record in the personal vault, written locally (the sync pushes it). */
+  createRecord: (data: RecordData) => Promise<void>;
+  updateRecord: (record: DecryptedRecord, data: RecordData) => Promise<void>;
 };
 
 /**
@@ -83,6 +90,35 @@ export function createHostApi(deps: HostDeps) {
     return await reply(code.error() ?? loginError ?? unlockError ?? "failed");
   }
 
+  /** The offer the open vault makes for a captured login; none while locked. */
+  async function offerFor(login: OriginLogin) {
+    if (!deps.exportUnlocked()) return undefined;
+    return saveOffer(await deps.records(), login, deps.canWrite);
+  }
+
+  /**
+   * Saves the login as offered now, and only if that is what the user saw: the update of
+   * `recordId`, or a new login without one.
+   */
+  async function saveLogin(login: OriginLogin, recordId: string | undefined): Promise<boolean> {
+    const offer = await offerFor(login);
+    try {
+      if (offer?.kind === "save" && recordId === undefined) {
+        await deps.createRecord(newLoginData(login));
+        return true;
+      }
+      if (offer?.kind !== "update" || offer.recordId !== recordId) return false;
+      const record = (await deps.records()).find((own) => own.recordId === recordId);
+      const data = record && updatedLoginData(record, login.password);
+      if (!record || !data) return false;
+      await deps.updateRecord(record, data);
+      return true;
+    } catch (e) {
+      logError("Saving a captured login failed", e);
+      return false;
+    }
+  }
+
   return async function handle(request: HostRequest): Promise<HostReply> {
     await deps.ready();
     switch (request.type) {
@@ -127,6 +163,18 @@ export function createHostApi(deps: HostDeps) {
         return await reply();
       case "clearClipboard":
         deps.clearClipboard();
+        return await reply();
+      case "saveOffer": {
+        const offer = await offerFor(request.login);
+        return { ...(await reply()), ...(offer && { saveOffer: offer }) };
+      }
+      case "saveLogin": {
+        const saved = await saveLogin(request.login, request.recordId);
+        return { ...(await reply()), saved };
+      }
+      case "pendingLogin":
+      case "savePending":
+      case "dismissPending":
         return await reply();
     }
   };

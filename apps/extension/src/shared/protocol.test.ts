@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isCapturedLoginMessage,
   isFillCodeMessage,
   isFillMessage,
   isFillReply,
@@ -9,7 +10,11 @@ import {
   isMenuMessage,
   isPopupMessage,
   isPopupRequest,
+  isSaveMessage,
+  isSavePromptCheckMessage,
+  isSavePromptMessage,
   isUnlockedChangedMessage,
+  MAX_CAPTURED_LENGTH,
 } from "./protocol";
 
 describe("isPopupRequest", () => {
@@ -28,6 +33,10 @@ describe("isPopupRequest", () => {
     { type: "totp", recordId: "r1", purpose: "copy" },
     { type: "totp", recordId: "r1", purpose: "fill" },
     { type: "armClipboardClear" },
+    { type: "pendingLogin" },
+    { type: "savePending" },
+    { type: "savePending", recordId: "r1" },
+    { type: "dismissPending" },
   ])("accepts %o", (request) => {
     expect(isPopupRequest(request)).toBe(true);
   });
@@ -52,6 +61,9 @@ describe("isPopupRequest", () => {
     ["a code for another purpose", { type: "totp", recordId: "r1", purpose: "secret" }],
     ["a code with an extra field", { type: "totp", recordId: "r1", purpose: "copy", secret: "x" }],
     ["an armed clear carrying the secret", { type: "armClipboardClear", text: "pw" }],
+    ["a host-only save offer", { type: "saveOffer", login: { origin: "https://a.example" } }],
+    ["a host-only save", { type: "saveLogin", login: { origin: "https://a.example" } }],
+    ["a save naming its own origin", { type: "savePending", origin: "https://a.example" }],
     ["no type", {}],
     ["not an object", "status"],
   ])("rejects %s", (_, request) => {
@@ -150,5 +162,75 @@ describe("inline menu messages", () => {
     expect(isFillReply({ filled: false, reason: "moved" })).toBe(true);
     expect(isFillReply({ filled: false, reason: "other" })).toBe(false);
     expect(isFillReply(undefined)).toBe(false);
+  });
+});
+
+describe("save prompt messages", () => {
+  const capturedLogin = { username: "me", password: "pw" };
+
+  it("takes a captured username and password from a content script, nothing else", () => {
+    expect(isCapturedLoginMessage({ target: "background", capturedLogin })).toBe(true);
+    expect(
+      isCapturedLoginMessage({
+        target: "background",
+        capturedLogin: { ...capturedLogin, username: "" },
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    [
+      "an origin of its own",
+      { target: "background", capturedLogin, origin: "https://bank.example" },
+    ],
+    [
+      "an origin in the login",
+      { target: "background", capturedLogin: { ...capturedLogin, origin: "https://bank.example" } },
+    ],
+    [
+      "an empty password",
+      { target: "background", capturedLogin: { username: "me", password: "" } },
+    ],
+    [
+      "a password over a field's length",
+      {
+        target: "background",
+        capturedLogin: { username: "me", password: "x".repeat(MAX_CAPTURED_LENGTH + 1) },
+      },
+    ],
+    [
+      "a username that isn't text",
+      { target: "background", capturedLogin: { username: 1, password: "pw" } },
+    ],
+    ["another target", { target: "content", capturedLogin }],
+  ])("rejects a capture with %s", (_, message) => {
+    expect(isCapturedLoginMessage(message)).toBe(false);
+  });
+
+  it("takes bare checks only: from a page, and to the content script (no token)", () => {
+    expect(isSavePromptCheckMessage({ target: "background", savePromptCheck: true })).toBe(true);
+    expect(
+      isSavePromptCheckMessage({ target: "background", savePromptCheck: true, tabId: 3 }),
+    ).toBe(false);
+    expect(isSavePromptMessage({ target: "content", savePrompt: true })).toBe(true);
+    expect(isSavePromptMessage({ target: "content", savePrompt: "t" })).toBe(false);
+    expect(isSavePromptMessage({ target: "content", savePrompt: true, token: "t" })).toBe(false);
+  });
+
+  it.each([
+    { type: "offer", token: "t" },
+    { type: "save", token: "t" },
+    { type: "save", token: "t", recordId: "r1" },
+    { type: "dismiss", token: "t" },
+  ])("takes the save prompt's %o", (save) => {
+    expect(isSaveMessage({ target: "background", save })).toBe(true);
+  });
+
+  it.each([
+    ["a save without a token", { type: "save" }],
+    ["a password of its own", { type: "save", token: "t", password: "pw" }],
+    ["an origin of its own", { type: "offer", token: "t", origin: "https://bank.example" }],
+  ])("rejects %s", (_, save) => {
+    expect(isSaveMessage({ target: "background", save })).toBe(false);
   });
 });

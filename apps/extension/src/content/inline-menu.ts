@@ -1,29 +1,10 @@
 import { MENU_CLOSE } from "../shared/protocol";
 import { isLoginField } from "./fields";
+import { extensionFrame } from "./frame";
 
 const WIDTH = 320;
 const HEIGHT = 240;
 const GAP = 4;
-
-// Important, so the page's own CSS (`iframe { display: none }` and the like) can't restyle it.
-const FRAME_STYLE: Record<string, string> = {
-  position: "fixed",
-  "z-index": "2147483647",
-  display: "block",
-  visibility: "visible",
-  opacity: "1",
-  height: `${HEIGHT}px`,
-  margin: "0",
-  padding: "0",
-  border: "none",
-  "border-radius": "12px",
-  "box-shadow": "0 8px 24px rgb(0 0 0 / 0.2)",
-  "color-scheme": "normal",
-  background: "transparent",
-  transform: "none",
-  "max-width": "none",
-  "max-height": "none",
-};
 
 export type InlineMenuDeps = {
   /** The menu page's URL (`menu/index.html`), opened with the frame's token as its hash. */
@@ -86,11 +67,7 @@ export function startInlineMenu(doc: Document, deps: InlineMenuDeps): InlineMenu
     const token = await deps.report().catch(() => undefined);
     if (mine !== attempt) return;
     if (!token) return close();
-    const iframe = doc.createElement("iframe");
-    iframe.src = `${deps.menuUrl}#${encodeURIComponent(token)}`;
-    iframe.title = "passmgr";
-    for (const [name, value] of Object.entries(FRAME_STYLE))
-      iframe.style.setProperty(name, value, "important");
+    const iframe = extensionFrame(doc, deps.menuUrl, token, { height: `${HEIGHT}px` });
     doc.documentElement.append(iframe);
     frame = iframe;
     watch?.observe(doc.documentElement, { childList: true, subtree: true });

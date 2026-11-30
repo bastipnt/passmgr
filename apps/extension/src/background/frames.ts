@@ -1,3 +1,5 @@
+import { hostCoversPage } from "@repo/client";
+
 /** The frame a content script reported a login field in, as the browser reported its sender. */
 export type LoginFrame = {
   tabId: number;
@@ -6,6 +8,8 @@ export type LoginFrame = {
   origin: string;
   /** A frame whose origin differs from the top page's (or whose top page the browser didn't say). */
   crossOrigin: boolean;
+  /** The top page's origin: the frame's own for a top frame; absent when the browser didn't say. */
+  topOrigin?: string;
 };
 
 /** The fields of `chrome.runtime.MessageSender` the background reads. */
@@ -39,18 +43,45 @@ export function loginFrameOf(sender: FrameSender, extensionId: string): LoginFra
   if (!origin) return null;
   // Chrome also reports the frame's real origin, opaque for a sandboxed frame: it must agree.
   if (sender.origin !== undefined && sender.origin !== origin) return null;
-  const topOrigin = sender.tab?.url ? httpOrigin(sender.tab.url) : undefined;
-  return { tabId, frameId, url, origin, crossOrigin: frameId !== 0 && topOrigin !== origin };
+  const tabUrl = frameId === 0 ? url : sender.tab?.url;
+  const topOrigin = tabUrl ? httpOrigin(tabUrl) : undefined;
+  return {
+    tabId,
+    frameId,
+    url,
+    origin,
+    crossOrigin: frameId !== 0 && topOrigin !== origin,
+    ...(topOrigin && { topOrigin }),
+  };
 }
 
-/** The tab of an inline menu iframe (this extension's `menuUrl` page); null for any other sender. */
+/**
+ * Whether the top page at `pageOrigin` is on the site of the captured page: the same host or one
+ * covering the other (`hostCoversPage`), never http after https. Not siblings: without the public
+ * suffix list their parent may be a hosting domain shared by strangers (`github.io`).
+ */
+export function onCapturedSite(capturedOrigin: string | undefined, pageOrigin: string): boolean {
+  if (!capturedOrigin) return false;
+  const captured = new URL(capturedOrigin);
+  const page = new URL(pageOrigin);
+  if (captured.protocol === "https:" && page.protocol !== "https:") return false;
+  return (
+    hostCoversPage(captured.hostname, page.hostname) ||
+    hostCoversPage(page.hostname, captured.hostname)
+  );
+}
+
+/**
+ * The tab of an extension page framed into a web page (`pageUrl`: the inline menu or the save
+ * prompt); null for any other sender.
+ */
 export function menuTabOf(
   sender: FrameSender,
   extensionId: string,
-  menuUrl: string,
+  pageUrl: string,
 ): number | null {
   const tabId = sender.tab?.id;
   if (sender.id !== extensionId || tabId === undefined || tabId < 0) return null;
   const url = sender.url?.split(/[?#]/)[0];
-  return url === menuUrl ? tabId : null;
+  return url === pageUrl ? tabId : null;
 }

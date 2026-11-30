@@ -4,6 +4,7 @@ import type {
   HostReply,
   HostRequest,
   LoginItem,
+  SaveOffer,
   UnlockedState,
   VaultStatus,
 } from "../shared/protocol";
@@ -14,6 +15,8 @@ import {
   createBackground,
   type HostLink,
   MENU_FRAMES_LIMIT,
+  PENDING_LOGIN_ALARM,
+  PENDING_LOGIN_MS,
 } from "./controller";
 import type { LoginFrame } from "./frames";
 
@@ -47,6 +50,7 @@ function fakeApi() {
   const alarms = new Map<string, number>();
   const clock = { now: 1_000 };
   const sent: { tabId: number; frameId: number; message: unknown }[] = [];
+  const badge = { text: "" };
   const frames = { reply: { filled: true } as FillReply | Error };
   let tokens = 0;
   const api: BackgroundApi = {
@@ -74,13 +78,22 @@ function fakeApi() {
       return frames.reply;
     },
     randomToken: () => `token-${++tokens}`,
+    setBadge: async (text) => {
+      badge.text = text;
+    },
   };
-  return { api, session, alarms, clock, sent, frames };
+  return { api, session, alarms, clock, sent, frames, badge };
 }
 
 /** A host whose vault opens with "right" and stays open until locked; restarts locked. */
 function fakeHost() {
-  const state = { running: false, unlocked: null as UnlockedState | null, seq: 0 };
+  const state = {
+    running: false,
+    unlocked: null as UnlockedState | null,
+    seq: 0,
+    offer: { kind: "save" } as SaveOffer | undefined,
+    saves: true,
+  };
   const calls: HostRequest[] = [];
   const reply = (error?: HostReply["error"]): HostReply => ({
     status: state.unlocked ? open : locked,
@@ -121,6 +134,13 @@ function fakeHost() {
           return { ...reply(), credentials: { username: "me", password: "pw" } };
         case "totp":
           return { ...reply(), totp: { code: "123456", expiresIn: 12 } };
+        case "saveOffer":
+          return {
+            ...reply(),
+            ...(state.unlocked && state.offer && { saveOffer: state.offer }),
+          };
+        case "saveLogin":
+          return { ...reply(), saved: state.unlocked !== null && state.saves };
         default:
           return reply();
       }
@@ -456,6 +476,7 @@ const FRAME: LoginFrame = {
   url: "https://mail.example.com/login",
   origin: "https://mail.example.com",
   crossOrigin: false,
+  topOrigin: "https://mail.example.com",
 };
 
 describe("inline menu", () => {
@@ -634,5 +655,316 @@ describe("inline menu", () => {
     for (let frameId = 1; frameId <= MENU_FRAMES_LIMIT + 5; frameId++)
       await openMenu({ ...FRAME, frameId });
     expect(Object.keys(env.session.get("menuFrames") as object)).toHaveLength(MENU_FRAMES_LIMIT);
+  });
+});
+
+describe("save and update a captured login", () => {
+  const LOGIN = { username: "me", password: "new-pw" };
+  const ORIGIN_LOGIN = { origin: FRAME.origin, ...LOGIN };
+  const subframe: LoginFrame = { ...FRAME, frameId: 3, origin: "https://login.example.net" };
+  const sameSiteFrame: LoginFrame = {
+    ...FRAME,
+    frameId: 3,
+    origin: "https://accounts.mail.example.com",
+    crossOrigin: true,
+  };
+
+  it("keeps a login captured while locked in storage.session, with a badge, and starts no host", async () => {
+    await background.captured(FRAME, LOGIN);
+
+    expect(env.session.get("pendingLogin")).toEqual({
+      ...ORIGIN_LOGIN,
+      token: "token-1",
+      tabId: FRAME.tabId,
+      capturedAt: 1_000,
+      pageOrigin: FRAME.origin,
+    });
+    expect(env.badge.text).toBe("1");
+    expect(env.alarms.get(PENDING_LOGIN_ALARM)).toBe(1_000 + PENDING_LOGIN_MS);
+    expect(host.state.running).toBe(false);
+    expect(env.sent).toEqual([]);
+  });
+
+  it("takes the origin from the frame the browser reported, and its top page", async () => {
+    await background.captured(sameSiteFrame, LOGIN);
+    expect(env.session.get("pendingLogin")).toMatchObject({
+      origin: "https://accounts.mail.example.com",
+      pageOrigin: "https://mail.example.com",
+    });
+  });
+
+  it("keeps no top page for a frame of another site, so only the popup offers it", async () => {
+    await background.captured(subframe, LOGIN);
+    expect(env.session.get("pendingLogin")).toMatchObject({ origin: "https://login.example.net" });
+    expect(env.session.get("pendingLogin")).not.toHaveProperty("pageOrigin");
+  });
+
+  it("offers it in the popup after the unlock, never with the password", async () => {
+    await background.captured(FRAME, LOGIN);
+    expect(await background.handlePopup({ type: "pendingLogin" })).toEqual({ status: locked });
+
+    await unlock();
+    const reply = await background.handlePopup({ type: "pendingLogin" });
+
+    expect(reply).toEqual({
+      status: open,
+      pendingLogin: { kind: "save", host: "mail.example.com", username: "me" },
+    });
+    expect(host.calls.at(-1)).toEqual({ type: "saveOffer", login: ORIGIN_LOGIN });
+    expect(JSON.stringify(reply)).not.toContain("new-pw");
+  });
+
+  it("saves it from the popup through the host, then forgets it and clears the badge", async () => {
+    await background.captured(FRAME, LOGIN);
+    await unlock();
+    host.state.offer = { kind: "update", recordId: "exact", title: "Mail" };
+
+    const reply = await background.handlePopup({ type: "savePending", recordId: "exact" });
+
+    expect(reply).toEqual({ status: open, saved: true });
+    expect(host.calls.at(-1)).toEqual({
+      type: "saveLogin",
+      login: ORIGIN_LOGIN,
+      recordId: "exact",
+    });
+    expect(env.session.has("pendingLogin")).toBe(false);
+    expect(env.badge.text).toBe("");
+  });
+
+  it("keeps it when the save failed, and drops it when the popup dismisses it", async () => {
+    await background.captured(FRAME, LOGIN);
+    await unlock();
+    host.state.saves = false;
+
+    expect(await background.handlePopup({ type: "savePending" })).toEqual({
+      status: open,
+      saved: false,
+    });
+    expect(env.session.has("pendingLogin")).toBe(true);
+
+    await background.handlePopup({ type: "dismissPending" });
+    expect(env.session.has("pendingLogin")).toBe(false);
+    expect(env.badge.text).toBe("");
+  });
+
+  it("drops it after five minutes, on lock and on a browser start", async () => {
+    await background.captured(FRAME, LOGIN);
+    env.clock.now += PENDING_LOGIN_MS;
+    await background.alarm(PENDING_LOGIN_ALARM);
+    expect(env.session.has("pendingLogin")).toBe(false);
+    expect(env.badge.text).toBe("");
+
+    await unlock();
+    await background.captured(FRAME, LOGIN);
+    await background.handlePopup({ type: "lock" });
+    expect(env.session.has("pendingLogin")).toBe(false);
+
+    await background.captured(FRAME, LOGIN);
+    await background.startup();
+    expect(env.session.has("pendingLogin")).toBe(false);
+    expect(env.badge.text).toBe("");
+  });
+
+  it("drops it when the vault is locked from elsewhere", async () => {
+    await unlock();
+    await background.captured(FRAME, LOGIN);
+    await background.hostChanged(null, 1);
+    expect(env.session.has("pendingLogin")).toBe(false);
+  });
+
+  it("keeps it through a failed unlock", async () => {
+    await background.captured(FRAME, LOGIN);
+    await unlock("wrong");
+    expect(env.session.has("pendingLogin")).toBe(true);
+  });
+
+  it("keeps only the newest capture", async () => {
+    await background.captured(FRAME, LOGIN);
+    await background.captured(subframe, { username: "you", password: "other" });
+    expect(env.session.get("pendingLogin")).toMatchObject({
+      origin: subframe.origin,
+      username: "you",
+      token: "token-2",
+    });
+  });
+
+  it("unlocked, tells the tab's top frame to ask for the save prompt, without the token", async () => {
+    await unlock();
+    await background.captured(sameSiteFrame, LOGIN);
+
+    expect(env.sent).toEqual([
+      { tabId: 7, frameId: 0, message: { target: "content", savePrompt: true } },
+    ]);
+    expect(await background.savePromptCheck(FRAME)).toEqual({ token: "token-1" });
+  });
+
+  it("unlocked, opens no save prompt for a frame of another site, and offers it in the popup", async () => {
+    await unlock();
+    await background.captured(subframe, LOGIN);
+
+    expect(env.sent).toEqual([]);
+    expect(await background.savePromptCheck(FRAME)).toBeUndefined();
+    expect(env.session.has("pendingLogin")).toBe(true);
+    expect(env.badge.text).toBe("1");
+    expect(await background.handlePopup({ type: "pendingLogin" })).toMatchObject({
+      pendingLogin: { kind: "save", host: "login.example.net", username: "me" },
+    });
+  });
+
+  it("unlocked, keeps nothing the vault holds as captured", async () => {
+    await unlock();
+    host.state.offer = undefined;
+    await background.captured(FRAME, LOGIN);
+    expect(env.session.has("pendingLogin")).toBe(false);
+    expect(env.sent).toEqual([]);
+    expect(env.badge.text).toBe("");
+  });
+
+  it("gives the top frame of the tab's next page the prompt's token, unlocked only", async () => {
+    await background.captured(FRAME, LOGIN);
+    expect(await background.savePromptCheck(FRAME)).toBeUndefined();
+
+    await unlock();
+    expect(await background.savePromptCheck(FRAME)).toEqual({ token: "token-1" });
+    expect(await background.savePromptCheck({ ...FRAME, frameId: 2 })).toBeUndefined();
+    expect(await background.savePromptCheck({ ...FRAME, tabId: 8 })).toBeUndefined();
+  });
+
+  describe("gives the token only to a page on the captured page's site", () => {
+    const top = (url: string): LoginFrame => {
+      const { origin } = new URL(url);
+      return { ...FRAME, url, origin, topOrigin: origin };
+    };
+    const capturedOn = async (url: string) => {
+      await unlock();
+      await background.captured(top(url), LOGIN);
+    };
+
+    it("the same origin", async () => {
+      await capturedOn("https://login.example.com/sign-in");
+      expect(await background.savePromptCheck(top("https://login.example.com/home"))).toEqual({
+        token: "token-1",
+      });
+    });
+
+    it("a redirect inside the site (a domain above or below the captured host)", async () => {
+      await capturedOn("https://login.example.com/sign-in");
+      expect(await background.savePromptCheck(top("https://example.com/"))).toEqual({
+        token: "token-1",
+      });
+      expect(await background.savePromptCheck(top("https://app.login.example.com/"))).toEqual({
+        token: "token-1",
+      });
+    });
+
+    it("not another site, nor a sibling host, and it keeps the login for the popup", async () => {
+      await capturedOn("https://login.example.com/sign-in");
+      expect(await background.savePromptCheck(top("https://evil.test/"))).toBeUndefined();
+      expect(await background.savePromptCheck(top("https://app.example.com/"))).toBeUndefined();
+      expect(env.session.has("pendingLogin")).toBe(true);
+      expect(await background.handlePopup({ type: "pendingLogin" })).toMatchObject({
+        pendingLogin: { host: "login.example.com" },
+      });
+    });
+
+    it("not an http page after an https capture", async () => {
+      await capturedOn("https://example.com/sign-in");
+      expect(await background.savePromptCheck(top("http://example.com/"))).toBeUndefined();
+    });
+
+    it("not for an https frame captured in an http top page, which keeps the popup's offer", async () => {
+      await unlock();
+      const frame: LoginFrame = {
+        ...FRAME,
+        frameId: 3,
+        origin: "https://login.example.com",
+        crossOrigin: true,
+        topOrigin: "http://example.com",
+      };
+      await background.captured(frame, LOGIN);
+      expect(env.session.get("pendingLogin")).not.toHaveProperty("pageOrigin");
+      expect(env.sent).toEqual([]);
+      expect(await background.savePromptCheck(top("http://example.com/"))).toBeUndefined();
+      expect(await background.handlePopup({ type: "pendingLogin" })).toMatchObject({
+        pendingLogin: { host: "login.example.com" },
+      });
+    });
+
+    it("only on the site of both the capturing frame and its top page", async () => {
+      await unlock();
+      const frame: LoginFrame = {
+        ...FRAME,
+        frameId: 3,
+        origin: "https://login.example.com",
+        crossOrigin: true,
+        topOrigin: "https://example.com",
+      };
+      await background.captured(frame, LOGIN);
+      expect(env.session.get("pendingLogin")).toMatchObject({ pageOrigin: "https://example.com" });
+      expect(await background.savePromptCheck(top("https://other.example.com/"))).toBeUndefined();
+      expect(await background.savePromptCheck(top("https://example.com/"))).toEqual({
+        token: "token-1",
+      });
+      expect(await background.savePromptCheck(top("https://login.example.com/"))).toEqual({
+        token: "token-1",
+      });
+    });
+
+    it("not when the browser didn't say the captured top page", async () => {
+      await unlock();
+      await background.captured({ ...subframe, topOrigin: undefined }, LOGIN);
+      expect(await background.savePromptCheck(FRAME)).toBeUndefined();
+    });
+  });
+
+  it("serves the save prompt its offer and saves on its word, for its token and tab only", async () => {
+    await unlock();
+    await background.captured(FRAME, LOGIN);
+
+    expect(await background.handleSave({ type: "offer", token: "guess" }, 7)).toEqual({
+      state: "gone",
+    });
+    expect(await background.handleSave({ type: "offer", token: "token-1" }, 8)).toEqual({
+      state: "gone",
+    });
+    expect(await background.handleSave({ type: "offer", token: "token-1" }, 7)).toEqual({
+      state: "open",
+      offer: { kind: "save", host: "mail.example.com", username: "me" },
+    });
+    expect(await background.handleSave({ type: "save", token: "token-1" }, 7)).toEqual({
+      state: "saved",
+    });
+    expect(host.calls.at(-1)).toEqual({ type: "saveLogin", login: ORIGIN_LOGIN });
+    expect(env.session.has("pendingLogin")).toBe(false);
+  });
+
+  it("restarts the auto-lock on a save, not on an offer", async () => {
+    await unlock();
+    await background.captured(FRAME, LOGIN);
+    env.clock.now += 60_000;
+    await background.handleSave({ type: "offer", token: "token-1" }, 7);
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(1_000 + AUTO_LOCK_MS);
+
+    await background.handleSave({ type: "save", token: "token-1" }, 7);
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(env.clock.now + AUTO_LOCK_MS);
+  });
+
+  it("drops it when the save prompt is dismissed", async () => {
+    await unlock();
+    await background.captured(FRAME, LOGIN);
+    expect(await background.handleSave({ type: "dismiss", token: "token-1" }, 7)).toEqual({
+      state: "gone",
+    });
+    expect(env.session.has("pendingLogin")).toBe(false);
+  });
+
+  it("has nothing left for a save prompt once the vault locked behind it", async () => {
+    await unlock();
+    await background.captured(FRAME, LOGIN);
+    // A lock drops the login with it: the prompt has nothing left.
+    await background.handlePopup({ type: "lock" });
+    expect(await background.handleSave({ type: "offer", token: "token-1" }, 7)).toEqual({
+      state: "gone",
+    });
   });
 });

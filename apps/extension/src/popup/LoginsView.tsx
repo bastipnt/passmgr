@@ -29,6 +29,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CredentialsPurpose, LoginItem, LoginList, VaultStatus } from "../shared/protocol";
 import { copyText } from "./clipboard";
 import { IconButton } from "./IconButton";
+import { PendingLogin } from "./PendingLogin";
 import type { Send } from "./Popup";
 import {
   canFill,
@@ -298,6 +299,7 @@ export function LoginsView({
         <IconButton label="Generate" icon={<WandSparklesIcon />} onClick={onGenerate} />
         <IconButton label="Lock" icon={<LockIcon />} onClick={() => void send({ type: "lock" })} />
       </header>
+      <PendingLogin send={send} />
       {needsAccess && page && (
         <div role="alert" className="flex items-center justify-between gap-2 text-sm">
           <p>passmgr isn't allowed on {page.host}.</p>

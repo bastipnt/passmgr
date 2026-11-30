@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loginFrameOf, menuTabOf } from "./frames";
+import { loginFrameOf, menuTabOf, onCapturedSite } from "./frames";
 
 const TAB = { id: 7, url: "https://example.com/account" };
 
@@ -16,7 +16,14 @@ describe("loginFrameOf", () => {
       url: "https://example.com/login?next=/",
       origin: "https://example.com",
       crossOrigin: false,
+      topOrigin: "https://example.com",
     });
+  });
+
+  it("takes a frame's top page from the tab, when the browser says it", () => {
+    const frame = { id: "ext", url: "https://sso.example.net/login", frameId: 4 };
+    expect(loginFrameOf({ ...frame, tab: TAB }, "ext")?.topOrigin).toBe("https://example.com");
+    expect(loginFrameOf({ ...frame, tab: { id: 7 } }, "ext")?.topOrigin).toBeUndefined();
   });
 
   it.each([
@@ -63,5 +70,21 @@ describe("menuTabOf", () => {
     ["a web page", { id: "ext", url: "https://example.com/menu/index.html", tab: TAB }],
   ])("refuses %s", (_, sender) => {
     expect(menuTabOf(sender, "ext", MENU)).toBeNull();
+  });
+});
+
+describe("onCapturedSite", () => {
+  it.each([
+    ["the same origin", "https://example.com", "https://example.com", true],
+    ["a subdomain of the captured host", "https://example.com", "https://app.example.com", true],
+    ["a domain above it", "https://login.example.com", "https://example.com", true],
+    ["https after http", "http://example.com", "https://example.com", true],
+    ["a sibling host", "https://login.example.com", "https://app.example.com", false],
+    ["another site", "https://example.com", "https://evil.test", false],
+    ["a lookalike suffix", "https://example.com", "https://notexample.com", false],
+    ["http after https", "https://example.com", "http://example.com", false],
+    ["a capture without a top page", undefined, "https://example.com", false],
+  ])("%s", (_, captured, page, expected) => {
+    expect(onCapturedSite(captured, page)).toBe(expected);
   });
 });
