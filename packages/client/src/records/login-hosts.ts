@@ -1,5 +1,5 @@
 import { type DecryptedRecord, isRecordType } from "@repo/schema";
-import { websiteHost } from "@repo/util";
+import { websiteHost, websiteUrl } from "@repo/util";
 
 /** The hosts of a login's websites (`websiteHost`); none for other record types. */
 export function loginHosts(record: DecryptedRecord): string[] {
@@ -29,6 +29,30 @@ export function loginFitsPage(record: DecryptedRecord, pageUrl: string): boolean
     if (!host || !hostCoversPage(host, pageHost)) return false;
     return !insecurePage || /^\s*http:\/\//i.test(value);
   });
+}
+
+/**
+ * Whether a website of the login has the exact origin (scheme, host, port) of the http(s) page at
+ * `pageUrl`, a bare host counting as https: the inline menu fills only such a login on one click.
+ */
+export function loginMatchesOrigin(record: DecryptedRecord, pageUrl: string): boolean {
+  if (!/^https?:\/\//i.test(pageUrl) || !isRecordType(record, "login")) return false;
+  const pageOrigin = originOf(pageUrl);
+  return (
+    pageOrigin !== undefined &&
+    (record.websites ?? []).some(({ value }) => {
+      const url = websiteUrl(value);
+      return url !== undefined && originOf(url) === pageOrigin;
+    })
+  );
+}
+
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The logins with a website for the http(s) page at `pageUrl`; none for any other page. */

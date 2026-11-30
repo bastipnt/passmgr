@@ -1,12 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { HostReply, HostRequest, UnlockedState, VaultStatus } from "../shared/protocol";
+import type {
+  FillReply,
+  HostReply,
+  HostRequest,
+  LoginItem,
+  UnlockedState,
+  VaultStatus,
+} from "../shared/protocol";
 import {
   AUTO_LOCK_ALARM,
   type BackgroundApi,
   CLIPBOARD_CLEAR_ALARM,
   createBackground,
   type HostLink,
+  MENU_FRAMES_LIMIT,
 } from "./controller";
+import type { LoginFrame } from "./frames";
 
 const AUTO_LOCK_MS = 15 * 60_000;
 const CLIPBOARD_CLEAR_MS = 30_000;
@@ -17,6 +26,19 @@ const UNLOCKED: UnlockedState = {
     server: { sessionId: "s1", authKeyB64: "YQ==", authSaltB64: "cw==" },
   },
 };
+/** The host's logins for any page: one saved for its exact origin, one for a domain above it. */
+const PAGE_LOGINS: LoginItem[] = [
+  {
+    recordId: "exact",
+    title: "Mail",
+    username: "me",
+    host: "mail.example.com",
+    fitsPage: true,
+    sameOrigin: true,
+    hasTotp: true,
+  },
+  { recordId: "cover", title: "Example", host: "example.com", fitsPage: true, sameOrigin: false },
+];
 const locked: VaultStatus = { unlocked: false, activeProfileId: "p1", profiles: [] };
 const open: VaultStatus = { unlocked: true, mode: "online", activeProfileId: "p1", profiles: [] };
 
@@ -24,6 +46,9 @@ function fakeApi() {
   const session = new Map<string, unknown>();
   const alarms = new Map<string, number>();
   const clock = { now: 1_000 };
+  const sent: { tabId: number; frameId: number; message: unknown }[] = [];
+  const frames = { reply: { filled: true } as FillReply | Error };
+  let tokens = 0;
   const api: BackgroundApi = {
     session: {
       get: async (key) => (session.has(key) ? { [key]: structuredClone(session.get(key)) } : {}),
@@ -43,8 +68,14 @@ function fakeApi() {
         alarms.has(name) ? { name, scheduledTime: alarms.get(name) } : undefined,
     },
     now: () => clock.now,
+    sendToFrame: async (tabId, frameId, message) => {
+      sent.push({ tabId, frameId, message });
+      if (frames.reply instanceof Error) throw frames.reply;
+      return frames.reply;
+    },
+    randomToken: () => `token-${++tokens}`,
   };
-  return { api, session, alarms, clock };
+  return { api, session, alarms, clock, sent, frames };
 }
 
 /** A host whose vault opens with "right" and stays open until locked; restarts locked. */
@@ -81,7 +112,10 @@ function fakeHost() {
         case "logins":
           return {
             ...reply(),
-            logins: { suggested: [], results: [{ recordId: "r1", title: "Mail" }] },
+            logins: {
+              suggested: request.pageUrl && state.unlocked ? PAGE_LOGINS : [],
+              results: [{ recordId: "r1", title: "Mail" }],
+            },
           };
         case "credentials":
           return { ...reply(), credentials: { username: "me", password: "pw" } };
@@ -413,5 +447,192 @@ describe("logins and the clipboard", () => {
     await unlock();
     await background.handlePopup({ type: "lock" });
     expect(host.calls).not.toContainEqual({ type: "clearClipboard" });
+  });
+});
+
+const FRAME: LoginFrame = {
+  tabId: 7,
+  frameId: 0,
+  url: "https://mail.example.com/login",
+  origin: "https://mail.example.com",
+  crossOrigin: false,
+};
+
+describe("inline menu", () => {
+  const openMenu = async (frame: LoginFrame = FRAME) => (await background.loginField(frame)).token;
+
+  it("lists the frame's logins for its menu, from the URL the browser reported, never a password", async () => {
+    await unlock();
+    const token = await openMenu();
+
+    const reply = await background.handleMenu({ type: "logins", token }, FRAME.tabId);
+
+    expect(host.calls.at(-1)).toEqual({ type: "logins", query: "", pageUrl: FRAME.url });
+    expect(reply).toEqual({
+      state: "open",
+      page: { host: "mail.example.com", crossOrigin: false },
+      logins: [
+        {
+          recordId: "exact",
+          title: "Mail",
+          username: "me",
+          host: "mail.example.com",
+          confirm: false,
+        },
+        { recordId: "cover", title: "Example", host: "example.com", confirm: true },
+      ],
+    });
+  });
+
+  it("gives the content script a token only, and keeps the frame in storage.session", async () => {
+    await unlock();
+    const reply = await background.loginField(FRAME);
+    expect(reply).toEqual({ token: "token-1" });
+    expect(env.session.get("menuFrames")).toEqual({ "token-1": FRAME });
+    expect(host.calls.some((call) => call.type === "logins")).toBe(false);
+  });
+
+  it("asks for a confirm for every login in a frame of another origin than the top page", async () => {
+    await unlock();
+    const frame = { ...FRAME, frameId: 3, crossOrigin: true };
+    const token = await openMenu(frame);
+
+    const reply = await background.handleMenu({ type: "logins", token }, frame.tabId);
+
+    expect(reply).toMatchObject({ page: { crossOrigin: true } });
+    expect(reply.state === "open" && reply.logins.map((login) => login.confirm)).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it("fills an exact match on one click, into the frame it was opened for", async () => {
+    await unlock();
+    const token = await openMenu();
+
+    const reply = await background.handleMenu(
+      { type: "fill", token, recordId: "exact", confirmed: false },
+      FRAME.tabId,
+    );
+
+    expect(reply).toEqual({ state: "fill", outcome: "filled" });
+    expect(host.calls.at(-1)).toEqual({ type: "credentials", recordId: "exact", purpose: "fill" });
+    expect(env.sent).toEqual([
+      {
+        tabId: 7,
+        frameId: 0,
+        message: {
+          target: "content",
+          fill: { username: "me", password: "pw", origin: "https://mail.example.com" },
+        },
+      },
+    ]);
+  });
+
+  it("fills a covering domain only once the user confirmed it", async () => {
+    await unlock();
+    const token = await openMenu();
+    const fill = (confirmed: boolean) =>
+      background.handleMenu({ type: "fill", token, recordId: "cover", confirmed }, FRAME.tabId);
+
+    expect(await fill(false)).toEqual({ state: "fill", outcome: "confirm" });
+    expect(host.calls.some((call) => call.type === "credentials")).toBe(false);
+    expect(env.sent).toEqual([]);
+
+    expect(await fill(true)).toEqual({ state: "fill", outcome: "filled" });
+    expect(env.sent).toHaveLength(1);
+  });
+
+  it("never fills an exact match in a cross-origin frame without a confirm", async () => {
+    await unlock();
+    const frame = { ...FRAME, frameId: 3, crossOrigin: true };
+    const token = await openMenu(frame);
+
+    const reply = await background.handleMenu(
+      { type: "fill", token, recordId: "exact", confirmed: false },
+      frame.tabId,
+    );
+
+    expect(reply).toEqual({ state: "fill", outcome: "confirm" });
+    expect(env.sent).toEqual([]);
+  });
+
+  it("refuses a login the frame isn't offered", async () => {
+    await unlock();
+    const token = await openMenu();
+    const reply = await background.handleMenu(
+      { type: "fill", token, recordId: "r1", confirmed: true },
+      FRAME.tabId,
+    );
+    expect(reply).toEqual({ state: "fill", outcome: "not_listed" });
+    expect(env.sent).toEqual([]);
+  });
+
+  it("answers nothing for an unknown token or a menu in another tab", async () => {
+    await unlock();
+    const token = await openMenu();
+    expect(await background.handleMenu({ type: "logins", token: "guess" }, FRAME.tabId)).toEqual({
+      state: "gone",
+    });
+    expect(await background.handleMenu({ type: "logins", token }, 8)).toEqual({ state: "gone" });
+    expect(
+      await background.handleMenu({ type: "fill", token, recordId: "exact", confirmed: true }, 8),
+    ).toEqual({ state: "gone" });
+    expect(env.sent).toEqual([]);
+  });
+
+  it("says locked without starting a host, and locks first when the auto-lock is due", async () => {
+    const token = await openMenu();
+    expect(await background.handleMenu({ type: "logins", token }, FRAME.tabId)).toEqual({
+      state: "locked",
+    });
+    expect(host.state.running).toBe(false);
+
+    await unlock();
+    env.clock.now += AUTO_LOCK_MS + 1;
+    expect(await background.handleMenu({ type: "logins", token }, FRAME.tabId)).toEqual({
+      state: "locked",
+    });
+    expect(host.state.unlocked).toBeNull();
+  });
+
+  it("restarts the auto-lock on a fill, not on a listing", async () => {
+    await unlock();
+    const token = await openMenu();
+    env.clock.now += 60_000;
+    await background.handleMenu({ type: "logins", token }, FRAME.tabId);
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(1_000 + AUTO_LOCK_MS);
+
+    await background.handleMenu(
+      { type: "fill", token, recordId: "exact", confirmed: false },
+      FRAME.tabId,
+    );
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(env.clock.now + AUTO_LOCK_MS);
+  });
+
+  it("passes on why the frame's content script filled nothing", async () => {
+    await unlock();
+    const token = await openMenu();
+    const fill = () =>
+      background.handleMenu(
+        { type: "fill", token, recordId: "exact", confirmed: false },
+        FRAME.tabId,
+      );
+
+    env.frames.reply = { filled: false, reason: "moved" };
+    expect(await fill()).toEqual({ state: "fill", outcome: "moved" });
+    env.frames.reply = new Error("Could not establish connection");
+    expect(await fill()).toEqual({ state: "fill", outcome: "no_script" });
+  });
+
+  it("keeps one token per frame and a bounded number of frames", async () => {
+    const first = await openMenu();
+    const second = await openMenu();
+    expect(Object.keys(env.session.get("menuFrames") as object)).toEqual([second]);
+    expect(first).not.toBe(second);
+
+    for (let frameId = 1; frameId <= MENU_FRAMES_LIMIT + 5; frameId++)
+      await openMenu({ ...FRAME, frameId });
+    expect(Object.keys(env.session.get("menuFrames") as object)).toHaveLength(MENU_FRAMES_LIMIT);
   });
 });

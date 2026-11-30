@@ -37,6 +37,17 @@ describe("createManifest", () => {
     }
   });
 
+  it("runs the content script in every frame and lets web pages frame the inline menu alone", () => {
+    for (const browser of ["chrome", "firefox"] as const) {
+      expect(createManifest(browser, "1.0.0", SERVER)).toMatchObject({
+        content_scripts: [{ matches: ["https://*/*", "http://*/*"], all_frames: true }],
+        web_accessible_resources: [
+          { resources: [ENTRY.menu], matches: ["https://*/*", "http://*/*"] },
+        ],
+      });
+    }
+  });
+
   it("may fetch from the server's origin only, and lets extension pages compile WebAssembly", () => {
     for (const browser of ["chrome", "firefox"] as const) {
       const manifest = createManifest(browser, "1.0.0", SERVER);

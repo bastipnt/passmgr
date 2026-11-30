@@ -170,6 +170,24 @@ but no authenticator can't pull the password wrap or the vault ciphertext from t
 - Keeping this account's TOTP secret only inside this vault locks the user out once no device is
   signed in; the UI warns against it.
 
+## Browser extension inline menu
+
+The extension's content script runs in every http(s) frame and offers the logins for a focused login field in an
+iframe of its own (`apps/extension/CLAUDE.md`, Inline menu). What a web page can see or do:
+
+- **The extension is detectable.** The menu page is the one web-accessible resource: any page can probe for it,
+  and a page sees the iframe appear under its login field (with the menu's token in its `src`).
+- **Not the logins.** The list (titles, usernames, hosts; never a password) goes from the background to the menu
+  iframe only, an extension origin the page can't read or script. The background picks it from the frame URL the
+  browser reports for the content script, never from what the page or the content script says.
+- **One login on a fill.** The page's frame gets a password only for the login the user clicked in the menu, for
+  that frame's origin. One click fills only a login saved for the frame's exact origin in a frame of the top page's
+  origin; a covering domain or any cross-origin frame (an embedded login of another site) needs a confirm.
+- **Clickjacking stays possible.** The iframe sits in the page's DOM, so the page can cover or fade it and lure the
+  clicks a fill needs (two for a confirm). It can only fill a login offered for its own frame.
+- `storage.session` keeps the frames that opened a menu (tab, frame id, URL; at most `MENU_FRAMES_LIMIT`) in memory
+  until the browser closes.
+
 ## Device loss / theft scenarios
 
 | Attacker has | Gets |

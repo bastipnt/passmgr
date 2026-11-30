@@ -9,6 +9,7 @@
 
 @source "../../../apps/web/src/**/*.{ts,tsx}";
 @source "../../../apps/extension/src/popup/**/*.{ts,tsx,html}";
+@source "../../../apps/extension/src/menu/**/*.{ts,tsx,html}";
 @source "../**/*.{ts,tsx}";
 
 /*

@@ -229,6 +229,7 @@ describe("logins", () => {
           username: "me",
           host: "mail.example.com",
           fitsPage: true,
+          sameOrigin: true,
         },
       ],
       results: [
@@ -238,6 +239,7 @@ describe("logins", () => {
           username: "me@example.com",
           host: "bank.example.org",
           fitsPage: false,
+          sameOrigin: false,
         },
         {
           recordId: "mail",
@@ -245,8 +247,15 @@ describe("logins", () => {
           username: "me",
           host: "mail.example.com",
           fitsPage: true,
+          sameOrigin: true,
         },
-        { recordId: "work", title: "Work mail", username: "boss", fitsPage: false },
+        {
+          recordId: "work",
+          title: "Work mail",
+          username: "boss",
+          fitsPage: false,
+          sameOrigin: false,
+        },
       ],
     });
     expect(JSON.stringify(reply)).not.toContain("pw1");

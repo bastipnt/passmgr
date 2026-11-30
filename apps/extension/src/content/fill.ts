@@ -6,43 +6,7 @@ import {
   isFillMessage,
   type Sender,
 } from "../shared/protocol";
-
-const TEXT_TYPES = new Set(["text", "email", "tel", ""]);
-
-function usable(input: HTMLInputElement): boolean {
-  if (input.disabled || input.readOnly || input.type === "hidden") return false;
-  const style = input.ownerDocument.defaultView?.getComputedStyle(input);
-  return style?.display !== "none" && style?.visibility !== "hidden";
-}
-
-function inputs(scope: ParentNode): HTMLInputElement[] {
-  return [...scope.querySelectorAll("input")].filter(usable);
-}
-
-const autocomplete = (input: HTMLInputElement) => input.autocomplete.toLowerCase();
-
-function passwordField(scope: ParentNode): HTMLInputElement | undefined {
-  const fields = inputs(scope).filter((input) => input.type === "password");
-  // A sign-up or change form also has new-password fields: the current one is the sign-in's.
-  return (
-    fields.find((input) => autocomplete(input).includes("current-password")) ??
-    fields.find((input) => !autocomplete(input).includes("new-password")) ??
-    fields[0]
-  );
-}
-
-/** The username field: `autocomplete="username"`, else the last text field before the password. */
-function usernameField(
-  scope: ParentNode,
-  password: HTMLInputElement | undefined,
-): HTMLInputElement | undefined {
-  const fields = inputs(scope).filter((input) => TEXT_TYPES.has(input.type));
-  const named = fields.find((input) => autocomplete(input).includes("username"));
-  if (named || !password) return named ?? fields.find((input) => input.type === "email");
-  return fields
-    .filter((input) => input.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING)
-    .at(-1);
-}
+import { autocomplete, inputs, passwordField, TEXT_TYPES, usernameField } from "./fields";
 
 /** Sets the value as typing would, so the page's own handlers (React and the like) see it. */
 function setValue(input: HTMLInputElement, value: string) {
@@ -56,12 +20,18 @@ function setValue(input: HTMLInputElement, value: string) {
 
 /**
  * Fills one login into the page's sign-in form: the password field and the username next to it
- * (a form that asks for the username first gets that alone). False when it found no field.
+ * (a form that asks for the username first gets that alone). `anchor`: the field the inline menu
+ * was opened on, whose form it fills. False when it found no field.
  */
-export function fillLogin(doc: Document, { username, password }: Credentials): boolean {
-  const passwordInput = passwordField(doc);
-  const scope = passwordInput?.form ?? doc;
-  const usernameInput = usernameField(scope, passwordInput);
+export function fillLogin(
+  doc: Document,
+  { username, password }: Credentials,
+  anchor?: HTMLInputElement,
+): boolean {
+  const passwordInput = passwordField(anchor?.form ?? doc);
+  const scope = passwordInput?.form ?? anchor?.form ?? doc;
+  const usernameInput =
+    anchor && anchor.type !== "password" ? anchor : usernameField(scope, passwordInput);
   if (usernameInput && username) setValue(usernameInput, username);
   if (passwordInput && password) setValue(passwordInput, password);
   return Boolean((usernameInput && username) || (passwordInput && password));
@@ -108,9 +78,10 @@ export function handleFill(
   sender: Sender,
   extension: Extension,
   doc: Document,
+  anchor?: HTMLInputElement,
 ): FillReply | undefined {
   const fill = isFillMessage(message)
-    ? { origin: message.fill.origin, run: () => fillLogin(doc, message.fill) }
+    ? { origin: message.fill.origin, run: () => fillLogin(doc, message.fill, anchor) }
     : isFillCodeMessage(message)
       ? { origin: message.fillCode.origin, run: () => fillCode(doc, message.fillCode.code) }
       : undefined;

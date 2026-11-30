@@ -37,6 +37,8 @@ export type LoginItem = {
   username?: string;
   host?: string;
   fitsPage?: boolean;
+  /** A website of it has the page's exact origin (`loginMatchesOrigin`): the inline menu fills it on one click. */
+  sameOrigin?: boolean;
   /** The login has a TOTP secret: the popup can ask for its current code (never the secret). */
   hasTotp?: boolean;
 };
@@ -137,12 +139,17 @@ const POPUP_REQUEST_FIELDS: Record<PopupRequest["type"], FieldChecks> = {
   armClipboardClear: {},
 };
 
-export function isPopupRequest(value: unknown): value is PopupRequest {
+/** A request of one of the table's types, with exactly its fields. */
+function hasFields(value: unknown, table: Record<string, FieldChecks>): boolean {
   if (!isRecord(value) || typeof value.type !== "string") return false;
-  if (!Object.hasOwn(POPUP_REQUEST_FIELDS, value.type)) return false;
-  const fields: FieldChecks = POPUP_REQUEST_FIELDS[value.type as PopupRequest["type"]];
+  if (!Object.hasOwn(table, value.type)) return false;
+  const fields = table[value.type] ?? {};
   const known = Object.keys(value).every((key) => key === "type" || Object.hasOwn(fields, key));
   return known && Object.entries(fields).every(([key, check]) => check(value[key]));
+}
+
+export function isPopupRequest(value: unknown): value is PopupRequest {
+  return hasFields(value, POPUP_REQUEST_FIELDS);
 }
 
 export function isPopupMessage(
@@ -225,3 +232,89 @@ export type Sender = { id?: string; url?: string };
 export function isExtensionPage(sender: Sender, extensionId: string, extensionOrigin: string) {
   return sender.id === extensionId && sender.url?.startsWith(extensionOrigin) === true;
 }
+
+/**
+ * The content script's only message to the background: a login field has focus in its frame. It
+ * carries nothing; the background reads the frame from the sender the browser reports.
+ */
+export type LoginFieldMessage = { target: "background"; loginField: true };
+
+/** The background's answer: the token the frame's menu iframe asks with (`menu/index.html#<token>`). */
+export type LoginFieldReply = { token: string };
+
+export function isLoginFieldMessage(message: unknown): message is LoginFieldMessage {
+  return (
+    isRecord(message) &&
+    message.target === "background" &&
+    message.loginField === true &&
+    Object.keys(message).length === 2
+  );
+}
+
+export function isFillReply(value: unknown): value is FillReply {
+  return (
+    isRecord(value) &&
+    (value.filled === true ||
+      (value.filled === false && (value.reason === "no_form" || value.reason === "moved")))
+  );
+}
+
+export function isLoginFieldReply(value: unknown): value is LoginFieldReply {
+  return isRecord(value) && isString(value.token) && value.token !== "";
+}
+
+/**
+ * What the inline menu (an extension page in an iframe) asks the background, by the token of the
+ * frame it was opened for. `confirmed`: the user confirmed a fill the menu marked `confirm`.
+ */
+export type MenuRequest =
+  | { type: "logins"; token: string }
+  | { type: "fill"; token: string; recordId: string; confirmed: boolean };
+
+/** A login as the inline menu lists it. `confirm`: it fills only after the user confirms. */
+export type MenuItem = {
+  recordId: string;
+  title: string;
+  username?: string;
+  host?: string;
+  confirm: boolean;
+};
+
+/** The frame the menu was opened for. `crossOrigin`: a frame whose origin differs from the top page's. */
+export type MenuPage = { host: string; crossOrigin: boolean };
+
+/**
+ * `not_listed`: the login isn't offered for the frame (anymore); `confirm`: it needs the user's confirm.
+ */
+export type MenuFillOutcome =
+  | "filled"
+  | "no_form"
+  | "moved"
+  | "no_script"
+  | "not_listed"
+  | "confirm";
+
+/** `gone`: the background doesn't know the token (anymore): the field has to be focused again. */
+export type MenuReply =
+  | { state: "gone" }
+  | { state: "locked" }
+  | { state: "open"; page: MenuPage; logins: MenuItem[] }
+  | { state: "fill"; outcome: MenuFillOutcome };
+
+const MENU_REQUEST_FIELDS: Record<MenuRequest["type"], FieldChecks> = {
+  logins: { token: isString },
+  fill: { token: isString, recordId: isString, confirmed: (value) => typeof value === "boolean" },
+};
+
+export function isMenuMessage(
+  message: unknown,
+): message is { target: "background"; menu: MenuRequest } {
+  return (
+    isRecord(message) &&
+    message.target === "background" &&
+    hasFields(message.menu, MENU_REQUEST_FIELDS)
+  );
+}
+
+/** The inline menu asks the content script of its frame to close it (no data: the page may read it). */
+export const MENU_CLOSE = "passmgr:close-menu";

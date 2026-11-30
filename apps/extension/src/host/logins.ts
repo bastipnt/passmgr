@@ -2,6 +2,7 @@ import {
   loginAccountName,
   loginFitsPage,
   loginHosts,
+  loginMatchesOrigin,
   loginsForPage,
   matchRecords,
   TOTP_PERIOD_MS,
@@ -29,7 +30,10 @@ function loginItem(record: Login, pageUrl: string | undefined): LoginItem {
     title: record.title,
     ...(username && { username }),
     ...(host && { host }),
-    ...(pageUrl !== undefined && { fitsPage: loginFitsPage(record, pageUrl) }),
+    ...(pageUrl !== undefined && {
+      fitsPage: loginFitsPage(record, pageUrl),
+      sameOrigin: loginMatchesOrigin(record, pageUrl),
+    }),
     ...(record.totp?.trim() && { hasTotp: true }),
   };
 }

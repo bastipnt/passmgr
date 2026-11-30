@@ -1,15 +1,27 @@
 import type {
+  Credentials,
+  FillMessage,
   HostReply,
   HostRequest,
+  LoginFieldReply,
+  LoginItem,
+  MenuFillOutcome,
+  MenuItem,
+  MenuReply,
+  MenuRequest,
   PopupReply,
   PopupRequest,
   UnlockedState,
 } from "../shared/protocol";
-import { isUnlockedState } from "../shared/protocol";
+import { isFillReply, isUnlockedState } from "../shared/protocol";
+import type { LoginFrame } from "./frames";
 
 export const AUTO_LOCK_ALARM = "passmgr-auto-lock";
 export const CLIPBOARD_CLEAR_ALARM = "passmgr-clipboard-clear";
 const STATE_KEY = "unlocked";
+const FRAMES_KEY = "menuFrames";
+/** The frames whose menus stay answerable; an older one's menu says `gone` (focus the field again). */
+export const MENU_FRAMES_LIMIT = 32;
 
 /** The extension APIs the background uses (`chrome.storage.session`, `chrome.alarms`). */
 export type BackgroundApi = {
@@ -24,6 +36,10 @@ export type BackgroundApi = {
     get(name: string): Promise<unknown>;
   };
   now(): number;
+  /** `tabs.sendMessage` to one frame's content script; rejects when the frame has none. */
+  sendToFrame(tabId: number, frameId: number, message: unknown): Promise<unknown>;
+  /** An unguessable token for a menu frame. */
+  randomToken(): string;
 };
 
 /** Where the vault runs: Chrome's offscreen document, or Firefox's event page itself. */
@@ -59,6 +75,31 @@ function forHost(request: PopupRequest): HostRequest {
   return request.type === "lock" || request.type === "armClipboardClear"
     ? { type: "status" }
     : request;
+}
+
+/**
+ * The menu's view of a login the host listed for the frame. One click fills only a login saved for
+ * the frame's exact origin, in a frame of the top page's origin; anything else needs a confirm.
+ */
+function menuItem(login: LoginItem, frame: LoginFrame): MenuItem {
+  return {
+    recordId: login.recordId,
+    title: login.title,
+    ...(login.username && { username: login.username }),
+    ...(login.host && { host: login.host }),
+    confirm: login.sameOrigin !== true || frame.crossOrigin,
+  };
+}
+
+function isLoginFrame(value: unknown): value is LoginFrame {
+  const v = value as Partial<LoginFrame> | undefined;
+  return (
+    typeof v?.tabId === "number" &&
+    typeof v.frameId === "number" &&
+    typeof v.url === "string" &&
+    typeof v.origin === "string" &&
+    typeof v.crossOrigin === "boolean"
+  );
 }
 
 function isStored(value: unknown): value is Stored {
@@ -182,6 +223,83 @@ export function createBackground(
     });
   }
 
+  async function menuFrames(): Promise<[string, LoginFrame][]> {
+    const { [FRAMES_KEY]: value } = await api.session.get(FRAMES_KEY);
+    if (typeof value !== "object" || value === null) return [];
+    return Object.entries(value).filter((entry): entry is [string, LoginFrame] =>
+      isLoginFrame(entry[1]),
+    );
+  }
+
+  /**
+   * A content script reported a login field: the frame (as the browser reported the sender) gets a
+   * token its menu iframe asks with. Kept in `storage.session`, so a restarted background knows it.
+   */
+  async function loginField(frame: LoginFrame): Promise<LoginFieldReply> {
+    return await serial(async () => {
+      const others = (await menuFrames()).filter(
+        ([, known]) => known.tabId !== frame.tabId || known.frameId !== frame.frameId,
+      );
+      const token = api.randomToken();
+      const kept = [...others.slice(-(MENU_FRAMES_LIMIT - 1)), [token, frame] as const];
+      await api.session.set({ [FRAMES_KEY]: Object.fromEntries(kept) });
+      return { token };
+    });
+  }
+
+  async function fillFrame(frame: LoginFrame, credentials: Credentials): Promise<MenuFillOutcome> {
+    const message: FillMessage = {
+      target: "content",
+      fill: { ...credentials, origin: frame.origin },
+    };
+    try {
+      const reply = await api.sendToFrame(frame.tabId, frame.frameId, message);
+      if (!isFillReply(reply)) return "no_form";
+      return reply.filled ? "filled" : reply.reason;
+    } catch {
+      return "no_script";
+    }
+  }
+
+  /**
+   * The inline menu's requests, from a menu iframe in tab `tabId`. The logins are the host's for
+   * the frame's URL as the browser reported it; they go to the menu only, never to a content script.
+   * Listing doesn't restart the auto-lock (a focused field isn't use of the vault); a fill does.
+   */
+  async function handleMenu(request: MenuRequest, tabId: number): Promise<MenuReply> {
+    return await serial(async () => {
+      const frame = (await menuFrames()).find(([token]) => token === request.token)?.[1];
+      if (!frame || frame.tabId !== tabId) return { state: "gone" };
+      await lockIfDue();
+      // Locked: no need to start a host just to hear it.
+      if (!(await read())) return { state: "locked" };
+      await readyHost();
+      const listed = await host.call({ type: "logins", query: "", pageUrl: frame.url });
+      seen(listed);
+      if (!listed.unlocked) {
+        await forget();
+        return { state: "locked" };
+      }
+      const logins = (listed.logins?.suggested ?? []).map((login) => menuItem(login, frame));
+      if (request.type === "logins") {
+        const page = { host: new URL(frame.url).hostname, crossOrigin: frame.crossOrigin };
+        return { state: "open", page, logins };
+      }
+      const login = logins.find((item) => item.recordId === request.recordId);
+      if (!login) return { state: "fill", outcome: "not_listed" };
+      if (login.confirm && !request.confirmed) return { state: "fill", outcome: "confirm" };
+      const reply = await host.call({
+        type: "credentials",
+        recordId: login.recordId,
+        purpose: "fill",
+      });
+      seen(reply);
+      await keep(reply.unlocked);
+      if (!reply.credentials) return { state: "fill", outcome: "not_listed" };
+      return { state: "fill", outcome: await fillFrame(frame, reply.credentials) };
+    });
+  }
+
   async function alarm(name: string) {
     if (name === CLIPBOARD_CLEAR_ALARM) return await serial(clearClipboard);
     if (name !== AUTO_LOCK_ALARM) return;
@@ -202,5 +320,5 @@ export function createBackground(
     });
   }
 
-  return { handlePopup, hostChanged, alarm, startup };
+  return { handlePopup, hostChanged, alarm, startup, loginField, handleMenu };
 }

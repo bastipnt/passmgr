@@ -34,7 +34,12 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
   it("packs every file the manifest names", () => {
     const manifest = JSON.parse(files.get("manifest.json") ?? "null");
     const background = manifest.background.service_worker ?? manifest.background.scripts[0];
-    const named = [background, manifest.action.default_popup, ...manifest.content_scripts[0].js];
+    const named = [
+      background,
+      manifest.action.default_popup,
+      ...manifest.content_scripts[0].js,
+      ...manifest.web_accessible_resources[0].resources,
+    ];
     for (const name of named) expect(files.has(name), name).toBe(true);
   });
 
@@ -52,6 +57,7 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
   it("links pages only to files inside the package", () => {
     const pages = [...files.keys()].filter((name) => name.endsWith(".html"));
     expect(pages).toContain(ENTRY.popup);
+    expect(pages).toContain(ENTRY.menu);
     for (const page of pages) {
       const html = files.get(page) ?? "";
       const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(([, ref = ""]) => ref);

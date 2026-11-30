@@ -18,9 +18,9 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
   (agents:  passmgr-session skill, `scripts/ext.sh`). Not named `dev`, so the root `pnpm dev` (turbo) doesn't open a
   browser.
 - Plain Vite (rolldown), no WXT. Two builds per browser (`scripts/bundle.ts`): the pages build (background, popup,
-  offscreen) as ES modules with shared chunks, and the content script on its own as one IIFE, because content scripts
-  load as classic scripts in both browsers. The background entry differs per browser: `background/index.ts` (Chrome
-  service worker) or `background/event-page.ts` (Firefox, hosts the vault itself).
+  inline menu, offscreen) as ES modules with shared chunks, and the content script on its own as one IIFE, because
+  content scripts load as classic scripts in both browsers. The background entry differs per browser:
+  `background/index.ts` (Chrome service worker) or `background/event-page.ts` (Firefox, hosts the vault itself).
 - The Chrome build fails when the service worker or a chunk it imports holds a dynamic `import()` or touches
   `document` (`serviceWorkerProblems`): keep React, SQLite and the client hooks out of `background/index.ts`.
 - `EXTENSION_SERVER_URL`: the server's tRPC URL, absolute (default `http://localhost:3000/trpc`). It is built in
@@ -38,7 +38,9 @@ background/  service worker (Chrome, index.ts) / event page (Firefox, event-page
 host/        the vault host: the web app's providers without a UI (VaultHost) behind a request handler (host-api)
 popup/       action popup page, React (asks the background, never the host): unlock, search, copy, fill,
              TOTP codes, password generator; styled with `@repo/ui` and Tailwind
-content/     content script, injected into http(s) pages: fills the one login (or its code) the popup sends
+menu/        inline menu page, React, framed into web pages under a login field (web_accessible_resources)
+content/     content script, injected into every http(s) frame: detects login fields, opens the inline menu
+             iframe, fills the one login (or its code) the popup or the menu sends
 offscreen/   offscreen document, Chrome only: runs the vault host
 shared/      message protocol, entry paths, device preferences (localStorage)
 ```
@@ -52,8 +54,9 @@ status, sign in, unlock, lock, restore, logins, credentials, TOTP code, clear cl
 `useUnlock`, `useLock` and the decrypted records. Sync and live updates run as on web, while the mode
 is `online`. The host runs where there is a DOM and workers: Chrome's offscreen document (reason `WORKERS`), created by
 the background on demand; Firefox's event page itself. The popup only talks to the background (`askBackground`); only
-extension pages are answered (`isExtensionPage`), never a content script, and from the popup only its own request
-types and fields (`isPopupRequest`): a `restore` comes from the background alone.
+extension pages are answered (`isExtensionPage`), and from the popup only its own request types and fields
+(`isPopupRequest`): a `restore` comes from the background alone. A content script gets one answer only, a menu token
+for its login field report (see Inline menu), never anything of the vault.
 
 - **Unlocked state.** After an unlock the background keeps the profile id and the login bundle (account key, server
   session; `secretsStore.exportPersistableBundle`) in `chrome.storage.session`: memory only, cleared when the browser
@@ -105,8 +108,8 @@ types and fields (`isPopupRequest`): a `restore` comes from the background alone
   saw. The content script takes it only from an extension page (`isExtensionPage`), fills only when the page still has
   that origin (`handleFill`), and sends nothing back but whether it filled or why not (no form, or the page `moved`:
   the popup says to open it again) (`content/fill.ts`: the current password field, the username field marked as such or
-  the text field before it; a username-first form gets the username). It never asks the background anything. A tab
-  opened before the content script could run there has none: the popup says to reload.
+  the text field before it; a username-first form gets the username). It asks the background nothing but a menu token.
+  A tab opened before the content script could run there has none: the popup says to reload.
 - **TOTP.** The host makes the code (`totp` → `loginTotp`: the web app's `getToken`) and sends the popup only the
   current code and the seconds it has left, never the secret. Copy as above; "Fill code" goes the way of a fill (top
   frame, on a click, the same confirm for a login that doesn't fit the tab, `canFill`) as a `FillCodeMessage`: the
@@ -116,13 +119,46 @@ types and fields (`isPopupRequest`): a `restore` comes from the background alone
   Spinner, TotpRing, Tooltip behind `IconButton`) and `@repo/ui/styles/globals.css`, as the web app: no
   CSS of its own, fonts (DM Sans, Bricolage Grotesque, JetBrains Mono) bundled by that stylesheet. Only the pages build
   runs `@tailwindcss/vite` (the content script stays CSS-free); `globals.css` `@source`s `popup/`, so a new
-  directory with classes needs one too. `main.tsx` mounts `ThemeProvider` and `applyStoredAccent` on the
+  directory with classes needs one too (`menu/` has one).
+  `main.tsx` mounts `ThemeProvider` and `applyStoredAccent` on the
   extension's own localStorage: light/dark follows the system, the accent is the default until a picker exists. Size
   (360 px wide, at most 560 px tall) is set on `body` in `popup/index.html`. Avoid `@repo/ui` components that need
   `wouter`: the popup has no router.
 - **Generator.** `popup/GeneratorView`: the web app's `generatePassword` / `generatePassphrase`, opened with the saved
   generator defaults (`useGeneratorDefaults`, same keys and checks as web, in the extension's own localStorage,
   `shared/preferences.ts`); mode and length changes are for that password only. It runs in the popup, needs no host.
+
+## Inline menu: login fields in pages and frames
+
+- **Detection.** The content script runs in every http(s) frame (`all_frames`). `content/fields.ts` `isLoginField`:
+  a current-password field, the username of a sign-in form (`autocomplete="username"`, or the text field before the
+  password), or the one username field of a step that asks for it first (email type, or a name / id / placeholder /
+  label saying user, login or email): a multi-step sign-in gets the menu on each step. Sign-up (`new-password`) and
+  one-time-code fields don't. Focus or a click on such a field opens the menu (`content/inline-menu.ts`); focus
+  elsewhere, Escape, a click outside, the field leaving the page or a fill closes it.
+- **Isolation.** The menu is an extension page (`menu/index.html`, the one `web_accessible_resources` entry) in an
+  iframe the content script puts under the field, styled `!important` against the page's CSS. The content script
+  only reports "login field here" (`LoginFieldMessage`, no fields); the background reads the frame from the sender the
+  browser reports (`background/frames.ts` `loginFrameOf`: tab, frame id, URL; Chrome's `sender.origin` must agree;
+  never message fields), keeps it in `storage.session` under a random token (`MENU_FRAMES_LIMIT`, one per frame) and
+  answers the token alone. The iframe opens with it as its hash and asks the background for the logins
+  (`MenuRequest`, accepted only from the menu page in the same tab, `menuTabOf`). The background asks the host
+  for the frame URL's logins and passes on only those for the page (`loginsForPage`), sending the menu titles,
+  usernames and hosts, never a password and never to the content script. A page can read the token from the iframe's
+  `src`, but it only opens the menu for that same frame.
+- **One click or confirm.** One click fills only a login with a website of the frame's exact origin (scheme, host,
+  port: `loginMatchesOrigin`, `sameOrigin`) in a frame of the top page's origin. A covering domain (a login for
+  `example.com` on `a.example.com`), a `www.` difference and every login in a cross-origin frame (origin differs from
+  `sender.tab.url`'s, or the browser didn't report the top page) are listed with `confirm`: the menu asks first
+  and the background refuses a fill without `confirmed`.
+- **Fill.** A click in the menu (`isTrusted`: a page can't script the extension-origin frame) sends `fill` with the
+  token; the background checks the login is still listed for that frame, asks the host for its credentials
+  (`purpose: "fill"`) and sends a `FillMessage` to that frame (`tabs.sendMessage` with its `frameId`) for the
+  frame's origin; the content script fills the field's form (`fillLogin` with the menu's field) as for the popup and
+  closes the menu. A fill restarts the auto-lock; opening or listing doesn't. Locked: the menu says to unlock from
+  the toolbar (no unlock in the menu), and the background starts no host to tell.
+- **Closing.** The menu asks its frame's content script to close it with a `postMessage` (`MENU_CLOSE`, no data),
+  taken only from the iframe's own window.
 
 ## MV3 constraints
 

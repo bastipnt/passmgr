@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   isFillCodeMessage,
   isFillMessage,
+  isFillReply,
   isHostReply,
+  isLoginFieldMessage,
+  isLoginFieldReply,
+  isMenuMessage,
   isPopupMessage,
   isPopupRequest,
   isUnlockedChangedMessage,
@@ -111,5 +115,40 @@ describe("host messages", () => {
       true,
     );
     expect(isUnlockedChangedMessage({ target: "background", unlockedChanged: null })).toBe(false);
+  });
+});
+
+describe("inline menu messages", () => {
+  it("takes a bare login field report from a content script", () => {
+    expect(isLoginFieldMessage({ target: "background", loginField: true })).toBe(true);
+    expect(
+      isLoginFieldMessage({ target: "background", loginField: true, url: "https://bank.example" }),
+    ).toBe(false);
+    expect(isLoginFieldMessage({ target: "background", loginField: "yes" })).toBe(false);
+    expect(isLoginFieldReply({ token: "t" })).toBe(true);
+    expect(isLoginFieldReply({ token: "" })).toBe(false);
+  });
+
+  it.each([
+    { type: "logins", token: "t" },
+    { type: "fill", token: "t", recordId: "r1", confirmed: false },
+  ])("takes the menu's %o", (menu) => {
+    expect(isMenuMessage({ target: "background", menu })).toBe(true);
+  });
+
+  it.each([
+    ["a page URL of its own", { type: "logins", token: "t", pageUrl: "https://bank.example" }],
+    ["a fill without the confirm flag", { type: "fill", token: "t", recordId: "r1" }],
+    ["a fill without a token", { type: "fill", recordId: "r1", confirmed: true }],
+    ["a popup request", { type: "credentials", recordId: "r1", purpose: "fill" }],
+  ])("rejects %s", (_, menu) => {
+    expect(isMenuMessage({ target: "background", menu })).toBe(false);
+  });
+
+  it("reads the content script's fill answer", () => {
+    expect(isFillReply({ filled: true })).toBe(true);
+    expect(isFillReply({ filled: false, reason: "moved" })).toBe(true);
+    expect(isFillReply({ filled: false, reason: "other" })).toBe(false);
+    expect(isFillReply(undefined)).toBe(false);
   });
 });

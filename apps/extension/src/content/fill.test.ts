@@ -61,6 +61,33 @@ describe("fillLogin", () => {
     expect(value("[name=login]")).toBe("me@example.com");
   });
 
+  it("fills a username step whose one field only says it takes the username", () => {
+    page(`<form><input name="identifier" type="text"><button>Next</button></form>`);
+
+    expect(fillLogin(document, LOGIN)).toBe(true);
+    expect(value("[name=identifier]")).toBe("me@example.com");
+  });
+
+  it("fills the form of the field the inline menu was opened on", () => {
+    page(`<form><input name="newsletter" type="email"></form>
+      <form><input name="q"><input name="login"><button>Next</button></form>`);
+    const anchor = document.querySelector<HTMLInputElement>("[name=login]") ?? undefined;
+
+    expect(fillLogin(document, LOGIN, anchor)).toBe(true);
+    expect(value("[name=login]")).toBe("me@example.com");
+    expect(value("[name=newsletter]")).toBe("");
+    expect(value("[name=q]")).toBe("");
+  });
+
+  it("fills the username next to a password the inline menu was opened on", () => {
+    page(`<form><input name="user"><input name="pass" type="password"></form>`);
+    const anchor = document.querySelector<HTMLInputElement>("[name=pass]") ?? undefined;
+
+    fillLogin(document, LOGIN, anchor);
+    expect(value("[name=user]")).toBe("me@example.com");
+    expect(value("[name=pass]")).toBe("s3cret");
+  });
+
   it("skips hidden, disabled and read-only fields", () => {
     page(`<form>
       <input name="trap" type="password" style="display: none">

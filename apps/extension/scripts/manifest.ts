@@ -14,6 +14,8 @@ export function needsOffscreen(browser: Browser): boolean {
 // password without focus.
 const PERMISSIONS = ["storage", "alarms", "activeTab", "clipboardWrite"];
 
+const WEB_PAGES = ["https://*/*", "http://*/*"];
+
 // SQLite (SQLocal) and Argon2 (hash-wasm) compile WebAssembly; MV3 allows nothing looser.
 export const EXTENSION_PAGES_CSP = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
 
@@ -34,11 +36,15 @@ export function createManifest(
     action: { default_popup: ENTRY.popup },
     content_scripts: [
       {
-        matches: ["https://*/*", "http://*/*"],
+        matches: WEB_PAGES,
         js: [ENTRY.content],
         run_at: "document_idle",
+        // Sign-in forms in iframes get the inline menu too; each frame matches its own origin.
+        all_frames: true,
       },
     ],
+    // The inline menu is framed into web pages; nothing else is reachable from them.
+    web_accessible_resources: [{ resources: [ENTRY.menu], matches: WEB_PAGES }],
     host_permissions: [`${new URL(serverUrl).origin}/*`],
     content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
   };

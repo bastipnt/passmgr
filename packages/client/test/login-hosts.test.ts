@@ -1,6 +1,11 @@
 import type { DecryptedRecord } from "@repo/schema";
 import { describe, expect, it } from "vitest";
-import { hostCoversPage, loginFitsPage, loginsForPage } from "../src/records/login-hosts";
+import {
+  hostCoversPage,
+  loginFitsPage,
+  loginMatchesOrigin,
+  loginsForPage,
+} from "../src/records/login-hosts";
 
 function login(recordId: string, websites: string[], type = "login"): DecryptedRecord {
   return {
@@ -79,5 +84,33 @@ describe("loginFitsPage", () => {
     expect(loginFitsPage(login("a", ["https://example.com"], "note"), "https://example.com")).toBe(
       false,
     );
+  });
+});
+
+describe("loginMatchesOrigin", () => {
+  const matches = (website: string, pageUrl: string) =>
+    loginMatchesOrigin(login("a", [website]), pageUrl);
+
+  it("matches a website with the page's scheme, host and port", () => {
+    expect(matches("https://example.com/login", "https://example.com/signin?next=/")).toBe(true);
+    expect(matches("example.com", "https://example.com/")).toBe(true);
+    expect(matches("http://example.com:8080", "http://EXAMPLE.com:8080/x")).toBe(true);
+  });
+
+  it.each([
+    ["a covering domain", "https://example.com", "https://login.example.com/"],
+    ["a www page for a bare website", "example.com", "https://www.example.com/"],
+    ["another scheme", "https://example.com", "http://example.com/"],
+    ["a bare website on an http page", "example.com", "http://example.com/"],
+    ["another port", "https://example.com", "https://example.com:8443/"],
+    ["a lookalike", "https://example.com", "https://examp1e.com/"],
+  ])("doesn't match %s", (_, website, pageUrl) => {
+    expect(matches(website, pageUrl)).toBe(false);
+  });
+
+  it("matches nothing on a page that isn't http(s) or a record that isn't a login", () => {
+    expect(matches("https://example.com", "file:///example.com")).toBe(false);
+    const note = login("a", ["https://example.com"], "note");
+    expect(loginMatchesOrigin(note, "https://example.com")).toBe(false);
   });
 });
