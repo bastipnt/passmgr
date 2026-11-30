@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import tailwindcss from "@tailwindcss/vite";
 import { build, type InlineConfig } from "vite";
 import { type Browser, createManifest, ENTRY, needsOffscreen } from "./manifest.ts";
 import { zipDirectory } from "./zip.ts";
@@ -38,6 +39,8 @@ function pagesConfig(
     publicDir: false,
     logLevel: "warn",
     define: define(serverUrl),
+    // Only the popup imports CSS; the content script build stays CSS-free.
+    plugins: [tailwindcss()],
     // SQLocal's and the crypto workers are module workers.
     worker: { format: "es" },
     build: {

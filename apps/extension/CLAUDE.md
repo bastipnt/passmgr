@@ -37,7 +37,7 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
 background/  service worker (Chrome, index.ts) / event page (Firefox, event-page.ts): lock timer, storage.session
 host/        the vault host: the web app's providers without a UI (VaultHost) behind a request handler (host-api)
 popup/       action popup page, React (asks the background, never the host): unlock, search, copy, fill,
-             TOTP codes, password generator
+             TOTP codes, password generator; styled with `@repo/ui` and Tailwind
 content/     content script, injected into http(s) pages: fills the one login (or its code) the popup sends
 offscreen/   offscreen document, Chrome only: runs the vault host
 shared/      message protocol, entry paths, device preferences (localStorage)
@@ -106,6 +106,14 @@ types and fields (`isPopupRequest`): a `restore` comes from the background alone
   frame, on a click, the same confirm for a login that doesn't fit the tab, `canFill`) as a `FillCodeMessage`: the
   content script (`fillCode`) fills one box per digit, else the `one-time-code` field, else one whose name, id,
   placeholder or label says code.
+- **Styling.** The popup is built from `@repo/ui` components (Button, Input, Field, Slider, ToggleGroup, Item, Empty,
+  Spinner, TotpRing, Tooltip behind `IconButton`) and `@repo/ui/styles/globals.css`, as the web app: no
+  CSS of its own, fonts (DM Sans, Bricolage Grotesque, JetBrains Mono) bundled by that stylesheet. Only the pages build
+  runs `@tailwindcss/vite` (the content script stays CSS-free); `globals.css` `@source`s `popup/`, so a new
+  directory with classes needs one too. `main.tsx` mounts `ThemeProvider` and `applyStoredAccent` on the
+  extension's own localStorage: light/dark follows the system, the accent is the default until a picker exists. Size
+  (360 px wide, at most 560 px tall) is set on `body` in `popup/index.html`. Avoid `@repo/ui` components that need
+  `wouter`: the popup has no router.
 - **Generator.** `popup/GeneratorView`: the web app's `generatePassword` / `generatePassphrase`, opened with the saved
   generator defaults (`useGeneratorDefaults`, same keys and checks as web, in the extension's own localStorage,
   `shared/preferences.ts`); mode and length changes are for that password only. It runs in the popup, needs no host.
@@ -122,6 +130,7 @@ types and fields (`isPopupRequest`): a `restore` comes from the background alone
 - **Firefox has no offscreen API.** Its MV3 background is an event page (`background.scripts`) with a DOM, so the
   same code runs there directly. `needsOffscreen(browser)` decides which path a build takes.
 - **CSP.** MV3 extension pages forbid remote code and `eval`; SQLite's and Argon2's WASM need `'wasm-unsafe-eval'` in
-  `content_security_policy.extension_pages` (`EXTENSION_PAGES_CSP`).
+  `content_security_policy.extension_pages` (`EXTENSION_PAGES_CSP`). It sets no `style-src` or
+  `font-src`, so bundled fonts and the inline styles base-ui sets load.
 - **Firefox host permissions.** A user can withhold `host_permissions` in Firefox; then the server's CORS allowlist
   (`CORS_ORIGIN`) decides, and it doesn't list the extension's origin.

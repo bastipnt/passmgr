@@ -1,4 +1,7 @@
 import { PreferencesProvider } from "@repo/client";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@repo/ui/components/Empty";
+import { FieldError } from "@repo/ui/components/Field";
+import { Spinner } from "@repo/ui/components/Spinner";
 import { useCallback, useEffect, useState } from "react";
 import { preferences } from "../shared/preferences";
 import type { PopupReply, PopupRequest } from "../shared/protocol";
@@ -32,11 +35,29 @@ export function Popup() {
   }, [send]);
 
   if (failed && !reply)
-    return <p role="alert">The extension didn't answer. Close the popup and try again.</p>;
-  if (!reply) return <p aria-busy="true">Loading…</p>;
+    return (
+      <Empty role="alert">
+        <EmptyHeader>
+          <EmptyTitle>No answer</EmptyTitle>
+          <EmptyDescription>
+            The extension didn't answer. Close the popup and try again.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  if (!reply)
+    return (
+      <div aria-busy="true" className="grid place-items-center p-10">
+        <Spinner className="size-6 text-muted-foreground" />
+      </div>
+    );
   return (
     <PreferencesProvider store={preferences}>
-      {failed && <p role="alert">The extension didn't answer. Try again.</p>}
+      {failed && (
+        <FieldError variant="box" className="m-3 mb-0">
+          The extension didn't answer. Try again.
+        </FieldError>
+      )}
       {!reply.status.unlocked ? (
         <UnlockView reply={reply} send={send} />
       ) : generating ? (

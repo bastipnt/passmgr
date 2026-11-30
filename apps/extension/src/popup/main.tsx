@@ -1,5 +1,15 @@
+import { TooltipProvider } from "@repo/ui/components/Tooltip";
+import { applyStoredAccent, ThemeProvider } from "@repo/ui/providers/ThemeProvider";
 import { createRoot } from "react-dom/client";
 import { Popup } from "./Popup";
-import "./popup.css";
+import "@repo/ui/styles/globals.css";
 
-createRoot(document.getElementById("root")!).render(<Popup />);
+applyStoredAccent();
+
+createRoot(document.getElementById("root")!).render(
+  <ThemeProvider>
+    <TooltipProvider>
+      <Popup />
+    </TooltipProvider>
+  </ThemeProvider>,
+);

@@ -263,9 +263,15 @@ importers:
       '@repo/store':
         specifier: workspace:*
         version: link:../../packages/store
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@repo/util':
         specifier: workspace:*
         version: link:../../packages/util
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.23.0(react@19.2.3)
       react:
         specifier: 'catalog:'
         version: 19.2.3
@@ -275,10 +281,16 @@ importers:
       sqlocal:
         specifier: ^0.18.0
         version: 0.18.0(react@19.2.3)(vite@8.3.4(@types/node@25.9.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.0)(yaml@2.9.1))
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.2
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../packages/typescript-config
+      '@tailwindcss/vite':
+        specifier: 'catalog:'
+        version: 4.3.2(vite@8.3.4(@types/node@25.9.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.23.0)(yaml@2.9.1))
       '@types/chrome':
         specifier: ^0.3.7
         version: 0.3.7

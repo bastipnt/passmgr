@@ -14,6 +14,7 @@
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
     "@types/chrome": "^0.3.7",
     "@types/jsdom": "^30.0.0",
     "@types/node": "catalog:",
@@ -32,9 +33,12 @@
     "@repo/crypto": "workspace:*",
     "@repo/schema": "workspace:*",
     "@repo/store": "workspace:*",
+    "@repo/ui": "workspace:*",
     "@repo/util": "workspace:*",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "sqlocal": "^0.18.0"
+    "sqlocal": "^0.18.0",
+    "tailwindcss": "catalog:"
   }
 }

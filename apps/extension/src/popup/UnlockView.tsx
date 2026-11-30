@@ -1,3 +1,6 @@
+import { Button } from "@repo/ui/components/Button";
+import { Field, FieldError, FieldLabel } from "@repo/ui/components/Field";
+import { Input } from "@repo/ui/components/Input";
 import { type FormEvent, useId, useState } from "react";
 import type { PopupReply, ProfileSummary, SignInError } from "../shared/protocol";
 import type { Send } from "./Popup";
@@ -16,7 +19,7 @@ const ERRORS: Record<SignInError, string> = {
 const asksForCode = (error: SignInError | undefined) =>
   error === "second_factor_required" || error === "second_factor_invalid";
 
-function Field(props: {
+function TextField(props: {
   label: string;
   type?: string;
   value: string;
@@ -27,9 +30,9 @@ function Field(props: {
 }) {
   const id = useId();
   return (
-    <div className="field">
-      <label htmlFor={id}>{props.label}</label>
-      <input
+    <Field>
+      <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
+      <Input
         id={id}
         type={props.type ?? "text"}
         value={props.value}
@@ -38,7 +41,7 @@ function Field(props: {
         autoFocus={props.autoFocus}
         required={props.required ?? true}
       />
-    </div>
+    </Field>
   );
 }
 
@@ -73,13 +76,23 @@ function OpenForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event)} aria-busy={busy}>
+    <form
+      onSubmit={(event) => void submit(event)}
+      aria-busy={busy}
+      className="flex flex-col gap-3 rounded-xl border p-3"
+    >
       {profile ? (
-        <p className="profile">{profile.label}</p>
+        <p className="font-semibold">{profile.label}</p>
       ) : (
-        <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="email" />
+        <TextField
+          label="Email"
+          type="email"
+          value={email}
+          onChange={setEmail}
+          autoComplete="email"
+        />
       )}
-      <Field
+      <TextField
         label="Password"
         type="password"
         value={password}
@@ -88,7 +101,7 @@ function OpenForm({
         autoFocus={autoFocus}
       />
       {asksForCode(ownError) && (
-        <Field
+        <TextField
           label="Two-factor code"
           value={code}
           onChange={setCode}
@@ -96,14 +109,10 @@ function OpenForm({
           autoFocus
         />
       )}
-      {ownError && (
-        <p role="alert" className="error">
-          {ERRORS[ownError]}
-        </p>
-      )}
-      <button type="submit" className="primary" disabled={busy}>
+      {ownError && <FieldError variant="box">{ERRORS[ownError]}</FieldError>}
+      <Button type="submit" disabled={busy}>
         {profile ? "Unlock" : "Sign in"}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -116,8 +125,8 @@ export function UnlockView({ reply, send }: { reply: PopupReply; send: Send }) {
   );
 
   return (
-    <main className="unlock">
-      <h1>passmgr</h1>
+    <main className="flex flex-col gap-3 p-3">
+      <h1 className="font-bold font-display text-xl">passmgr</h1>
       {ordered.map((profile, index) => (
         <OpenForm
           key={profile.profileId}
@@ -129,9 +138,14 @@ export function UnlockView({ reply, send }: { reply: PopupReply; send: Send }) {
       {signingIn ? (
         <OpenForm send={send} autoFocus={profiles.length === 0} />
       ) : (
-        <button type="button" className="link" onClick={() => setSigningIn(true)}>
+        <Button
+          type="button"
+          variant="link"
+          className="self-start px-0"
+          onClick={() => setSigningIn(true)}
+        >
           Sign in to another account
-        </button>
+        </Button>
       )}
     </main>
   );

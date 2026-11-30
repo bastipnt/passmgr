@@ -9,8 +9,15 @@ import {
   PasswordGeneratorError,
   type PasswordOptions,
 } from "@repo/crypto";
+import { Button } from "@repo/ui/components/Button";
+import { FieldError } from "@repo/ui/components/Field";
+import { Label } from "@repo/ui/components/Label";
+import { Slider } from "@repo/ui/components/Slider";
+import { ToggleGroup, ToggleGroupItem } from "@repo/ui/components/ToggleGroup";
+import { ArrowLeftIcon, CopyIcon, RefreshCwIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { copyText } from "./clipboard";
+import { IconButton } from "./IconButton";
 import type { Send } from "./Popup";
 
 type Notice = { text: string; alert?: boolean };
@@ -71,55 +78,65 @@ export function GeneratorView({ send, onBack }: { send: Send; onBack: () => void
   }
 
   return (
-    <main className="generator">
-      <header>
-        <button type="button" onClick={onBack}>
-          Back
-        </button>
-        <h1>Generate password</h1>
+    <main className="flex flex-col gap-3 p-3">
+      <header className="flex items-center gap-2">
+        <IconButton label="Back" icon={<ArrowLeftIcon />} onClick={onBack} />
+        <h1 className="font-bold font-display text-lg">Generate password</h1>
       </header>
-      <div className="segmented" role="group" aria-label="Kind">
+      <ToggleGroup
+        variant="segmented"
+        aria-label="Kind"
+        className="w-full"
+        value={[mode]}
+        onValueChange={([next]) => {
+          if (next) setMode(next as GeneratorMode);
+        }}
+      >
         {MODES.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={mode === option.value}
-            onClick={() => setMode(option.value)}
-          >
+          <ToggleGroupItem key={option.value} value={option.value}>
             {option.label}
-          </button>
+          </ToggleGroupItem>
         ))}
-      </div>
-      <output className="generated" aria-label="Generated password">
+      </ToggleGroup>
+      <output
+        aria-label="Generated password"
+        className="min-h-12 break-all rounded-lg border bg-field p-3 font-mono text-sm"
+      >
         {generated}
       </output>
-      <div className="field">
-        <label htmlFor={lengthId}>
+      <div className="flex flex-col gap-2">
+        <Label id={lengthId}>
           {isPassword ? "Length" : "Words"}: {length}
-        </label>
-        <input
-          id={lengthId}
-          type="range"
+        </Label>
+        <Slider
+          aria-labelledby={lengthId}
           min={range.min}
           max={range.max}
           step={1}
           value={length}
-          onChange={(event) => setLength(Number(event.target.value))}
+          onValueChange={(value) => setLength(Array.isArray(value) ? (value[0] ?? length) : value)}
         />
       </div>
-      <div className="actions">
-        <button type="button" onClick={() => void regenerate()}>
-          Regenerate
-        </button>
-        <button type="button" className="primary" onClick={() => void copy()} disabled={!generated}>
+      <div className="flex justify-end gap-2">
+        <IconButton
+          label="Regenerate"
+          variant="outline"
+          icon={<RefreshCwIcon />}
+          onClick={() => void regenerate()}
+        />
+        <Button type="button" onClick={() => void copy()} disabled={!generated}>
+          <CopyIcon />
           Copy
-        </button>
+        </Button>
       </div>
-      {notice && (
-        <p role={notice.alert ? "alert" : "status"} className={notice.alert ? "error" : "notice"}>
-          {notice.text}
-        </p>
-      )}
+      {notice &&
+        (notice.alert ? (
+          <FieldError variant="box">{notice.text}</FieldError>
+        ) : (
+          <p role="status" className="text-muted-foreground text-sm">
+            {notice.text}
+          </p>
+        ))}
     </main>
   );
 }

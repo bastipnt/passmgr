@@ -1,7 +1,33 @@
-import { CLIPBOARD_CLEAR_PREFERENCE, formatTotpToken, hostCoversPage } from "@repo/client";
+import {
+  CLIPBOARD_CLEAR_PREFERENCE,
+  formatTotpToken,
+  hostCoversPage,
+  TOTP_PERIOD_MS,
+} from "@repo/client";
+import { Button } from "@repo/ui/components/Button";
+import { Empty, EmptyDescription } from "@repo/ui/components/Empty";
+import { FieldError } from "@repo/ui/components/Field";
+import { Input } from "@repo/ui/components/Input";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+} from "@repo/ui/components/Item";
+import { TotpRing } from "@repo/ui/components/TotpRing";
+import {
+  KeyRoundIcon,
+  LockIcon,
+  ShieldCheckIcon,
+  TextCursorInputIcon,
+  UserIcon,
+  WandSparklesIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import type { CredentialsPurpose, LoginItem, LoginList, VaultStatus } from "../shared/protocol";
 import { copyText } from "./clipboard";
+import { IconButton } from "./IconButton";
 import type { Send } from "./Popup";
 import {
   canFill,
@@ -23,7 +49,24 @@ const FILL_FAILED: Record<Exclude<FillOutcome, "filled">, string> = {
 
 const NO_CODE_FIELD = "No one-time code field found on this page.";
 
-type Notice = { text: string; alert?: boolean };
+type Notice = { text: string; alert?: boolean; code?: { expiresAt: number; period: number } };
+
+/** Ring and digits tick together; the period is fixed at copy time so a re-render doesn't restart the ring. */
+function CodeRing({ expiresAt, period }: { expiresAt: number; period: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <TotpRing
+      period={period}
+      periodMs={TOTP_PERIOD_MS}
+      seconds={Math.max(0, Math.ceil((expiresAt - now) / 1000))}
+      className="shrink-0"
+    />
+  );
+}
 
 /** What a fill puts on the page: the login, or its current TOTP code (on a 2FA page). */
 type FillKind = "login" | "code";
@@ -51,56 +94,50 @@ function LoginRow({
   onCopyCode: (login: LoginItem) => void;
 }) {
   return (
-    <li className="login">
-      <div className="login-text">
-        <span className="title">{login.title}</span>
-        {(login.username ?? login.host) && (
-          <span className="subtitle">{login.username ?? login.host}</span>
-        )}
-      </div>
-      <div className="actions">
-        {page && (
-          <button type="button" className="primary" onClick={() => onFill(login, "login")}>
-            Fill
-          </button>
-        )}
-        {page && login.hasTotp && (
-          <button
-            type="button"
-            onClick={() => onFill(login, "code")}
-            aria-label={`Fill one-time code for ${login.title}`}
-            title="Fill one-time code"
-          >
-            Fill code
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => onCopy(login, "username")}
-          aria-label={`Copy username for ${login.title}`}
-          title="Copy username"
-        >
-          User
-        </button>
-        <button
-          type="button"
-          onClick={() => onCopy(login, "password")}
-          aria-label={`Copy password for ${login.title}`}
-          title="Copy password"
-        >
-          Password
-        </button>
-        {login.hasTotp && (
-          <button
-            type="button"
-            onClick={() => onCopyCode(login)}
-            aria-label={`Copy one-time code for ${login.title}`}
-            title="Copy one-time code"
-          >
-            Code
-          </button>
-        )}
-      </div>
+    <li>
+      <Item size="xs">
+        <ItemContent className="min-w-0">
+          <ItemTitle className="max-w-full">{login.title}</ItemTitle>
+          {(login.username ?? login.host) && (
+            <ItemDescription className="truncate">{login.username ?? login.host}</ItemDescription>
+          )}
+        </ItemContent>
+        <ItemActions className="gap-1">
+          {page && (
+            <Button type="button" size="xs" onClick={() => onFill(login, "login")}>
+              Fill
+            </Button>
+          )}
+          {page && login.hasTotp && (
+            <IconButton
+              label={`Fill one-time code for ${login.title}`}
+              tip="Fill one-time code"
+              icon={<TextCursorInputIcon />}
+              onClick={() => onFill(login, "code")}
+            />
+          )}
+          <IconButton
+            label={`Copy username for ${login.title}`}
+            tip="Copy username"
+            icon={<UserIcon />}
+            onClick={() => onCopy(login, "username")}
+          />
+          <IconButton
+            label={`Copy password for ${login.title}`}
+            tip="Copy password"
+            icon={<KeyRoundIcon />}
+            onClick={() => onCopy(login, "password")}
+          />
+          {login.hasTotp && (
+            <IconButton
+              label={`Copy one-time code for ${login.title}`}
+              tip="Copy one-time code"
+              icon={<ShieldCheckIcon />}
+              onClick={() => onCopyCode(login)}
+            />
+          )}
+        </ItemActions>
+      </Item>
     </li>
   );
 }
@@ -182,6 +219,10 @@ export function LoginsView({
     const clears = CLIPBOARD_CLEAR_PREFERENCE.fallback;
     setNotice({
       text: `Code ${formatTotpToken(totp.code)} copied, valid for ${totp.expiresIn} s. Clears in ${clears} s.`,
+      code: {
+        expiresAt: Date.now() + totp.expiresIn * 1000,
+        period: Math.floor(Date.now() / TOTP_PERIOD_MS),
+      },
     });
   }
 
@@ -228,9 +269,9 @@ export function LoginsView({
   };
 
   return (
-    <main className="logins">
-      <header>
-        <input
+    <main className="flex flex-col gap-3 p-3">
+      <header className="flex items-center gap-2">
+        <Input
           type="search"
           aria-label="Search logins"
           placeholder="Search logins"
@@ -238,46 +279,53 @@ export function LoginsView({
           onChange={(event) => setQuery(event.target.value)}
           autoFocus
         />
-        <button type="button" onClick={onGenerate}>
-          Generate
-        </button>
-        <button type="button" onClick={() => void send({ type: "lock" })}>
-          Lock
-        </button>
+        <IconButton label="Generate" icon={<WandSparklesIcon />} onClick={onGenerate} />
+        <IconButton label="Lock" icon={<LockIcon />} onClick={() => void send({ type: "lock" })} />
       </header>
       {needsAccess && page && (
-        <div className="access" role="alert">
+        <div role="alert" className="flex items-center justify-between gap-2 text-sm">
           <p>passmgr isn't allowed on {page.host}.</p>
-          <button type="button" className="primary" onClick={allowAccess}>
+          <Button type="button" size="sm" onClick={allowAccess}>
             Allow on this site
-          </button>
+          </Button>
         </div>
       )}
       {confirming && page && (
-        <div className="confirm" role="alertdialog" aria-label="Fill on this page?">
+        <div
+          role="alertdialog"
+          aria-label="Fill on this page?"
+          className="flex flex-col gap-2 rounded-xl border border-destructive/30 p-3 text-sm"
+        >
           <p>{mismatch(confirming.login, page)} Fill it anyway?</p>
-          <div className="actions">
-            <button type="button" onClick={() => setConfirming(null)}>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(null)}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="danger"
+              variant="destructive"
+              size="sm"
               onClick={() => void fill(confirming.login, confirming.kind, true)}
             >
               Fill anyway
-            </button>
+            </Button>
           </div>
         </div>
       )}
-      {notice && (
-        <p role={notice.alert ? "alert" : "status"} className={notice.alert ? "error" : "notice"}>
-          {notice.text}
-        </p>
-      )}
+      {notice &&
+        (notice.alert ? (
+          <FieldError variant="box">{notice.text}</FieldError>
+        ) : (
+          <div role="status" className="flex items-center gap-2 text-muted-foreground text-sm">
+            {notice.code && <CodeRing {...notice.code} />}
+            <p>{notice.text}</p>
+          </div>
+        ))}
       {suggested.length > 0 && page && (
         <section aria-label={`Suggested for ${page.host}`}>
-          <h2>Suggested for {page.host}</h2>
+          <h2 className="mb-1 font-semibold text-muted-foreground text-xs uppercase">
+            Suggested for {page.host}
+          </h2>
           <ul>
             {suggested.map((login) => (
               <LoginRow key={login.recordId} login={login} {...rowProps} />
@@ -287,9 +335,15 @@ export function LoginsView({
       )}
       {list && (
         <section aria-label={query.trim() ? "Results" : "All logins"}>
-          <h2>{query.trim() ? "Results" : "All logins"}</h2>
+          <h2 className="mb-1 font-semibold text-muted-foreground text-xs uppercase">
+            {query.trim() ? "Results" : "All logins"}
+          </h2>
           {list.results.length === 0 ? (
-            <p className="empty">{query.trim() ? "No logins match." : "No logins yet."}</p>
+            <Empty className="p-4">
+              <EmptyDescription>
+                {query.trim() ? "No logins match." : "No logins yet."}
+              </EmptyDescription>
+            </Empty>
           ) : (
             <ul>
               {list.results.map((login) => (
@@ -299,7 +353,7 @@ export function LoginsView({
           )}
         </section>
       )}
-      <footer>{active?.label}</footer>
+      <footer className="text-muted-foreground text-xs">{active?.label}</footer>
     </main>
   );
 }
