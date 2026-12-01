@@ -140,7 +140,8 @@ field report (see Inline menu) or its top frame's save prompt (see Save prompt),
   password), or the one username field of a step that asks for it first (email type, or a name / id / placeholder /
   label saying user, login or email): a multi-step sign-in gets the menu on each step. Sign-up (`new-password`) and
   one-time-code fields don't. Focus or a click on such a field opens the menu (`content/inline-menu.ts`); focus
-  elsewhere, Escape, a click outside, the field leaving the page or a fill closes it.
+  elsewhere, Escape, a click outside, the field leaving the page or a fill closes it. While open it follows the
+  field after scroll, resize and DOM changes, placed at most once per animation frame (`requestAnimationFrame`).
 - **Isolation.** The menu is an extension page (`menu/index.html`, the one `web_accessible_resources` entry) in an
   iframe the content script puts under the field, styled `!important` against the page's CSS. The content script
   only reports "login field here" (`LoginFieldMessage`, no fields); the background reads the frame from the sender the

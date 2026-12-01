@@ -35,14 +35,26 @@ export function startInlineMenu(doc: Document, deps: InlineMenuDeps): InlineMenu
   let anchor: HTMLInputElement | undefined;
   let frame: HTMLIFrameElement | undefined;
   let attempt = 0;
-  const watch = view ? new view.MutationObserver(() => place()) : undefined;
+  let pending: number | undefined;
+  const watch = view ? new view.MutationObserver(() => schedule()) : undefined;
 
   function close() {
     attempt += 1;
+    if (pending !== undefined) view?.cancelAnimationFrame(pending);
+    pending = undefined;
     watch?.disconnect();
     frame?.remove();
     frame = undefined;
     anchor = undefined;
+  }
+
+  // Busy pages mutate, scroll and resize many times a frame: one layout read per frame is enough.
+  function schedule() {
+    if (pending !== undefined || !frame || !view) return;
+    pending = view.requestAnimationFrame(() => {
+      pending = undefined;
+      place();
+    });
   }
 
   function place() {
@@ -100,7 +112,7 @@ export function startInlineMenu(doc: Document, deps: InlineMenuDeps): InlineMenu
     if (frame && event.source === frame.contentWindow && event.data === MENU_CLOSE) close();
   }
 
-  const onMove = () => place();
+  const onMove = () => schedule();
   doc.addEventListener("focusin", onFocus, true);
   doc.addEventListener("pointerdown", onPointerDown, true);
   doc.addEventListener("keydown", onKey, true);

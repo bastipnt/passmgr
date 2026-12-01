@@ -8,8 +8,19 @@ const MENU_URL = "chrome-extension://ext/menu/index.html";
 
 let menu: InlineMenu;
 let report: ReturnType<typeof vi.fn<() => Promise<string | undefined>>>;
+let animationFrames: Map<number, FrameRequestCallback>;
 
 beforeEach(() => {
+  animationFrames = new Map();
+  let nextFrame = 0;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    nextFrame += 1;
+    animationFrames.set(nextFrame, callback);
+    return nextFrame;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    animationFrames.delete(id);
+  });
   document.body.innerHTML = `<form>
     <input name="user"><input name="pass" type="password">
   </form>
@@ -20,11 +31,22 @@ beforeEach(() => {
 
 afterEach(() => {
   menu.stop();
+  vi.restoreAllMocks();
 });
 
 const input = (name: string) => document.querySelector<HTMLInputElement>(`[name=${name}]`)!;
 const frames = () => [...document.querySelectorAll("iframe")];
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function nextAnimationFrame() {
+  const callbacks = [...animationFrames.values()];
+  animationFrames.clear();
+  for (const callback of callbacks) callback(0);
+}
+
+function rectAt(top: number, left: number): DOMRect {
+  return { top, left, bottom: top + 20, right: left + 200, width: 200, height: 20 } as DOMRect;
+}
 
 async function focus(name: string) {
   input(name).focus();
@@ -91,6 +113,7 @@ describe("inline menu", () => {
     await focus("user");
     document.querySelector("form")!.remove();
     await settle();
+    nextAnimationFrame();
     expect(frames()).toHaveLength(0);
   });
 
@@ -106,5 +129,38 @@ describe("inline menu", () => {
     answer("late");
     await settle();
     expect(frames()).toHaveLength(0);
+  });
+
+  it("repositions at most once per animation frame, after scroll, resize and DOM changes", async () => {
+    await focus("user");
+    const rect = vi.spyOn(input("user"), "getBoundingClientRect").mockReturnValue(rectAt(100, 50));
+
+    window.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+    document.body.append(document.createElement("div"));
+    document.body.append(document.createElement("span"));
+    await settle();
+    expect(rect).not.toHaveBeenCalled();
+    expect(animationFrames.size).toBe(1);
+
+    nextAnimationFrame();
+    expect(rect).toHaveBeenCalledTimes(1);
+    expect(frames()[0]?.style.top).toBe("124px");
+    expect(frames()[0]?.style.left).toBe("50px");
+
+    rect.mockReturnValue(rectAt(40, 60));
+    window.dispatchEvent(new Event("scroll"));
+    nextAnimationFrame();
+    expect(rect).toHaveBeenCalledTimes(2);
+    expect(frames()[0]?.style.top).toBe("64px");
+    expect(frames()[0]?.style.left).toBe("60px");
+  });
+
+  it("drops a pending reposition when the menu closes", async () => {
+    await focus("user");
+    window.dispatchEvent(new Event("scroll"));
+    expect(animationFrames.size).toBe(1);
+    menu.close();
+    expect(animationFrames.size).toBe(0);
   });
 });
