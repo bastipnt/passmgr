@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { generatePassphrase, PASSPHRASE_DEFAULTS, PASSWORD_DEFAULTS } from "@repo/crypto";
+import { ThemeProvider } from "@repo/ui/providers/ThemeProvider";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -102,6 +103,10 @@ beforeEach(() => {
     return answer(request);
   });
   localStorage.clear();
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({ matches: false, media: query })),
+  );
   vi.stubGlobal("chrome", {
     tabs: {
       query: async () => [{ id: 7, url: tabUrl }],
@@ -147,7 +152,13 @@ async function settle() {
 }
 
 async function render() {
-  act(() => root.render(<Popup />));
+  act(() =>
+    root.render(
+      <ThemeProvider>
+        <Popup />
+      </ThemeProvider>,
+    ),
+  );
   await settle();
 }
 
@@ -432,6 +443,54 @@ describe("generator", () => {
     await click(button("Generate"));
     await click(button("Back"));
     expect(container.querySelector("input[type=search]")).not.toBeNull();
+  });
+});
+
+describe("appearance", () => {
+  const html = document.documentElement;
+  const radio = (name: string) =>
+    container.querySelector<HTMLElement>(`[role=radio][aria-label='${name}']`)!;
+
+  afterEach(() => {
+    html.classList.remove("light", "dark");
+    delete html.dataset.accent;
+  });
+
+  it("picks the theme and the accent, applies them and keeps them on this device", async () => {
+    await render();
+    await click(button("Appearance"));
+    expect(radio("System").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Berry").getAttribute("aria-checked")).toBe("true");
+
+    await click(radio("Dark"));
+    await click(radio("Pine"));
+    expect(html.classList.contains("dark")).toBe(true);
+    expect(html.dataset.accent).toBe("pine");
+    const stored = Array.from({ length: localStorage.length }, (_, i) =>
+      localStorage.getItem(localStorage.key(i)!),
+    );
+    expect(stored).toEqual(expect.arrayContaining(["dark", "pine"]));
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render();
+    await click(button("Appearance"));
+    expect(radio("Dark").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Pine").getAttribute("aria-checked")).toBe("true");
+
+    await click(button("Back"));
+    expect(container.querySelector("input[type=search]")).not.toBeNull();
+  });
+
+  it("is there while locked too, and goes back to the unlock", async () => {
+    status = locked;
+    await render();
+    await click(button("Appearance"));
+    await click(radio("Light"));
+    expect(html.classList.contains("light")).toBe(true);
+
+    await click(button("Back"));
+    expect(button("Unlock")).toBeTruthy();
   });
 });
 

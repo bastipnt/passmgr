@@ -5,6 +5,7 @@ import { Spinner } from "@repo/ui/components/Spinner";
 import { useCallback, useEffect, useState } from "react";
 import { preferences } from "../shared/preferences";
 import type { PopupReply, PopupRequest } from "../shared/protocol";
+import { AppearanceView } from "./AppearanceView";
 import { GeneratorView } from "./GeneratorView";
 import { LoginsView } from "./LoginsView";
 import { UnlockView } from "./UnlockView";
@@ -16,7 +17,9 @@ export type Send = (request: PopupRequest) => Promise<PopupReply | undefined>;
 export function Popup() {
   const [reply, setReply] = useState<PopupReply | null>(null);
   const [failed, setFailed] = useState(false);
-  const [generating, setGenerating] = useState(false);
+  const [view, setView] = useState<"main" | "generator" | "appearance">("main");
+  const back = () => setView("main");
+  const openAppearance = () => setView("appearance");
 
   const send = useCallback<Send>(async (request) => {
     try {
@@ -58,12 +61,19 @@ export function Popup() {
           The extension didn't answer. Try again.
         </FieldError>
       )}
-      {!reply.status.unlocked ? (
-        <UnlockView reply={reply} send={send} />
-      ) : generating ? (
-        <GeneratorView send={send} onBack={() => setGenerating(false)} />
+      {view === "appearance" ? (
+        <AppearanceView onBack={back} />
+      ) : !reply.status.unlocked ? (
+        <UnlockView reply={reply} send={send} onAppearance={openAppearance} />
+      ) : view === "generator" ? (
+        <GeneratorView send={send} onBack={back} />
       ) : (
-        <LoginsView status={reply.status} send={send} onGenerate={() => setGenerating(true)} />
+        <LoginsView
+          status={reply.status}
+          send={send}
+          onGenerate={() => setView("generator")}
+          onAppearance={openAppearance}
+        />
       )}
     </PreferencesProvider>
   );

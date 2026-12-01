@@ -20,6 +20,7 @@ import { TotpRing } from "@repo/ui/components/TotpRing";
 import {
   KeyRoundIcon,
   LockIcon,
+  PaletteIcon,
   ShieldCheckIcon,
   TextCursorInputIcon,
   UserIcon,
@@ -150,10 +151,12 @@ export function LoginsView({
   status,
   send,
   onGenerate,
+  onAppearance,
 }: {
   status: VaultStatus;
   send: Send;
   onGenerate: () => void;
+  onAppearance: () => void;
 }) {
   // undefined while the tab is read; null for a page that can't be filled.
   const [page, setPage] = useState<Page | null>();
@@ -297,6 +300,7 @@ export function LoginsView({
           autoFocus
         />
         <IconButton label="Generate" icon={<WandSparklesIcon />} onClick={onGenerate} />
+        <IconButton label="Appearance" icon={<PaletteIcon />} onClick={onAppearance} />
         <IconButton label="Lock" icon={<LockIcon />} onClick={() => void send({ type: "lock" })} />
       </header>
       <PendingLogin send={send} />

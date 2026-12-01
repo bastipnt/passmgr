@@ -1,8 +1,10 @@
 import { Button } from "@repo/ui/components/Button";
 import { Field, FieldError, FieldLabel } from "@repo/ui/components/Field";
 import { Input } from "@repo/ui/components/Input";
+import { PaletteIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import type { PopupReply, ProfileSummary, SignInError } from "../shared/protocol";
+import { IconButton } from "./IconButton";
 import type { Send } from "./Popup";
 
 const ERRORS: Record<SignInError, string> = {
@@ -117,7 +119,15 @@ function OpenForm({
   );
 }
 
-export function UnlockView({ reply, send }: { reply: PopupReply; send: Send }) {
+export function UnlockView({
+  reply,
+  send,
+  onAppearance,
+}: {
+  reply: PopupReply;
+  send: Send;
+  onAppearance: () => void;
+}) {
   const { profiles, activeProfileId } = reply.status;
   const [signingIn, setSigningIn] = useState(profiles.length === 0);
   const ordered = [...profiles].sort(
@@ -126,7 +136,10 @@ export function UnlockView({ reply, send }: { reply: PopupReply; send: Send }) {
 
   return (
     <main className="flex flex-col gap-3 p-3">
-      <h1 className="font-bold font-display text-xl">passmgr</h1>
+      <header className="flex items-center justify-between gap-2">
+        <h1 className="font-bold font-display text-xl">passmgr</h1>
+        <IconButton label="Appearance" icon={<PaletteIcon />} onClick={onAppearance} />
+      </header>
       {ordered.map((profile, index) => (
         <OpenForm
           key={profile.profileId}

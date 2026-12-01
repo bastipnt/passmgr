@@ -37,7 +37,7 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
 background/  service worker (Chrome, index.ts) / event page (Firefox, event-page.ts): lock timer, storage.session
 host/        the vault host: the web app's providers without a UI (VaultHost) behind a request handler (host-api)
 popup/       action popup page, React (asks the background, never the host): unlock, search, copy, fill,
-             TOTP codes, password generator; styled with `@repo/ui` and Tailwind
+             TOTP codes, password generator, theme and accent; styled with `@repo/ui` and Tailwind
 menu/        inline menu page, React, framed into web pages under a login field (web_accessible_resources)
 save/        save prompt page, React, framed into the top page after a login form was submitted (same)
 content/     content script, injected into every http(s) frame: detects login fields, opens the inline menu
@@ -122,10 +122,13 @@ field report (see Inline menu) or its top frame's save prompt (see Save prompt),
   CSS of its own, fonts (DM Sans, Bricolage Grotesque, JetBrains Mono) bundled by that stylesheet. Only the pages build
   runs `@tailwindcss/vite` (the content script stays CSS-free); `globals.css` `@source`s `popup/`, so a new
   directory with classes needs one too (`menu/` and `save/` have one).
-  `main.tsx` mounts `ThemeProvider` and `applyStoredAccent` on the
-  extension's own localStorage: light/dark follows the system, the accent is the default until a picker exists. Size
-  (360 px wide, at most 560 px tall) is set on `body` in `popup/index.html`. Avoid `@repo/ui` components that need
-  `wouter`: the popup has no router.
+  `main.tsx` mounts `ThemeProvider` and `applyStoredAccent` on the extension's own localStorage. Size (360 px
+  wide, at most 560 px tall) is set on `body` in `popup/index.html`. Avoid `@repo/ui` components that need `wouter`:
+  the popup has no router.
+- **Appearance.** `popup/AppearanceView` (the palette button, locked or not): the web app's `ThemeToggle` and
+  `AccentPicker` (light / system / dark and the accent) on `ThemeProvider`'s `theme` / `accent`, saved per device in
+  the extension's own localStorage (the web app's keys, never synced with it); the inline menu and the save prompt
+  read them too.
 - **Generator.** `popup/GeneratorView`: the web app's `generatePassword` / `generatePassphrase`, opened with the saved
   generator defaults (`useGeneratorDefaults`, same keys and checks as web, in the extension's own localStorage,
   `shared/preferences.ts`); mode and length changes are for that password only. It runs in the popup, needs no host.
