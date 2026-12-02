@@ -1,7 +1,8 @@
 import type { LoginError, SecondFactorPrompt, UnlockError } from "@repo/client";
 import type { DecryptedRecord, RecordData } from "@repo/schema";
-import { logError } from "@repo/util";
+import { fromBase64, logError } from "@repo/util";
 import type {
+  BiometricPrompt,
   HostReply,
   HostRequest,
   OriginLogin,
@@ -39,6 +40,14 @@ export type HostDeps = {
   /** A new record in the personal vault, written locally (the sync pushes it). */
   createRecord: (data: RecordData) => Promise<void>;
   updateRecord: (record: DecryptedRecord, data: RecordData) => Promise<void>;
+  /** What the WebAuthn prompt needs for the profile's biometric unlock; null without an enrollment. */
+  biometricPrompt: (profileId: string) => Promise<BiometricPrompt | null>;
+  /** Opens the profile with the account key the PRF output (wiped) unwraps: `offline`, no session. */
+  biometricUnlock: (profileId: string, prfOutput: Uint8Array) => Promise<boolean>;
+  /** Wraps the open vault's account key with the PRF output (wiped) and stores the enrollment. */
+  enrollBiometric: (enrollment: BiometricPrompt & { prfOutput: Uint8Array }) => Promise<boolean>;
+  /** Drops the open profile's biometric enrollment. */
+  removeBiometric: () => Promise<void>;
 };
 
 /**
@@ -175,6 +184,38 @@ export function createHostApi(deps: HostDeps) {
       case "pendingLogin":
       case "savePending":
       case "dismissPending":
+        return await reply();
+      case "biometricPrompt": {
+        // Picking a profile needs a locked vault; an open one has nothing to prompt for.
+        const prompt = deps.exportUnlocked() ? null : await deps.biometricPrompt(request.profileId);
+        return { ...(await reply()), ...(prompt && { biometricPrompt: prompt }) };
+      }
+      case "biometricUnlock": {
+        if (deps.exportUnlocked()) await deps.lock();
+        let opened = false;
+        try {
+          opened = await deps.biometricUnlock(request.profileId, fromBase64(request.prfOutput));
+        } catch (e) {
+          logError("Extension biometric unlock failed", e);
+        }
+        return await reply(opened ? undefined : "failed");
+      }
+      case "enrollBiometric": {
+        let enrolled = false;
+        try {
+          if (deps.exportUnlocked())
+            enrolled = await deps.enrollBiometric({
+              credentialId: request.credentialId,
+              prfSalt: request.prfSalt,
+              prfOutput: fromBase64(request.prfOutput),
+            });
+        } catch (e) {
+          logError("Extension biometric enrollment failed", e);
+        }
+        return await reply(enrolled ? undefined : "failed");
+      }
+      case "removeBiometric":
+        if (deps.exportUnlocked()) await deps.removeBiometric();
         return await reply();
     }
   };

@@ -16,7 +16,12 @@ export type VaultStatus = {
   mode?: SessionMode;
   activeProfileId: string | null;
   profiles: ProfileSummary[];
+  /** The active profile has a biometric enrollment (Touch ID unlock). */
+  biometric?: true;
 };
+
+/** What the WebAuthn prompt of a profile's biometric unlock needs; neither opens anything alone. */
+export type BiometricPrompt = { credentialId: string; prfSalt: string };
 
 /**
  * Why a sign-in or unlock didn't open the vault. `second_factor_required`: the account asks for a
@@ -89,7 +94,11 @@ export type PopupRequest =
   | { type: "armClipboardClear" }
   | { type: "pendingLogin" }
   | { type: "savePending"; recordId?: string }
-  | { type: "dismissPending" };
+  | { type: "dismissPending" }
+  | { type: "biometricPrompt"; profileId: string }
+  | { type: "biometricUnlock"; profileId: string; prfOutput: string }
+  | { type: "enrollBiometric"; credentialId: string; prfSalt: string; prfOutput: string }
+  | { type: "removeBiometric" };
 
 export type PopupReply = {
   status: VaultStatus;
@@ -103,6 +112,8 @@ export type PopupReply = {
   pendingLogin?: SaveOfferView;
   /** Whether a `savePending` saved the login. */
   saved?: boolean;
+  /** A `biometricPrompt`'s answer; missing for a profile without an enrollment. */
+  biometricPrompt?: BiometricPrompt;
 };
 
 /**
@@ -170,6 +181,11 @@ const POPUP_REQUEST_FIELDS: Record<PopupRequest["type"], FieldChecks> = {
   pendingLogin: {},
   savePending: { recordId: isOptionalString },
   dismissPending: {},
+  biometricPrompt: { profileId: isString },
+  // The PRF output (base64) opens the account key: it goes from the prompting page to the host only.
+  biometricUnlock: { profileId: isString, prfOutput: isString },
+  enrollBiometric: { credentialId: isString, prfSalt: isString, prfOutput: isString },
+  removeBiometric: {},
 };
 
 /** A request of one of the table's types, with exactly its fields. */

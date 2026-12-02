@@ -37,6 +37,10 @@ describe("isPopupRequest", () => {
     { type: "savePending" },
     { type: "savePending", recordId: "r1" },
     { type: "dismissPending" },
+    { type: "biometricPrompt", profileId: "p1" },
+    { type: "biometricUnlock", profileId: "p1", prfOutput: "cHJm" },
+    { type: "enrollBiometric", credentialId: "aWQ=", prfSalt: "c2FsdA==", prfOutput: "cHJm" },
+    { type: "removeBiometric" },
   ])("accepts %o", (request) => {
     expect(isPopupRequest(request)).toBe(true);
   });
@@ -58,6 +62,12 @@ describe("isPopupRequest", () => {
     ["the old copy report", { type: "copied", secret: true }],
     ["a code without a record", { type: "totp", purpose: "copy" }],
     ["a code without a purpose", { type: "totp", recordId: "r1" }],
+    ["a biometric unlock without its PRF output", { type: "biometricUnlock", profileId: "p1" }],
+    ["a PRF output that isn't text", { type: "biometricUnlock", profileId: "p1", prfOutput: [1] }],
+    [
+      "an enrollment without its salt",
+      { type: "enrollBiometric", credentialId: "a", prfOutput: "b" },
+    ],
     ["a code for another purpose", { type: "totp", recordId: "r1", purpose: "secret" }],
     ["a code with an extra field", { type: "totp", recordId: "r1", purpose: "copy", secret: "x" }],
     ["an armed clear carrying the secret", { type: "armClipboardClear", text: "pw" }],

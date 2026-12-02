@@ -1,0 +1,105 @@
+import { createPrfCredential, getPrfOutput, wipe } from "@repo/crypto";
+import { toBase64 } from "@repo/util";
+import { ENTRY } from "../shared/entry";
+import type { PopupReply } from "../shared/protocol";
+import type { Send } from "./Popup";
+
+/** What the popout window (Firefox) prompts for. */
+export type BiometricAction = { kind: "unlock"; profileId: string } | { kind: "enroll" };
+
+/**
+ * The web app's host as the WebAuthn rpId, and its host permission: the browsers take a domain the
+ * extension holds one for, not the extension's own origin. Null when the build names no web app.
+ */
+export function relyingParty(): { rpId: string; origins: string[] } | null {
+  const origin = import.meta.env.VITE_WEB_ORIGIN;
+  return origin ? { rpId: new URL(origin).hostname, origins: [`${origin}/*`] } : null;
+}
+
+/** Firefox closes the popup when the prompt opens (bug 2026687): there it runs in a window of its own. */
+export function promptsInWindow(): boolean {
+  return import.meta.env.VITE_BROWSER === "firefox";
+}
+
+const HASH = "#biometric:";
+
+export function biometricActionOf(hash: string): BiometricAction | null {
+  if (!hash.startsWith(HASH)) return null;
+  const [kind, profileId] = hash.slice(HASH.length).split(":");
+  if (kind === "enroll") return { kind };
+  if (kind === "unlock" && profileId) return { kind, profileId: decodeURIComponent(profileId) };
+  return null;
+}
+
+function hashOf(action: BiometricAction): string {
+  return action.kind === "enroll"
+    ? `${HASH}enroll`
+    : `${HASH}unlock:${encodeURIComponent(action.profileId)}`;
+}
+
+/** Opens the popup page as a small window for `action` and closes this popup. */
+export async function openPromptWindow(action: BiometricAction): Promise<void> {
+  await chrome.windows.create({
+    url: chrome.runtime.getURL(ENTRY.popup) + hashOf(action),
+    type: "popup",
+    width: 380,
+    height: 280,
+  });
+  window.close();
+}
+
+/** The PRF output as the message carries it; the browser's buffer is wiped (strings can't be). */
+function takeBase64(prfOutput: ArrayBuffer): string {
+  const bytes = new Uint8Array(prfOutput);
+  try {
+    return toBase64(bytes);
+  } finally {
+    wipe(bytes);
+  }
+}
+
+/**
+ * Asks for the web app's host permission first, straight from the click: Firefox doesn't grant it
+ * at install in MV3 and asks only from a user action. Throws when there is none.
+ */
+async function requireRelyingParty() {
+  const party = relyingParty();
+  if (!party) throw new Error("This build has no biometric unlock");
+  if (!(await chrome.permissions.request({ origins: party.origins })))
+    throw new Error("The web app's host permission was refused");
+  return party;
+}
+
+/**
+ * The prompt in this page (never the offscreen document or the event page: no focus there); the
+ * host unwraps the account key with the PRF output. Call it from the click.
+ */
+export async function unlockWithBiometric(
+  send: Send,
+  profileId: string,
+): Promise<PopupReply | undefined> {
+  const { rpId } = await requireRelyingParty();
+  const prompt = (await send({ type: "biometricPrompt", profileId }))?.biometricPrompt;
+  if (!prompt) throw new Error("No biometric enrollment for this profile");
+  const { prfOutput } = await getPrfOutput(prompt, { rpId });
+  return await send({ type: "biometricUnlock", profileId, prfOutput: takeBase64(prfOutput) });
+}
+
+/** A new credential for the open vault; the host wraps its account key with the PRF output. */
+export async function enrollWithBiometric(
+  send: Send,
+  userName: string,
+): Promise<PopupReply | undefined> {
+  const { rpId } = await requireRelyingParty();
+  const { credentialId, prfSalt, prfOutput } = await createPrfCredential({
+    rpName: "passmgr",
+    userName,
+    rpId,
+  });
+  return await send({
+    type: "enrollBiometric",
+    credentialId,
+    prfSalt,
+    prfOutput: takeBase64(prfOutput),
+  });
+}

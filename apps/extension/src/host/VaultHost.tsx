@@ -20,6 +20,7 @@ import {
   useUnlock,
   vaultLookups,
 } from "@repo/client";
+import { unwrapAccountKeyWithPrf, wipe, wrapAccountKeyWithPrf } from "@repo/crypto";
 import { ProfileStore, secretsStore } from "@repo/store";
 import { createWebDriver } from "@repo/store/drivers/web";
 import { logError } from "@repo/util";
@@ -34,6 +35,7 @@ import {
 } from "react";
 import { preferences } from "../shared/preferences";
 import type { UnlockedState } from "../shared/protocol";
+import { passwordWrapChanged, type SeenWrap } from "./biometric";
 import { clearClipboard } from "./clipboard";
 import { isFirstSyncPending } from "./first-sync";
 import type { HostDeps } from "./host-api";
@@ -124,6 +126,19 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
   // elsewhere) drops it.
   useEffect(() => reportUnlocked(snapshot));
 
+  const seenWrap = useRef<SeenWrap | null>(null);
+  const wrap = store.accountKeyMaterial?.encryptedAccountKey;
+  const profileId = store.active?.entry.profileId;
+  useEffect(() => {
+    const now = profileId && wrap ? { profileId, wrap } : null;
+    const changed = passwordWrapChanged(seenWrap.current, now);
+    seenWrap.current = now;
+    if (!changed || !now || !store.biometricKeyMaterial) return;
+    store.forgetQuickUnlock(now.profileId, { keepSession: true }).catch((e: unknown) => {
+      logError("Dropping the biometric unlock after a password change failed", e);
+    });
+  });
+
   const onDepsRef = useRef(onDeps);
   useEffect(() => {
     onDepsRef.current({
@@ -135,6 +150,7 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
           unlocked: session.vaultUnlocked,
           mode: session.mode,
           activeProfileId: store.current()?.entry.profileId ?? null,
+          ...(store.biometricKeyMaterial && { biometric: true as const }),
           profiles: store.profiles.map((entry) => ({
             profileId: entry.profileId,
             mode: entry.mode,
@@ -216,6 +232,55 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
         const { store, records } = latest.current;
         const updated = await requireActive(store).records.update(record, data);
         await records.refreshRecord(updated.recordId);
+      },
+      biometricPrompt: async (profileId) => {
+        const { biometricKeyMaterial } = await latest.current.store.selectProfile(profileId);
+        if (!biometricKeyMaterial) return null;
+        const { credentialId, prfSalt } = biometricKeyMaterial;
+        return { credentialId, prfSalt };
+      },
+      biometricUnlock: async (profileId, prfOutput) => {
+        const { store, session } = latest.current;
+        const { profile, accountKeyMaterial, biometricKeyMaterial, vault } =
+          await store.selectProfile(profileId);
+        if (!profile || !accountKeyMaterial || !biometricKeyMaterial) {
+          wipe(prfOutput);
+          return false;
+        }
+        const accountKey = await unwrapAccountKeyWithPrf(biometricKeyMaterial, prfOutput);
+        try {
+          // No server session and no OPAQUE password: `offline` until the next password unlock.
+          session.unlockWithAccountKey(
+            profile.mode,
+            accountKey,
+            await vault.getVaults(),
+            accountKeyMaterial.userKeyPair,
+          );
+        } catch (e) {
+          session.lock();
+          throw e;
+        }
+        return true;
+      },
+      enrollBiometric: async (enrollment) => {
+        if (!secretsStore.isVaultUnlocked) {
+          wipe(enrollment.prfOutput);
+          return false;
+        }
+        const accountKey = secretsStore.exportAccountKey();
+        let material: Awaited<ReturnType<typeof wrapAccountKeyWithPrf>>;
+        try {
+          material = await wrapAccountKeyWithPrf(accountKey, enrollment);
+        } finally {
+          wipe(accountKey);
+        }
+        await latest.current.store.saveBiometricKeyMaterial(material);
+        return true;
+      },
+      removeBiometric: async () => {
+        const { store } = latest.current;
+        const profileId = store.current()?.entry.profileId;
+        if (profileId) await store.forgetQuickUnlock(profileId, { keepSession: true });
       },
     });
   }, []);

@@ -95,10 +95,19 @@ function offerView(offer: SaveOffer, pending: Pending): SaveOfferView {
 }
 
 /** The host's reply without the unlocked state, which never leaves the background. */
-function popupReply({ status, error, logins, credentials, totp, saved }: HostReply): PopupReply {
+function popupReply({
+  status,
+  error,
+  logins,
+  credentials,
+  totp,
+  saved,
+  biometricPrompt,
+}: HostReply): PopupReply {
   return {
     status,
     ...(error && { error }),
+    ...(biometricPrompt && { biometricPrompt }),
     ...(logins && { logins }),
     ...(credentials && { credentials }),
     ...(totp && { totp }),

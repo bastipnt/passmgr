@@ -4,6 +4,8 @@ import { Input } from "@repo/ui/components/Input";
 import { PaletteIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import type { PopupReply, ProfileSummary, SignInError } from "../shared/protocol";
+import { BiometricUnlockButton } from "./BiometricView";
+import { relyingParty } from "./biometric";
 import { IconButton } from "./IconButton";
 import type { Send } from "./Popup";
 
@@ -52,10 +54,13 @@ function OpenForm({
   profile,
   send,
   autoFocus,
+  biometric,
 }: {
   profile?: ProfileSummary;
   send: Send;
   autoFocus: boolean;
+  /** The profile has a Touch ID unlock. */
+  biometric?: boolean;
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -115,6 +120,7 @@ function OpenForm({
       <Button type="submit" disabled={busy}>
         {profile ? "Unlock" : "Sign in"}
       </Button>
+      {profile && biometric && <BiometricUnlockButton profileId={profile.profileId} send={send} />}
     </form>
   );
 }
@@ -146,6 +152,11 @@ export function UnlockView({
           profile={profile}
           send={send}
           autoFocus={index === 0 && !signingIn}
+          biometric={
+            reply.status.biometric &&
+            profile.profileId === activeProfileId &&
+            relyingParty() !== null
+          }
         />
       ))}
       {signingIn ? (

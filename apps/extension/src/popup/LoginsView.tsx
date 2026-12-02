@@ -18,6 +18,7 @@ import {
 import { Spinner } from "@repo/ui/components/Spinner";
 import { TotpRing } from "@repo/ui/components/TotpRing";
 import {
+  FingerprintPatternIcon,
   KeyRoundIcon,
   LockIcon,
   PaletteIcon,
@@ -28,6 +29,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { CredentialsPurpose, LoginItem, LoginList, VaultStatus } from "../shared/protocol";
+import { relyingParty } from "./biometric";
 import { copyText } from "./clipboard";
 import { IconButton } from "./IconButton";
 import { PendingLogin } from "./PendingLogin";
@@ -152,11 +154,13 @@ export function LoginsView({
   send,
   onGenerate,
   onAppearance,
+  onBiometric,
 }: {
   status: VaultStatus;
   send: Send;
   onGenerate: () => void;
   onAppearance: () => void;
+  onBiometric: () => void;
 }) {
   // undefined while the tab is read; null for a page that can't be filled.
   const [page, setPage] = useState<Page | null>();
@@ -301,6 +305,9 @@ export function LoginsView({
         />
         <IconButton label="Generate" icon={<WandSparklesIcon />} onClick={onGenerate} />
         <IconButton label="Appearance" icon={<PaletteIcon />} onClick={onAppearance} />
+        {relyingParty() && (
+          <IconButton label="Touch ID" icon={<FingerprintPatternIcon />} onClick={onBiometric} />
+        )}
         <IconButton label="Lock" icon={<LockIcon />} onClick={() => void send({ type: "lock" })} />
       </header>
       <PendingLogin send={send} />

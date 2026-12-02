@@ -43,6 +43,8 @@ as given. No raw-form fallback. Details: `docs/architecture/auth.md`.
 ## Key buffers
 
 The WebAuthn PRF output is wiped once the biometric KEK is derived (`biometricKekFrom`, zeroes the browser's buffer).
+The extension splits the prompt (`createPrfCredential` / `getPrfOutput`, rpId passed in) from the wrap
+(`wrapAccountKeyWithPrf` / `unwrapAccountKeyWithPrf`): the output crosses its messaging as base64, wiped at both ends.
 A login's session key stays bytes (`deviceSessionKeyBytes`, OPAQUE's `session_key`); `deriveSessionSecret` hashes its
 base64 text (what the server derives from) from a wiped buffer, never a string.
 

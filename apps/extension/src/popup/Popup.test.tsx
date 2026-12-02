@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { generatePassphrase, PASSPHRASE_DEFAULTS, PASSWORD_DEFAULTS } from "@repo/crypto";
+import {
+  createPrfCredential,
+  generatePassphrase,
+  getPrfOutput,
+  PASSPHRASE_DEFAULTS,
+  PASSWORD_DEFAULTS,
+} from "@repo/crypto";
 import { ThemeProvider } from "@repo/ui/providers/ThemeProvider";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -19,7 +25,12 @@ import { askBackground } from "./vault-client";
 vi.mock("./vault-client", () => ({ askBackground: vi.fn() }));
 vi.mock("@repo/crypto", async (importOriginal) => {
   const crypto = await importOriginal<typeof import("@repo/crypto")>();
-  return { ...crypto, generatePassphrase: vi.fn(crypto.generatePassphrase) };
+  return {
+    ...crypto,
+    generatePassphrase: vi.fn(crypto.generatePassphrase),
+    getPrfOutput: vi.fn(),
+    createPrfCredential: vi.fn(),
+  };
 });
 
 const open: VaultStatus = {
@@ -75,6 +86,19 @@ function answer(request: PopupRequest): PopupReply {
       return { status, ...(pending && { pendingLogin: pending }) };
     case "savePending":
       return { status, saved: true };
+    case "biometricPrompt":
+      return { status, biometricPrompt: { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" } };
+    case "biometricUnlock":
+      status = { ...open, mode: "offline", biometric: true };
+      return { status };
+    case "enrollBiometric":
+      status = { ...status, biometric: true };
+      return { status };
+    case "removeBiometric": {
+      const { biometric: _, ...rest } = status;
+      status = rest;
+      return { status };
+    }
     case "unlock":
       if (request.secondFactorCode !== "123456")
         return {
@@ -558,5 +582,146 @@ describe("captured login", () => {
   it("shows nothing when no login waits", async () => {
     await render();
     expect(container.querySelector("section[aria-label='Captured login']")).toBeNull();
+  });
+});
+
+describe("Touch ID", () => {
+  const WEB = "https://vault.example.com";
+  let prfOutput: Uint8Array;
+
+  beforeEach(() => {
+    vi.stubEnv("VITE_WEB_ORIGIN", WEB);
+    vi.stubEnv("VITE_BROWSER", "chrome");
+    prfOutput = new Uint8Array([9, 9, 9]);
+    vi.mocked(getPrfOutput).mockReset();
+    vi.mocked(createPrfCredential).mockReset();
+    vi.mocked(getPrfOutput).mockImplementation(async () => ({
+      prfOutput: prfOutput.buffer as ArrayBuffer,
+    }));
+    vi.mocked(createPrfCredential).mockImplementation(async () => ({
+      credentialId: "Y3JlZA==",
+      prfSalt: "c2FsdA==",
+      prfOutput: prfOutput.buffer as ArrayBuffer,
+    }));
+    const stubbed = globalThis.chrome as unknown as Record<string, unknown>;
+    stubbed.windows = { create: vi.fn(async () => ({})) };
+    stubbed.runtime = { getURL: (path: string) => `chrome-extension://id/${path}` };
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.location.hash = "";
+  });
+
+  it("unlocks in the popup: the prompt's inputs from the background, the PRF output to the host, wiped here", async () => {
+    status = { ...locked, biometric: true };
+    await render();
+
+    await click(button("Unlock with Touch ID"));
+
+    expect(chrome.permissions.request).toHaveBeenCalledWith({ origins: [`${WEB}/*`] });
+    expect(getPrfOutput).toHaveBeenCalledWith(
+      { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" },
+      { rpId: "vault.example.com" },
+    );
+    expect(requests).toContainEqual({
+      type: "biometricUnlock",
+      profileId: "p1",
+      prfOutput: "CQkJ",
+    });
+    expect(prfOutput.every((b) => b === 0)).toBe(true);
+    expect(container.querySelector("input[type='search']")).not.toBeNull();
+  });
+
+  it("says so when Touch ID didn't unlock", async () => {
+    status = { ...locked, biometric: true };
+    vi.mocked(getPrfOutput).mockRejectedValue(new Error("NotAllowedError"));
+    await render();
+
+    await click(button("Unlock with Touch ID"));
+
+    expect(container.textContent).toContain("Touch ID didn't unlock");
+    expect(steps).not.toContain("biometricUnlock");
+  });
+
+  it("offers no Touch ID without an enrollment, or in a build without the web app", async () => {
+    status = locked;
+    await render();
+    expect(() => button("Unlock with Touch ID")).toThrow();
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    status = { ...locked, biometric: true };
+    vi.stubEnv("VITE_WEB_ORIGIN", "");
+    await render();
+    expect(() => button("Unlock with Touch ID")).toThrow();
+  });
+
+  it("prompts in a popout window on Firefox, whose popup closes at the prompt", async () => {
+    vi.stubEnv("VITE_BROWSER", "firefox");
+    status = { ...locked, biometric: true };
+    await render();
+
+    await click(button("Unlock with Touch ID"));
+
+    expect(chrome.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "chrome-extension://id/popup/index.html#biometric:unlock:p1",
+        type: "popup",
+      }),
+    );
+    expect(window.close).toHaveBeenCalled();
+    expect(getPrfOutput).not.toHaveBeenCalled();
+  });
+
+  it("unlocks from the popout window on a click and closes it", async () => {
+    window.location.hash = "#biometric:unlock:p1";
+    status = { ...locked, biometric: true };
+    await render();
+
+    await click(button("Unlock with Touch ID"));
+
+    expect(requests).toContainEqual(
+      expect.objectContaining({ type: "biometricUnlock", profileId: "p1" }),
+    );
+    expect(window.close).toHaveBeenCalled();
+  });
+
+  it("sets Touch ID up for the open profile and removes it again", async () => {
+    await render();
+    await click(button("Touch ID"));
+
+    await click(button("Set up Touch ID"));
+
+    expect(createPrfCredential).toHaveBeenCalledWith({
+      rpName: "passmgr",
+      userName: "Me",
+      rpId: "vault.example.com",
+    });
+    expect(requests.at(-1)).toEqual({
+      type: "enrollBiometric",
+      credentialId: "Y3JlZA==",
+      prfSalt: "c2FsdA==",
+      prfOutput: "CQkJ",
+    });
+    expect(prfOutput.every((b) => b === 0)).toBe(true);
+
+    await click(button("Remove Touch ID unlock"));
+
+    expect(requests.at(-1)).toEqual({ type: "removeBiometric" });
+    expect(button("Set up Touch ID")).toBeDefined();
+  });
+
+  it("sets Touch ID up in the popout window on Firefox", async () => {
+    vi.stubEnv("VITE_BROWSER", "firefox");
+    await render();
+    await click(button("Touch ID"));
+
+    await click(button("Set up Touch ID"));
+
+    expect(chrome.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "chrome-extension://id/popup/index.html#biometric:enroll" }),
+    );
+    expect(createPrfCredential).not.toHaveBeenCalled();
   });
 });

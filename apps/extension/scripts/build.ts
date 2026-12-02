@@ -1,5 +1,6 @@
 // Builds and packs the extension for every browser. Usage: node scripts/build.ts
 // EXTENSION_SERVER_URL: the server's tRPC URL (default: the local dev server).
+// EXTENSION_WEB_URL: the web app's https URL, the biometric unlock's rpId (default: none, no biometric unlock).
 import path from "node:path";
 import { buildExtension, defaultBuildOptions } from "./bundle.ts";
 import { BROWSERS } from "./manifest.ts";

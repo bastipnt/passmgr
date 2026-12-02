@@ -26,6 +26,10 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
 - `EXTENSION_SERVER_URL`: the server's tRPC URL, absolute (default `http://localhost:3000/trpc`). It is built in
   (`import.meta.env.VITE_SERVER_URL`) and its origin is the one `host_permissions` entry: an extension page fetches
   from there without the server's CORS allowlist.
+- `EXTENSION_WEB_URL`: the web app's URL, https only (default none). Its host is the biometric unlock's WebAuthn rpId
+  (`import.meta.env.VITE_WEB_ORIGIN`) and its origin a second `host_permissions` entry when it isn't the server's.
+  Without it the build has no Touch ID. Dev builds need an https domain here: `localhost` is refused as an rpId.
+  `VITE_BROWSER` tells the popup which browser it runs in.
 - The manifest is generated, never hand-written: `scripts/manifest.ts` (`createManifest(browser, version)`), version
   from `package.json`. Entry paths live in `ENTRY`; the bundle test builds `scripts/fixtures/src/` (entries that
   share one module) and checks that every path the manifest names is in the zip.
@@ -49,16 +53,16 @@ shared/      message protocol, entry paths, device preferences (localStorage)
 
 ## Vault host, unlock and lock
 
-The extension is a client of its own (own profiles in SQLocal, own server session, own sync), on the same
-`@repo/client` providers as the web app: `host/VaultHost.tsx` mounts `SessionProvider` / `ClientProvider` /
-`StoreProvider` / `RecordsProvider` without a UI, and `HostBridge` maps the background's requests (`HostRequest`:
-status, sign in, unlock, lock, restore, logins, credentials, TOTP code, clear clipboard) onto `signInToAccount`,
-`useUnlock`, `useLock` and the decrypted records. Sync and live updates run as on web, while the mode
+The extension is a client of its own (own profiles in SQLocal, own server session, own sync), on the same `@repo/client`
+providers as the web app: `host/VaultHost.tsx` mounts `SessionProvider` / `ClientProvider` / `StoreProvider` /
+`RecordsProvider` without a UI, and `HostBridge` maps the background's requests (`HostRequest`: status, sign in, unlock,
+lock, restore, logins, credentials, TOTP code, clear clipboard, biometric prompt, unlock, enroll and remove) onto
+`signInToAccount`, `useUnlock`, `useLock` and the decrypted records. Sync and live updates run as on web, while the mode
 is `online`. The host runs where there is a DOM and workers: Chrome's offscreen document (reason `WORKERS`), created by
 the background on demand; Firefox's event page itself. The popup only talks to the background (`askBackground`); only
 extension pages are answered (`isExtensionPage`), and from the popup only its own request types and fields
-(`isPopupRequest`): a `restore` comes from the background alone. A content script gets a token only, for its login
-field report (see Inline menu) or its top frame's save prompt (see Save prompt), never anything of the vault.
+(`isPopupRequest`): a `restore` comes from the background alone. A content script gets a token only, for its login field
+report (see Inline menu) or its top frame's save prompt (see Save prompt), never anything of the vault.
 
 - **Unlocked state.** After an unlock the background keeps the profile id and the login bundle (account key, server
   session; `secretsStore.exportPersistableBundle`) in `chrome.storage.session`: memory only, cleared when the browser
@@ -77,6 +81,36 @@ field report (see Inline menu) or its top frame's save prompt (see Save prompt),
 - One request at a time in the background (`createBackground`), so a lock never interleaves with an unlock. The
   host numbers its own reports (`seq`) and every reply says how many it had sent; the background drops a report the
   last reply covers (e.g. the lock that opens a sign-in, queued behind it).
+
+## Biometric unlock (Touch ID)
+
+Unlock without the password, as the web app does (`@repo/crypto` `biometric.ts`, WebAuthn PRF), Chrome and Firefox.
+Unlock only: no device login, so no server session (see docs/architecture/auth.md).
+
+- **rpId.** The web app's host (`EXTENSION_WEB_URL`), held as a host permission (Chrome 122+, Firefox 150+): Firefox
+  refuses the extension's own origin. Firefox doesn't grant host permissions at install in MV3, so the click asks
+  for it first (`permissions.request`, `popup/biometric.ts`).
+- **Where the prompt runs.** In the popup on Chrome. Firefox closes the popup when the prompt opens (bug 2026687),
+  so there the popup opens itself as a small window (`popup/index.html#biometric:unlock:<profileId>` or
+  `#biometric:enroll`, `BiometricWindow`), which prompts on a click and closes once done. Never in the offscreen
+  document or the event page: without focus the call hangs (Chrome) or fails (Firefox). `getClientCapabilities`
+  says Firefox has PRF even where the call fails, so it decides nothing.
+- **Enroll.** Unlocked, the popup's Touch ID view (`BiometricView`): `createPrfCredential` with the rpId in the
+  page, then `enrollBiometric` with the credential id, the PRF salt and the PRF output (base64); the host wraps
+  the open vault's account key (`wrapAccountKeyWithPrf`) and stores the material in the profile database
+  (`saveBiometricKeyMaterial`, `key_material`, as on web). No credential goes to the server.
+- **Unlock.** Locked, the active profile with an enrollment (`VaultStatus.biometric`) offers "Unlock with Touch ID":
+  the page asks for `biometricPrompt` (credential id and PRF salt, not secret), runs `getPrfOutput` and sends
+  `biometricUnlock` with the PRF output; the host unwraps the account key (`unwrapAccountKeyWithPrf`) and opens
+  the vault (`unlockWithAccountKey`). It stays `offline` (no server session, no OPAQUE password, no sync) until
+  the next password unlock; the background keeps it as any unlock.
+- **PRF output.** It opens the account key: it goes only from the prompting page to the host (`isPopupRequest`
+  allows it in these two requests), as base64 in extension messaging. The page wipes the browser's buffer once
+  encoded, the host the decoded bytes once the KEK is derived; the strings can't be wiped.
+- **Removal.** "Remove Touch ID unlock" drops the material (`forgetQuickUnlock`). A password change elsewhere
+  drops it too: the host sees the open profile's password wrap change (`host/biometric.ts` `passwordWrapChanged`,
+  taken in by the next login here); so does a rewrap of a wrap below the Argon2 floor. The credential stays in
+  the OS's passkey store (iCloud Keychain): nothing in the extension can delete it.
 
 ## Popup: search, copy, fill, TOTP and generator
 
@@ -216,4 +250,5 @@ field report (see Inline menu) or its top frame's save prompt (see Save prompt),
   `content_security_policy.extension_pages` (`EXTENSION_PAGES_CSP`). It sets no `style-src` or
   `font-src`, so bundled fonts and the inline styles base-ui sets load.
 - **Firefox host permissions.** A user can withhold `host_permissions` in Firefox; then the server's CORS allowlist
-  (`CORS_ORIGIN`) decides, and it doesn't list the extension's origin.
+  (`CORS_ORIGIN`) decides, and it doesn't list the extension's origin. The biometric unlock asks for the web app's
+  (its rpId) on the click.

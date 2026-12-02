@@ -93,6 +93,16 @@ function fakeDeps({ twoFactor = false } = {}) {
     canWrite: vi.fn((vaultId: string) => vaultId !== "readonly"),
     createRecord: vi.fn(async () => {}),
     updateRecord: vi.fn(async () => {}),
+    biometricPrompt: vi.fn(async (profileId: string) =>
+      profileId === "p1" ? { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" } : null,
+    ),
+    biometricUnlock: vi.fn(async (_profileId: string, prfOutput: Uint8Array) => {
+      if (prfOutput[0] !== 7) return false;
+      state.unlocked = { profileId: "p1", bundle: { accountKeyB64: "a2V5" } };
+      return true;
+    }),
+    enrollBiometric: vi.fn(async () => true),
+    removeBiometric: vi.fn(async () => {}),
   };
   return { deps, state };
 }
@@ -492,5 +502,76 @@ describe("save and update a captured login", () => {
     vi.mocked(deps.createRecord).mockRejectedValue(new Error("disk full"));
     const reply = await handle({ type: "saveLogin", login: login({ username: "you" }) });
     expect(reply.saved).toBe(false);
+  });
+
+  describe("biometric unlock", () => {
+    const PRF = "BwcH"; // bytes 7, 7, 7
+
+    it("hands out the prompt's inputs while locked, nothing that opens the vault", async () => {
+      const { deps } = fakeDeps();
+      const reply = await createHostApi(deps)({ type: "biometricPrompt", profileId: "p1" });
+      expect(reply.biometricPrompt).toEqual({ credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" });
+      expect(reply.unlocked).toBeNull();
+
+      const none = await createHostApi(deps)({ type: "biometricPrompt", profileId: "p2" });
+      expect(none).not.toHaveProperty("biometricPrompt");
+    });
+
+    it("unlocks with the PRF output as bytes and hands back the state to keep", async () => {
+      const { deps } = fakeDeps();
+      const reply = await createHostApi(deps)({
+        type: "biometricUnlock",
+        profileId: "p1",
+        prfOutput: PRF,
+      });
+
+      expect(deps.biometricUnlock).toHaveBeenCalledWith("p1", new Uint8Array([7, 7, 7]));
+      expect(reply.unlocked).toEqual({ profileId: "p1", bundle: { accountKeyB64: "a2V5" } });
+      expect(reply).not.toHaveProperty("error");
+    });
+
+    it("says failed for a PRF output that doesn't open it, not a stale password error", async () => {
+      const { deps, state } = fakeDeps();
+      state.failure = { loginError: "credentials" };
+      const reply = await createHostApi(deps)({
+        type: "biometricUnlock",
+        profileId: "p1",
+        prfOutput: "AQ==",
+      });
+      expect(reply).toMatchObject({ unlocked: null, error: "failed" });
+    });
+
+    it("enrolls only an open vault, with the PRF output as bytes", async () => {
+      const { deps } = fakeDeps();
+      const api = createHostApi(deps);
+      const enrollment = {
+        type: "enrollBiometric",
+        credentialId: "Y3JlZA==",
+        prfSalt: "c2FsdA==",
+        prfOutput: PRF,
+      } as const;
+
+      expect(await api(enrollment)).toMatchObject({ error: "failed" });
+      expect(deps.enrollBiometric).not.toHaveBeenCalled();
+
+      await api({ type: "unlock", profileId: "p1", password: "right" });
+      expect(await api(enrollment)).not.toHaveProperty("error");
+      expect(deps.enrollBiometric).toHaveBeenCalledWith({
+        credentialId: "Y3JlZA==",
+        prfSalt: "c2FsdA==",
+        prfOutput: new Uint8Array([7, 7, 7]),
+      });
+    });
+
+    it("removes the enrollment of the open vault", async () => {
+      const { deps } = fakeDeps();
+      const api = createHostApi(deps);
+      await api({ type: "removeBiometric" });
+      expect(deps.removeBiometric).not.toHaveBeenCalled();
+
+      await api({ type: "unlock", profileId: "p1", password: "right" });
+      await api({ type: "removeBiometric" });
+      expect(deps.removeBiometric).toHaveBeenCalled();
+    });
   });
 });

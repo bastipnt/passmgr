@@ -58,6 +58,23 @@ describe("createManifest", () => {
     }
   });
 
+  it("also holds the web app's origin, the biometric unlock's rpId, when it is another", () => {
+    for (const browser of ["chrome", "firefox"] as const) {
+      expect(
+        createManifest(browser, "1.0.0", SERVER, "https://vault.example.com/app").host_permissions,
+      ).toEqual(["https://pass.example.com/*", "https://vault.example.com/*"]);
+      expect(
+        createManifest(browser, "1.0.0", SERVER, "https://pass.example.com/").host_permissions,
+      ).toEqual(["https://pass.example.com/*"]);
+    }
+  });
+
+  it("refuses a web app URL that isn't https: WebAuthn takes no localhost rpId there", () => {
+    expect(() => createManifest("chrome", "1.0.0", SERVER, "http://localhost:5173")).toThrow(
+      /https/,
+    );
+  });
+
   it("refuses a server URL that isn't absolute", () => {
     expect(() => createManifest("chrome", "1.0.0", "/trpc")).toThrow();
   });

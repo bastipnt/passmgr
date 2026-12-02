@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { build, type InlineConfig } from "vite";
-import { type Browser, createManifest, ENTRY, needsOffscreen } from "./manifest.ts";
+import { type Browser, createManifest, ENTRY, needsOffscreen, webOrigin } from "./manifest.ts";
 import { zipDirectory } from "./zip.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -17,15 +17,19 @@ function backgroundEntry(browser: Browser, src: string): string {
   );
 }
 
-function define(serverUrl: string) {
-  return { "import.meta.env.VITE_SERVER_URL": JSON.stringify(serverUrl) };
+function define(browser: Browser, { serverUrl, webUrl }: BuildOptions) {
+  return {
+    "import.meta.env.VITE_SERVER_URL": JSON.stringify(serverUrl),
+    "import.meta.env.VITE_WEB_ORIGIN": JSON.stringify(webOrigin(webUrl) ?? ""),
+    "import.meta.env.VITE_BROWSER": JSON.stringify(browser),
+  };
 }
 
 function pagesConfig(
   browser: Browser,
   src: string,
   outDir: string,
-  serverUrl: string,
+  options: BuildOptions,
 ): InlineConfig {
   const input: Record<string, string> = {
     background: backgroundEntry(browser, src),
@@ -40,7 +44,7 @@ function pagesConfig(
     root: src,
     publicDir: false,
     logLevel: "warn",
-    define: define(serverUrl),
+    define: define(browser, options),
     // Only the popup, the menu and the save prompt import CSS; the content script build stays CSS-free.
     plugins: [tailwindcss()],
     // SQLocal's and the crypto workers are module workers.
@@ -63,13 +67,18 @@ function pagesConfig(
 }
 
 // Content scripts are classic scripts in both browsers (no ES modules): one self-contained IIFE.
-function contentConfig(src: string, outDir: string, serverUrl: string): InlineConfig {
+function contentConfig(
+  browser: Browser,
+  src: string,
+  outDir: string,
+  options: BuildOptions,
+): InlineConfig {
   return {
     configFile: false,
     root: src,
     publicDir: false,
     logLevel: "warn",
-    define: define(serverUrl),
+    define: define(browser, options),
     build: {
       outDir,
       emptyOutDir: false,
@@ -112,31 +121,41 @@ export type BuildOptions = {
   version: string;
   /** The server's tRPC URL, absolute: the extension has no origin of its own to resolve it against. */
   serverUrl: string;
+  /** The web app's URL (https): its host is the biometric unlock's rpId; none, no biometric unlock. */
+  webUrl?: string;
   /** The entry tree (src/ by default; the bundle test passes a fixture tree with real imports). */
   src?: string;
 };
 
-/** The version from package.json; the server URL from EXTENSION_SERVER_URL, else the local dev server. */
+/**
+ * The version from package.json; the server URL from EXTENSION_SERVER_URL, else the local dev server;
+ * the web app's URL from EXTENSION_WEB_URL, else none.
+ */
 export async function defaultBuildOptions(): Promise<BuildOptions> {
   const { version } = JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8")) as {
     version: string;
   };
-  return { version, serverUrl: process.env.EXTENSION_SERVER_URL || DEV_SERVER_URL };
+  return {
+    version,
+    serverUrl: process.env.EXTENSION_SERVER_URL || DEV_SERVER_URL,
+    webUrl: process.env.EXTENSION_WEB_URL || undefined,
+  };
 }
 
 /** Builds the unpacked extension into distDir/<browser> and packs it as distDir/passmgr-<browser>.zip. */
 export async function buildExtension(
   browser: Browser,
   distDir: string,
-  { version, serverUrl, src = SRC }: BuildOptions,
+  options: BuildOptions,
 ): Promise<{ outDir: string; zipPath: string }> {
   const outDir = path.join(distDir, browser);
   const zipPath = path.join(distDir, `passmgr-${browser}.zip`);
-  const manifest = createManifest(browser, version, serverUrl);
+  const { version, serverUrl, webUrl, src = SRC } = options;
+  const manifest = createManifest(browser, version, serverUrl, webUrl);
 
   await mkdir(distDir, { recursive: true });
-  await build(pagesConfig(browser, src, outDir, serverUrl));
-  await build(contentConfig(src, outDir, serverUrl));
+  await build(pagesConfig(browser, src, outDir, options));
+  await build(contentConfig(browser, src, outDir, options));
   if (needsOffscreen(browser)) {
     const problems = await serviceWorkerProblems(outDir, ENTRY.background);
     if (problems.length > 0)

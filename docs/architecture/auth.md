@@ -41,6 +41,8 @@ its device's credential (`Session.deviceCredentialId`), revoke-others every othe
 them; a credential the server refuses is forgotten on the device (`useDeviceLogin`), so enrollment is offered again.
 `useBiometricUnlock` prepares the login before the click (Safari's gesture window); there is no automatic reconnect after
 a biometric unlock (it needs the prompt): `useReconnect` reconnects through it when no OPAQUE password is kept.
+The browser extension has the unlock only (rpId: the web app's host; no device login, so `offline` until a password
+unlock): apps/extension/CLAUDE.md, Biometric unlock.
 
 ## Registration and login
 

@@ -141,6 +141,12 @@ function fakeHost() {
           };
         case "saveLogin":
           return { ...reply(), saved: state.unlocked !== null && state.saves };
+        case "biometricPrompt":
+          return { ...reply(), biometricPrompt: { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" } };
+        case "biometricUnlock":
+          if (request.prfOutput !== "cHJm") return reply("failed");
+          state.unlocked = { profileId: request.profileId, bundle: { accountKeyB64: "a2V5" } };
+          return reply();
         default:
           return reply();
       }
@@ -172,6 +178,30 @@ describe("background", () => {
       lockAt: 1_000 + AUTO_LOCK_MS,
     });
     expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(1_000 + AUTO_LOCK_MS);
+  });
+
+  it("passes the biometric prompt's inputs to the popup and keeps a biometric unlock like any other", async () => {
+    expect(await background.handlePopup({ type: "biometricPrompt", profileId: "p1" })).toEqual({
+      status: locked,
+      biometricPrompt: { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" },
+    });
+
+    const reply = await background.handlePopup({
+      type: "biometricUnlock",
+      profileId: "p1",
+      prfOutput: "cHJm",
+    });
+
+    expect(reply).toEqual({ status: open });
+    expect(host.calls.at(-1)).toEqual({
+      type: "biometricUnlock",
+      profileId: "p1",
+      prfOutput: "cHJm",
+    });
+    expect(env.session.get("unlocked")).toEqual({
+      unlocked: { profileId: "p1", bundle: { accountKeyB64: "a2V5" } },
+      lockAt: 1_000 + AUTO_LOCK_MS,
+    });
   });
 
   it("stores nothing for a failed unlock and passes the error on", async () => {

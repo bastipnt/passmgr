@@ -20,14 +20,28 @@ const WEB_PAGES = ["https://*/*", "http://*/*"];
 export const EXTENSION_PAGES_CSP = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
 
 /**
+ * The web app's origin, whose host is the biometric unlock's WebAuthn rpId: https only, as WebAuthn
+ * refuses `localhost` from an extension. Undefined without one (no biometric unlock).
+ */
+export function webOrigin(webUrl: string | undefined): string | undefined {
+  if (!webUrl) return undefined;
+  const url = new URL(webUrl);
+  if (url.protocol !== "https:") throw new Error(`The web app's URL must be https: ${webUrl}`);
+  return url.origin;
+}
+
+/**
  * The manifest.json for one browser; see apps/extension/CLAUDE.md for the MV3 differences.
- * `serverUrl`: the server's tRPC URL, whose origin the extension may fetch from.
+ * `serverUrl`: the server's tRPC URL, whose origin the extension may fetch from. `webUrl`: the web
+ * app's, whose host the biometric unlock prompts for (the browsers want it as a host permission).
  */
 export function createManifest(
   browser: Browser,
   version: string,
   serverUrl: string,
+  webUrl?: string,
 ): Record<string, unknown> {
+  const origins = new Set([new URL(serverUrl).origin, webOrigin(webUrl)]);
   const common = {
     manifest_version: 3,
     name: "passmgr",
@@ -45,7 +59,7 @@ export function createManifest(
     ],
     // The inline menu and the save prompt are framed into web pages; nothing else is reachable from them.
     web_accessible_resources: [{ resources: [ENTRY.menu, ENTRY.save], matches: WEB_PAGES }],
-    host_permissions: [`${new URL(serverUrl).origin}/*`],
+    host_permissions: [...origins].flatMap((origin) => (origin ? [`${origin}/*`] : [])),
     content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
   };
 

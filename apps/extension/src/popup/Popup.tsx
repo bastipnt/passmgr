@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { preferences } from "../shared/preferences";
 import type { PopupReply, PopupRequest } from "../shared/protocol";
 import { AppearanceView } from "./AppearanceView";
+import { BiometricView, BiometricWindow } from "./BiometricView";
+import { biometricActionOf } from "./biometric";
 import { GeneratorView } from "./GeneratorView";
 import { LoginsView } from "./LoginsView";
 import { UnlockView } from "./UnlockView";
@@ -17,7 +19,8 @@ export type Send = (request: PopupRequest) => Promise<PopupReply | undefined>;
 export function Popup() {
   const [reply, setReply] = useState<PopupReply | null>(null);
   const [failed, setFailed] = useState(false);
-  const [view, setView] = useState<"main" | "generator" | "appearance">("main");
+  const [view, setView] = useState<"main" | "generator" | "appearance" | "biometric">("main");
+  const [biometricAction] = useState(() => biometricActionOf(window.location.hash));
   const back = () => setView("main");
   const openAppearance = () => setView("appearance");
 
@@ -61,18 +64,23 @@ export function Popup() {
           The extension didn't answer. Try again.
         </FieldError>
       )}
-      {view === "appearance" ? (
+      {biometricAction ? (
+        <BiometricWindow action={biometricAction} status={reply.status} send={send} />
+      ) : view === "appearance" ? (
         <AppearanceView onBack={back} />
       ) : !reply.status.unlocked ? (
         <UnlockView reply={reply} send={send} onAppearance={openAppearance} />
       ) : view === "generator" ? (
         <GeneratorView send={send} onBack={back} />
+      ) : view === "biometric" ? (
+        <BiometricView status={reply.status} send={send} onBack={back} />
       ) : (
         <LoginsView
           status={reply.status}
           send={send}
           onGenerate={() => setView("generator")}
           onAppearance={openAppearance}
+          onBiometric={() => setView("biometric")}
         />
       )}
     </PreferencesProvider>

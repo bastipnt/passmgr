@@ -6,7 +6,7 @@
       "dependsOn": ["^build", "^db:generate"],
       "inputs": ["$TURBO_DEFAULT$", ".env*", "!**/*.stories.{tsx,jsx,mdx}"],
       "outputs": ["dist/**", "storybook-static/**"],
-      "env": ["DATABASE_URL", "EXTENSION_SERVER_URL"]
+      "env": ["DATABASE_URL", "EXTENSION_SERVER_URL", "EXTENSION_WEB_URL"]
     },
     "lint": {
       "dependsOn": ["^lint"]
