@@ -2,6 +2,7 @@ import { Button } from "@repo/ui/components/Button";
 import { Spinner } from "@repo/ui/components/Spinner";
 import { type MouseEvent, useEffect, useState } from "react";
 import {
+  askFrameOwnerToClose,
   MENU_CLOSE,
   type MenuFillOutcome,
   type MenuItem,
@@ -31,7 +32,7 @@ function mismatch(login: MenuItem, page: MenuPage): string {
     : `${login.title} has no website saved for ${page.host}. Fill it anyway?`;
 }
 
-const closeMenu = () => window.parent.postMessage(MENU_CLOSE, "*");
+const closeMenu = () => askFrameOwnerToClose(MENU_CLOSE);
 
 // A page can't script this extension-origin frame, so a trusted click here is the user's own.
 const realClick = (event: MouseEvent) => event.nativeEvent.isTrusted;

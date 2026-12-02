@@ -35,7 +35,7 @@ describe("save prompt", () => {
 
   it("closes on its own frame's word only", async () => {
     prompt.open("tok");
-    window.postMessage(SAVE_PROMPT_CLOSE, "*");
+    window.postMessage(SAVE_PROMPT_CLOSE, window.location.origin);
     await settle();
     expect(frames()).toHaveLength(1);
 

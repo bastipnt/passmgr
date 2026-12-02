@@ -2,6 +2,7 @@ import { Button } from "@repo/ui/components/Button";
 import { Spinner } from "@repo/ui/components/Spinner";
 import { type MouseEvent, useEffect, useState } from "react";
 import {
+  askFrameOwnerToClose,
   SAVE_PROMPT_CLOSE,
   type SaveOfferView,
   type SaveReply,
@@ -14,7 +15,7 @@ type Send = (request: SaveRequest) => Promise<SaveReply | undefined>;
 const LOCKED = "passmgr locked meanwhile. Unlock it from the toolbar button to save this login.";
 const FAILED = "Couldn't save the login. Try again from the toolbar button.";
 
-const closePrompt = () => window.parent.postMessage(SAVE_PROMPT_CLOSE, "*");
+const closePrompt = () => askFrameOwnerToClose(SAVE_PROMPT_CLOSE);
 
 // A page can't script this extension-origin frame, so a trusted click here is the user's own.
 const realClick = (event: MouseEvent) => event.nativeEvent.isTrusted;

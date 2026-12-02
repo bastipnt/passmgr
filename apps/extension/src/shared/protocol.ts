@@ -432,3 +432,10 @@ export function isSaveMessage(
 
 /** The save prompt asks the content script of the top frame to close it (no data: the page may read it). */
 export const SAVE_PROMPT_CLOSE = "passmgr:close-save-prompt";
+
+/** Asks the content script that framed this extension page to close it; the message carries no data. */
+export function askFrameOwnerToClose(message: typeof MENU_CLOSE | typeof SAVE_PROMPT_CLOSE): void {
+  // The framing page's origin is unknown here and the message is public; the receiver checks event.source.
+  // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
+  window.parent.postMessage(message, "*");
+}
