@@ -176,8 +176,14 @@ but no authenticator can't pull the password wrap or the vault ciphertext from t
 The extension's content script runs in every http(s) frame and offers the logins for a focused login field in an
 iframe of its own (`apps/extension/CLAUDE.md`, Inline menu). What a web page can see or do:
 
-- **The extension is detectable.** The menu page is the one web-accessible resource: any page can probe for it,
-  and a page sees the iframe appear under its login field (with the menu's token in its `src`).
+- **The extension is detectable once its UI shows, not by a probe.** The menu and the save prompt pages are the only
+  web-accessible resources. Firefox serves them under the extension's random per-install origin
+  (`moz-extension://<uuid>`); Chrome, whose extension id is fixed, only under a dynamic id it picks per browser
+  session (`use_dynamic_url`, Chrome 130+), and refuses them under the fixed id. So a page can't fetch or frame a
+  known URL to learn the extension is installed. Once the menu or the prompt opens, the page sees the iframe in its
+  DOM (its `src` holds the session's dynamic URL and the token): in-page UI can't be hidden, for any manager.
+  Bitwarden sets `use_dynamic_url` on its inline menu and notification pages too; Proton Pass and KeePassXC-Browser
+  expose theirs under the fixed id.
 - **Not the logins.** The list (titles, usernames, hosts; never a password) goes from the background to the menu
   iframe only, an extension origin the page can't read or script. The background picks it from the frame URL the
   browser reports for the content script, never from what the page or the content script says.

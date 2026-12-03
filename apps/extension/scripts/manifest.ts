@@ -57,23 +57,29 @@ export function createManifest(
         all_frames: true,
       },
     ],
-    // The inline menu and the save prompt are framed into web pages; nothing else is reachable from them.
-    web_accessible_resources: [{ resources: [ENTRY.menu, ENTRY.save], matches: WEB_PAGES }],
     host_permissions: [...origins].flatMap((origin) => (origin ? [`${origin}/*`] : [])),
     content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
   };
 
+  // The inline menu and the save prompt are framed into web pages; nothing else is reachable from them.
+  const framed = { resources: [ENTRY.menu, ENTRY.save], matches: WEB_PAGES };
+
   if (browser === "chrome") {
     return {
       ...common,
-      // 120: alarms fire after 30 s (the clipboard clear); before, after 1 min at the earliest.
-      minimum_chrome_version: "120",
+      // Chrome's extension id is fixed: pages get the framed pages only under a session-random id, so
+      // they can't probe for the extension (see docs/security/threat-model-inputs.md).
+      web_accessible_resources: [{ ...framed, use_dynamic_url: true }],
+      // 130: the dynamic URL loads in iframes. Alarms fire after 30 s (the clipboard clear) since 120.
+      minimum_chrome_version: "130",
       background: { service_worker: ENTRY.background, type: "module" },
       permissions: ["offscreen", ...PERMISSIONS],
     };
   }
   return {
     ...common,
+    // Firefox's extension origin is already random per install.
+    web_accessible_resources: [framed],
     background: { scripts: [ENTRY.background], type: "module" },
     permissions: PERMISSIONS,
     browser_specific_settings: {

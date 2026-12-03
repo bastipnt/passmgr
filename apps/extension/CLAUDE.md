@@ -79,7 +79,7 @@ report (see Inline menu) or its top frame's save prompt (see Save prompt), never
   a `chrome.alarms` alarm, and the stored `lockAt` checked on every request in case the alarm was missed. Locking
   clears `storage.session`, ends the server session (best-effort) and wipes the host's keys. Browser close locks: both
   `storage.session` and the host are gone (`runtime.onStartup` clears anything left, and the clipboard if a clear was
-  still pending: Chrome keeps alarms across a restart). The manifest asks for Chrome 120, whose alarms fire after 30 s.
+  still pending: Chrome keeps alarms across a restart). Chrome's alarms fire after 30 s since 120.
 - One request at a time in the background (`createBackground`), so a lock never interleaves with an unlock. The
   host numbers its own reports (`seq`) and every reply says how many it had sent; the background drops a report the
   last reply covers (e.g. the lock that opens a sign-in, queued behind it).
@@ -178,16 +178,22 @@ Unlock only: no device login, so no server session (see docs/architecture/auth.m
   one-time-code fields don't. Focus or a click on such a field opens the menu (`content/inline-menu.ts`); focus
   elsewhere, Escape, a click outside, the field leaving the page or a fill closes it. While open it follows the
   field after scroll, resize and DOM changes, placed at most once per animation frame (`requestAnimationFrame`).
-- **Isolation.** The menu is an extension page (`menu/index.html`, the one `web_accessible_resources` entry) in an
-  iframe the content script puts under the field, styled `!important` against the page's CSS. The content script
-  only reports "login field here" (`LoginFieldMessage`, no fields); the background reads the frame from the sender the
-  browser reports (`background/frames.ts` `loginFrameOf`: tab, frame id, URL; Chrome's `sender.origin` must agree;
-  never message fields), keeps it in `storage.session` under a random token (`MENU_FRAMES_LIMIT`, one per frame) and
-  answers the token alone. The iframe opens with it as its hash and asks the background for the logins
-  (`MenuRequest`, accepted only from the menu page in the same tab, `menuTabOf`). The background asks the host
-  for the frame URL's logins and passes on only those for the page (`loginsForPage`), sending the menu titles,
-  usernames and hosts, never a password and never to the content script. A page can read the token from the iframe's
-  `src`, but it only opens the menu for that same frame.
+- **Isolation.** The menu is an extension page (`menu/index.html`, with `save/index.html` the only
+  `web_accessible_resources`) in an iframe the content script puts under the field, styled `!important` against the
+  page's CSS. The content script only reports "login field here" (`LoginFieldMessage`, no fields); the background reads
+  the frame from the sender the browser reports (`background/frames.ts` `loginFrameOf`: tab, frame id, URL; Chrome's
+  `sender.origin` must agree; never message fields), keeps it in `storage.session` under a random token
+  (`MENU_FRAMES_LIMIT`, one per frame) and answers the token alone. The iframe opens with it as its hash and asks the
+  background for the logins (`MenuRequest`, accepted only from the menu page in the same tab, `menuTabOf`). The
+  background asks the host for the frame URL's logins and passes on only those for the page (`loginsForPage`), sending
+  the menu titles, usernames and hosts, never a password and never to the content script. A page can read the token from
+  the iframe's `src`, but it only opens the menu for that same frame.
+- **No probe.** Chrome serves the menu and the save prompt only under a dynamic id it picks per browser session
+  (`use_dynamic_url`, what `runtime.getURL` returns for them; the manifest asks for Chrome 130, where it loads in
+  iframes), so a page can't probe the fixed extension id for them; Firefox's origin is random per install. Chrome
+  redirects the dynamic URL to the extension's own origin, so the background checks the sender URL against that
+  (`menuTabOf`), never against `runtime.getURL(ENTRY.menu)`. The decision and other managers:
+  docs/security/threat-model-inputs.md.
 - **One click or confirm.** One click fills only a login with a website of the frame's exact origin (scheme, host,
   port: `loginMatchesOrigin`, `sameOrigin`) in a frame of the top page's origin. A covering domain (a login for
   `example.com` on `a.example.com`), a `www.` difference and every login in a cross-origin frame (origin differs from

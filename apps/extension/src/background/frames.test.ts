@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ENTRY } from "../shared/entry";
 import { loginFrameOf, menuTabOf, onCapturedSite } from "./frames";
 
 const TAB = { id: 7, url: "https://example.com/account" };
@@ -57,10 +58,20 @@ describe("loginFrameOf", () => {
 });
 
 describe("menuTabOf", () => {
-  const MENU = "chrome-extension://ext/menu/index.html";
+  const ORIGIN = "chrome-extension://ext/";
+  const MENU = `${ORIGIN}${ENTRY.menu}`;
 
   it("takes the tab of this extension's menu page", () => {
-    expect(menuTabOf({ id: "ext", url: `${MENU}#token`, tab: TAB }, "ext", MENU)).toBe(7);
+    expect(
+      menuTabOf({ id: "ext", url: `${MENU}#token`, tab: TAB }, "ext", ORIGIN, ENTRY.menu),
+    ).toBe(7);
+  });
+
+  it("takes the page under the extension's own origin, where Chrome redirects its dynamic URL", () => {
+    const sender = { id: "ext", url: `${MENU}#token`, tab: TAB };
+    expect(menuTabOf(sender, "ext", ORIGIN, ENTRY.menu)).toBe(7);
+    const dynamic = { ...sender, url: "chrome-extension://session-guid/menu/index.html#token" };
+    expect(menuTabOf(dynamic, "ext", ORIGIN, ENTRY.menu)).toBeNull();
   });
 
   it.each([
@@ -69,7 +80,7 @@ describe("menuTabOf", () => {
     ["another extension", { id: "other", url: MENU, tab: TAB }],
     ["a web page", { id: "ext", url: "https://example.com/menu/index.html", tab: TAB }],
   ])("refuses %s", (_, sender) => {
-    expect(menuTabOf(sender, "ext", MENU)).toBeNull();
+    expect(menuTabOf(sender, "ext", ORIGIN, ENTRY.menu)).toBeNull();
   });
 });
 

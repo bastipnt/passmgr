@@ -51,8 +51,6 @@ export function chromeBackgroundApi(): BackgroundApi {
  */
 export function listen(background: Background) {
   const origin = chrome.runtime.getURL("");
-  const menuUrl = chrome.runtime.getURL(ENTRY.menu);
-  const saveUrl = chrome.runtime.getURL(ENTRY.save);
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // A content script's capture: the login goes in, nothing comes back.
     if (isCapturedLoginMessage(message)) {
@@ -84,7 +82,7 @@ export function listen(background: Background) {
     }
     if (!isExtensionPage(sender, chrome.runtime.id, origin)) return false;
     if (isMenuMessage(message)) {
-      const tabId = menuTabOf(sender, chrome.runtime.id, menuUrl);
+      const tabId = menuTabOf(sender, chrome.runtime.id, origin, ENTRY.menu);
       if (tabId === null) return false;
       background.handleMenu(message.menu, tabId).then(sendResponse, (e: unknown) => {
         logError("Inline menu request failed", e);
@@ -93,7 +91,7 @@ export function listen(background: Background) {
       return true;
     }
     if (isSaveMessage(message)) {
-      const tabId = menuTabOf(sender, chrome.runtime.id, saveUrl);
+      const tabId = menuTabOf(sender, chrome.runtime.id, origin, ENTRY.save);
       if (tabId === null) return false;
       background.handleSave(message.save, tabId).then(sendResponse, (e: unknown) => {
         logError("Save prompt request failed", e);

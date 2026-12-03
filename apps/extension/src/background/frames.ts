@@ -72,16 +72,18 @@ export function onCapturedSite(capturedOrigin: string | undefined, pageOrigin: s
 }
 
 /**
- * The tab of an extension page framed into a web page (`pageUrl`: the inline menu or the save
- * prompt); null for any other sender.
+ * The tab of an extension page framed into a web page (`path`: the inline menu or the save prompt);
+ * null for any other sender. Chrome frames it under its dynamic URL (`use_dynamic_url`,
+ * `runtime.getURL` returns that) and redirects it to the extension's own origin, where it runs.
  */
 export function menuTabOf(
   sender: FrameSender,
   extensionId: string,
-  pageUrl: string,
+  extensionOrigin: string,
+  path: string,
 ): number | null {
   const tabId = sender.tab?.id;
   if (sender.id !== extensionId || tabId === undefined || tabId < 0) return null;
   const url = sender.url?.split(/[?#]/)[0];
-  return url === pageUrl ? tabId : null;
+  return url === new URL(path, extensionOrigin).href ? tabId : null;
 }

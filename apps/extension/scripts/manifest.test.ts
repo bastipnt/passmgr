@@ -9,7 +9,7 @@ describe("createManifest", () => {
     expect(manifest).toMatchObject({
       manifest_version: 3,
       version: "1.2.3",
-      minimum_chrome_version: "120",
+      minimum_chrome_version: "130",
       background: { service_worker: ENTRY.background, type: "module" },
       permissions: ["offscreen", "storage", "alarms", "activeTab", "clipboardWrite"],
     });
@@ -46,6 +46,19 @@ describe("createManifest", () => {
         ],
       });
     }
+  });
+
+  it("serves Chrome's framed pages only under the session-random dynamic URL, Firefox's under its own random origin", () => {
+    expect(createManifest("chrome", "1.0.0", SERVER).web_accessible_resources).toEqual([
+      {
+        resources: [ENTRY.menu, ENTRY.save],
+        matches: ["https://*/*", "http://*/*"],
+        use_dynamic_url: true,
+      },
+    ]);
+    expect(createManifest("firefox", "1.0.0", SERVER).web_accessible_resources).toEqual([
+      { resources: [ENTRY.menu, ENTRY.save], matches: ["https://*/*", "http://*/*"] },
+    ]);
   });
 
   it("may fetch from the server's origin only, and lets extension pages compile WebAssembly", () => {
