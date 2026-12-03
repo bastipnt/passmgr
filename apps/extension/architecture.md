@@ -28,9 +28,10 @@ on `@repo/client`, `@repo/store` and `@repo/crypto`. Its parts are separate JS c
 apps/extension/
   CLAUDE.md          rules and behaviour (build, unlock, fill, save, MV3 limits)
   architecture.md    this file
-  package.json       scripts: build, dev:browser, test, lint, typecheck
-  vitest.config.ts, tsconfig.json, .oxlintrc.json
+  package.json       scripts: build, dev:browser, test, e2e, lint, typecheck
+  vitest.config.ts, playwright.config.ts, tsconfig.json, .oxlintrc.json
   scripts/           build tooling (not shipped)
+  e2e/               Playwright suite against the built Chrome extension (CLAUDE.md, E2E tests)
   src/               the extension itself
   dist/              build output (git-ignored): dist/<browser>/ and passmgr-<browser>.zip
   .dev-profile/      persistent browser profile for dev:browser (git-ignored)

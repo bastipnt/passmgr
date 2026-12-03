@@ -10,9 +10,11 @@
     "lint": "oxlint --type-aware",
     "typecheck": "tsc7 --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "@repo/typescript-config": "workspace:*",
     "@tailwindcss/vite": "catalog:",
     "@types/chrome": "^0.3.7",

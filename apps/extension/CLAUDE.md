@@ -177,7 +177,9 @@ Unlock only: no device login, so no server session (see docs/architecture/auth.m
   label saying user, login or email): a multi-step sign-in gets the menu on each step. Sign-up (`new-password`) and
   one-time-code fields don't. Focus or a click on such a field opens the menu (`content/inline-menu.ts`); focus
   elsewhere, Escape, a click outside, the field leaving the page or a fill closes it. While open it follows the
-  field after scroll, resize and DOM changes, placed at most once per animation frame (`requestAnimationFrame`).
+  field after scroll, resize and DOM changes, placed at most once per animation frame (`requestAnimationFrame`):
+  below the field, else above where only that fits, else shortened to the larger side (a small login iframe clips
+  what overflows it).
 - **Isolation.** The menu is an extension page (`menu/index.html`, with `save/index.html` the only
   `web_accessible_resources`) in an iframe the content script puts under the field, styled `!important` against the
   page's CSS. The content script only reports "login field here" (`LoginFieldMessage`, no fields); the background reads
@@ -257,6 +259,23 @@ Unlock only: no device login, so no server session (see docs/architecture/auth.m
   the save page in the same tab and bound frame), saves (after the checks in Inline menu, Clickjacking) or
   dismisses on a trusted click, and closes with a `postMessage` (`SAVE_PROMPT_CLOSE`) taken only from its own
   window.
+
+## E2E tests
+
+`pnpm --filter extension e2e` (Playwright, specs `e2e/*.e2e.ts`; the root `pnpm e2e` runs it after the web suite):
+the real-browser behaviours the jsdom tests can't show. Global setup builds the Chrome extension against the test
+stack into `dist/e2e/`, starts the web E2E stack (`apps/web/e2e/global-setup.ts`, see `apps/web/CLAUDE.md`) and
+serves the fixture pages (`e2e/helpers/site.ts`: a strict CSP whose `frame-src` omits the extension, the same page
+under `localhost` and `127.0.0.1` for a cross-origin frame). One persistent Chromium context per worker
+(`launchPersistentContext` with `--load-extension`, channel `chromium` for headless) holds an account made in
+the web app and signed in from the popup (opened as a tab); the specs share its vault and run in order. Covered:
+the save prompt while unlocked and an inline menu fill on a CSP page; a one-click fill and the top page's prompt
+for a same-origin frame (the browser reports `sender.tab.url` without `tabs`); the menu inside a small
+cross-origin frame stays whole; a capture while locked, the badge, and the popup's offer after the unlock.
+The menu and the prompt count a click only after `MIN_VISIBLE_MS`: `waitUntilClickable` waits that out.
+
+**Firefox is a manual check**: Playwright can't load an extension into Firefox. Run the same flows by hand in
+`dev:browser firefox` before a release that touches the content script, the menu or the save prompt.
 
 ## MV3 constraints
 

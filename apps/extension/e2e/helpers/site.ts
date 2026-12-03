@@ -1,0 +1,60 @@
+import { createServer } from "node:http";
+import { SITE, SITE_PORT } from "./paths.ts";
+
+const LOGIN_FORM = `<form method="post" action="/signed-in">
+  <label>Username <input name="username" autocomplete="username"></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+  <button type="submit">Sign in</button>
+</form>`;
+
+// No script, and frame-src names only the fixture origins: the extension's frames load only if
+// the browser exempts them from the page's CSP.
+const CSP = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline'",
+  "form-action 'self'",
+  `frame-src 'self' ${SITE.crossOrigin}`,
+  `frame-ancestors 'self' ${SITE.origin}`,
+].join("; ");
+
+function page(title: string, body: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
+}
+
+function render(method: string | undefined, url: URL): string | undefined {
+  if (url.pathname === "/login") return page("Sign in", LOGIN_FORM);
+  if (url.pathname === "/signed-in" && method === "POST")
+    return page("Signed in", "<h1>Signed in</h1>");
+  if (url.pathname !== "/framed") return undefined;
+  const src = url.searchParams.get("src") ?? "/login";
+  const width = Number(url.searchParams.get("width") ?? 640);
+  const height = Number(url.searchParams.get("height") ?? 480);
+  return page(
+    "Framed sign-in",
+    `<h1>Shop</h1><iframe id="login" name="login" title="Login" src="${encodeURI(src)}" width="${width}" height="${height}"></iframe>`,
+  );
+}
+
+/**
+ * Serves the fixture pages on `SITE_PORT`; resolves a function that stops it.
+ * `/framed?src=<url>&width=&height=` frames `src` into a top page.
+ */
+export async function startSite(): Promise<() => Promise<void>> {
+  const server = createServer((req, res) => {
+    const html = render(req.method, new URL(req.url ?? "/", SITE.origin));
+    // Read a form post to its end before answering it.
+    req.resume();
+    req.on("end", () => {
+      if (!html) res.writeHead(404).end();
+      else
+        res
+          .writeHead(200, {
+            "content-type": "text/html; charset=utf-8",
+            "content-security-policy": CSP,
+          })
+          .end(html);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(SITE_PORT, resolve));
+  return () => new Promise((resolve) => server.close(() => resolve()));
+}

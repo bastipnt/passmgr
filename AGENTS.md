@@ -37,7 +37,8 @@ pnpm --filter mobile start     # Expo dev server
 Tests use **Vitest** (`pnpm --filter <name> test`, or `test:watch`). Configured in `server`, `web`, `extension`, and
 packages `crypto`, `schema`, `db`, `store`, `ui`, `ui-shared`. Test files live in `test/` dirs or alongside source as
 `*.test.ts`.
-Web E2E (Playwright): `pnpm --filter web e2e`, see `apps/web/CLAUDE.md`.
+Web E2E (Playwright): `pnpm --filter web e2e`, see `apps/web/CLAUDE.md`. Extension E2E (Chromium only):
+`pnpm --filter extension e2e`, see `apps/extension/CLAUDE.md`.
 
 **Keep E2E tests few.** E2E covers only the most important flows of the app (e.g. one for searching, not one per
 search feature). Add a new E2E test only when it is really necessary, i.e. the flow can't be covered any other way;

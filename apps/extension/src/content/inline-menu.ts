@@ -67,11 +67,15 @@ export function startInlineMenu(doc: Document, deps: InlineMenuDeps): InlineMenu
     if (!anchor.isConnected || !frame.isConnected) return close();
     const rect = anchor.getBoundingClientRect();
     const width = Math.min(Math.max(rect.width, WIDTH), view.innerWidth - 2 * GAP);
-    const below = rect.bottom + GAP;
-    const fitsAbove = rect.top - GAP - HEIGHT >= 0;
-    const top = below + HEIGHT > view.innerHeight && fitsAbove ? rect.top - GAP - HEIGHT : below;
+    const roomBelow = view.innerHeight - rect.bottom - GAP;
+    const roomAbove = rect.top - GAP;
+    // A small frame (a login iframe) clips what overflows it: shorten the menu to the larger side.
+    const above = roomBelow < HEIGHT && roomAbove > roomBelow;
+    const height = Math.max(0, Math.min(HEIGHT, above ? roomAbove : roomBelow));
+    const top = above ? rect.top - GAP - height : rect.bottom + GAP;
     const left = Math.max(GAP, Math.min(rect.left, view.innerWidth - width - GAP));
     frame.style.setProperty("top", `${top}px`, "important");
+    frame.style.setProperty("height", `${height}px`, "important");
     frame.style.setProperty("left", `${left}px`, "important");
     frame.style.setProperty("width", `${width}px`, "important");
   }

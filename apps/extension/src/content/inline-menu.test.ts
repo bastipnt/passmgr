@@ -156,6 +156,34 @@ describe("inline menu", () => {
     expect(frames()[0]?.style.left).toBe("60px");
   });
 
+  it("fits the menu into a small frame: shorter, on the side with more room", async () => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(200);
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(320);
+    const rect = vi.spyOn(input("user"), "getBoundingClientRect").mockReturnValue(rectAt(9, 8));
+    await focus("user");
+    const frame = frames()[0]!;
+    expect([frame.style.top, frame.style.height]).toEqual(["33px", "167px"]);
+    expect(frame.style.width).toBe("312px");
+
+    rect.mockReturnValue(rectAt(150, 8));
+    window.dispatchEvent(new Event("scroll"));
+    nextAnimationFrame();
+    expect([frame.style.top, frame.style.height]).toEqual(["0px", "146px"]);
+  });
+
+  it("keeps the full height where it fits, below the field or else above it", async () => {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(600);
+    const rect = vi.spyOn(input("user"), "getBoundingClientRect").mockReturnValue(rectAt(100, 8));
+    await focus("user");
+    const frame = frames()[0]!;
+    expect([frame.style.top, frame.style.height]).toEqual(["124px", "240px"]);
+
+    rect.mockReturnValue(rectAt(500, 8));
+    window.dispatchEvent(new Event("scroll"));
+    nextAnimationFrame();
+    expect([frame.style.top, frame.style.height]).toEqual(["256px", "240px"]);
+  });
+
   it("drops a pending reposition when the menu closes", async () => {
     await focus("user");
     window.dispatchEvent(new Event("scroll"));
