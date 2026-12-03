@@ -445,15 +445,29 @@ describe("generator", () => {
     const first = generated();
 
     await click(button("Regenerate"));
-    expect(generated()).not.toBe(first);
+    const password = generated();
+    expect(password).not.toBe(first);
 
+    // The word list loads on first use, late under load: until then the old password stays shown.
+    const generate = vi.mocked(generatePassphrase).getMockImplementation()!;
+    let loadWordList!: () => void;
+    const wordList = new Promise<void>((resolve) => (loadWordList = resolve));
+    vi.mocked(generatePassphrase).mockImplementationOnce(async (options) => {
+      await wordList;
+      return generate(options);
+    });
     await click(button("Passphrase"));
-    // The word list loads on first use; a password can hold "-" and a word can too ("t-shirt").
+    expect(generated()).toBe(password);
+    loadWordList();
+
+    // Wait for the passphrase itself: a password can hold "-" and a word can too ("t-shirt").
+    // Bounded by time, not by ticks, so a slow load under parallel runs still lands.
     const passphrase = () => {
       const last = vi.mocked(generatePassphrase).mock.settledResults.at(-1);
       return last?.type === "fulfilled" ? last.value : undefined;
     };
-    for (let i = 0; i < 50 && generated() !== passphrase(); i++) await settle();
+    const deadline = Date.now() + 10_000;
+    while (generated() !== passphrase() && Date.now() < deadline) await settle();
     expect(generatePassphrase).toHaveBeenLastCalledWith(
       expect.objectContaining({ wordCount: PASSPHRASE_DEFAULTS.wordCount, separator: "-" }),
     );
