@@ -58,8 +58,8 @@ apps/extension/
 | `popup/` | Toolbar popup | React UI: `Popup.tsx` (shell), `UnlockView`, `LoginsView`, `PendingLogin`, `GeneratorView`, `AppearanceView`, `BiometricView`; `vault-client.ts` (`askBackground`), `clipboard.ts`, `biometric.ts`, `page.ts` (tab/permissions) |
 | `menu/` | Iframe in web pages | Inline login menu under a login field (`Menu.tsx`) |
 | `save/` | Iframe in the top page | "Save/update login" prompt (`SavePrompt.tsx`) |
-| `content/` | Every http(s) frame | `index.ts` (entry), `fields.ts` (login field detection), `inline-menu.ts` (menu iframe + placement), `capture.ts` (submitted logins), `save-prompt.ts`, `fill.ts` (fill login/TOTP), `frame.ts` (iframe styling) |
-| `shared/` | All contexts | `protocol.ts` (every message type and guard such as `isExtensionPage`, `isPopupRequest`), `entry.ts` (entry paths), `save-offer.ts`, `preferences.ts` (device prefs in localStorage) |
+| `content/` | Every http(s) frame | `index.ts` (entry), `fields.ts` (login field detection), `inline-menu.ts` (menu iframe + placement), `capture.ts` (submitted logins), `save-prompt.ts`, `fill.ts` (fill login/TOTP), `frame.ts` (iframe styling, shown-and-unobscured check) |
+| `shared/` | All contexts | `protocol.ts` (every message type and guard such as `isExtensionPage`, `isPopupRequest`), `entry.ts` (entry paths), `save-offer.ts`, `preferences.ts` (device prefs in localStorage), `visible-click.ts` (click gate of the menu and the prompt) |
 
 Tests sit next to the code as `*.test.ts(x)`.
 

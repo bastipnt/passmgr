@@ -207,6 +207,20 @@ Unlock only: no device login, so no server session (see docs/architecture/auth.m
   the toolbar (no unlock in the menu), and the background starts no host to tell.
 - **Closing.** The menu asks its frame's content script to close it with a `postMessage` (`MENU_CLOSE`, no data),
   taken only from the iframe's own window.
+- **Clickjacking.** The page can cover, fade or frame the menu (and the save prompt) to lure a click; three
+  checks, each must pass. (1) The page counts a click only once what it acts on (the list, a confirm, the offer)
+  was on screen for `MIN_VISIBLE_MS` (500 ms), and on Chrome only once IntersectionObserver v2 (`trackVisibility`)
+  reported the page visible and unobscured for as long (`shared/visible-click.ts` `useVisibleClick`; Firefox has
+  no v2). (2) The background binds the token to the first menu or prompt frame that asks with it (`framedPageOf`:
+  the sender's own `frameId`; `menuFrameId`, `promptFrameId`); any other frame gets `gone`. A save prompt
+  token is bound anew each time a top page gets it (`savePromptCheck`), as each page frames its own prompt.
+  (3) Before a fill or a save the background asks the content script that framed it (`FrameShownMessage`)
+  whether it saw its iframe shown for `MIN_VISIBLE_MS` without a break (`content/frame.ts` `watchShown`,
+  `frameShown`: still a child of the root, not hidden, faded, filtered, clipped, masked or blended, nor the root,
+  and no positioned later sibling, root `::after` or top-layer element over it; sampled every 50 ms and on
+  every style change of the frame or the root), and on Firefox that the iframe is the bound frame
+  (`runtime.getFrameId`). No answer is no: the menu fills nothing (`hidden`), the prompt saves nothing and
+  says so. What stays possible: docs/security/threat-model-inputs.md.
 
 ## Save prompt: save and update a submitted login
 
@@ -240,8 +254,9 @@ Unlock only: no device login, so no server session (see docs/architecture/auth.m
   all; it and any login elsewhere wait for the popup. The content
   script (`content/save-prompt.ts`) frames `save/index.html#<token>` in the top right, styled as the menu
   (`content/frame.ts`). The page asks the background for its offer by the token (`SaveRequest`, accepted only from
-  the save page in the same tab), saves or dismisses on a trusted click, and closes with a `postMessage`
-  (`SAVE_PROMPT_CLOSE`) taken only from its own window.
+  the save page in the same tab and bound frame), saves (after the checks in Inline menu, Clickjacking) or
+  dismisses on a trusted click, and closes with a `postMessage` (`SAVE_PROMPT_CLOSE`) taken only from its own
+  window.
 
 ## MV3 constraints
 

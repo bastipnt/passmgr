@@ -10,10 +10,12 @@ import {
   type MenuReply,
   type MenuRequest,
 } from "../shared/protocol";
+import { browserVisibility, useVisibleClick, type VisibilityDeps } from "../shared/visible-click";
 
 type Send = (request: MenuRequest) => Promise<MenuReply | undefined>;
 
 const FILL_FAILED: Record<Exclude<MenuFillOutcome, "filled" | "confirm">, string> = {
+  hidden: "The menu was covered or hidden. Make sure nothing covers it, then click again.",
   no_form: "No sign-in form found here.",
   moved: "The page changed. Click the field again.",
   no_script: "Reload the page, then try again.",
@@ -45,14 +47,18 @@ export function Menu({
   token,
   send,
   isRealClick = realClick,
+  visibility = browserVisibility,
 }: {
   token: string;
   send: Send;
   isRealClick?: (event: MouseEvent) => boolean;
+  visibility?: VisibilityDeps;
 }) {
   const [reply, setReply] = useState<MenuReply | null>(null);
   const [confirming, setConfirming] = useState<MenuItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The list and a confirm each must have been seen for a while before a click on them counts.
+  const shownLongEnough = useVisibleClick(confirming ?? reply, visibility);
 
   useEffect(() => {
     let stale = false;
@@ -91,7 +97,7 @@ export function Menu({
   }
 
   function choose(event: MouseEvent, login: MenuItem, confirmed = false) {
-    if (!isRealClick(event)) return;
+    if (!isRealClick(event) || !shownLongEnough()) return;
     if (login.confirm && !confirmed) return setConfirming(login);
     void fill(login, confirmed);
   }

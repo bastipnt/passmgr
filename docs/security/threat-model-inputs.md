@@ -190,8 +190,20 @@ iframe of its own (`apps/extension/CLAUDE.md`, Inline menu). What a web page can
 - **One login on a fill.** The page's frame gets a password only for the login the user clicked in the menu, for
   that frame's origin. One click fills only a login saved for the frame's exact origin in a frame of the top page's
   origin; a covering domain or any cross-origin frame (an embedded login of another site) needs a confirm.
-- **Clickjacking stays possible.** The iframe sits in the page's DOM, so the page can cover or fade it and lure the
-  clicks a fill needs (two for a confirm). It can only fill a login offered for its own frame.
+- **Clickjacking is checked, not ruled out.** The iframe sits in the page's DOM, so the page can cover, fade or
+  frame it itself to lure the clicks a fill needs (two for a confirm). A click counts only when (1) what it hits
+  (the list, the confirm) was on screen for 500 ms (`MIN_VISIBLE_MS`), and on Chrome IntersectionObserver v2
+  saw the menu visible and unobscured for as long; (2) it comes from the first menu frame that used the token
+  (a copy of `menu/index.html#<token>` the page frames itself gets nothing once ours asked, and on Firefox the
+  content script checks the iframe's frame id too); (3) the content script saw its iframe a child of the root,
+  not hidden, faded, filtered, clipped or masked (nor the root) and not under a positioned later element or the
+  top layer, for 500 ms without a break. Still possible: on Firefox, a cover the content script's heuristics
+  miss (an element painted above the iframe some other way, or a fade shorter than its 50 ms samples made by a
+  stylesheet rule, which touches neither the frame's nor the root's attributes); on Chrome, a copy the page
+  framed itself whose request beat ours (a race the page can win), as long as the copy stays visible and
+  unobscured to IntersectionObserver v2; and on both, a page that keeps the menu plainly visible for 500 ms and
+  lures the click anyway (a decoy around it, a sudden layout move). Each fill is still only of a login offered
+  for the page's own frame.
 - `storage.session` keeps the frames that opened a menu (tab, frame id, URL; at most `MENU_FRAMES_LIMIT`) in memory
   until the browser closes.
 
@@ -218,8 +230,10 @@ offers to save or update it (`apps/extension/CLAUDE.md`, Save prompt):
 - **No password goes back.** The prompt and the popup get the host, the username and the matching login's title;
   a content script gets only the prompt's token.
 - **What a page can do.** It can submit made-up credentials (only the user's own, trusted events count, but a page
-  can lure a click) to put an offer on screen, replacing a waiting one; cover or fade the prompt (clickjacking) to
-  have it saved as a new login for the page's own origin, or update its own login; and see that a prompt appeared.
+  can lure a click) to put an offer on screen, replacing a waiting one; and see that a prompt appeared. A save
+  counts only under the inline menu's clickjacking checks (500 ms on screen, IntersectionObserver v2 on Chrome,
+  the token bound to the first prompt frame that asks, the top frame's content script check); what they leave
+  open (see the inline menu) lets a page have its own login saved as new for its origin, or its own login updated.
   The top frame of every page asks the background once on load whether a prompt waits for its tab. A page on a
   domain covering or below the captured host (`example.com` for `login.example.com`) gets that login's prompt
   and can clickjack it; a site whose subdomains belong to different people (a hosting domain) is that case too.

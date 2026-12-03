@@ -1,6 +1,6 @@
 import { MENU_CLOSE } from "../shared/protocol";
 import { isLoginField } from "./fields";
-import { extensionFrame } from "./frame";
+import { extensionFrame, type ShownFrame, watchShown } from "./frame";
 
 const WIDTH = 320;
 const HEIGHT = 240;
@@ -16,6 +16,8 @@ export type InlineMenuDeps = {
 export type InlineMenu = {
   /** The field the open menu belongs to, while it is on the page. */
   anchor(): HTMLInputElement | undefined;
+  /** The open menu's iframe and how long it was shown, for the background's check before a fill. */
+  shown(): ShownFrame | undefined;
   close(): void;
   stop(): void;
 };
@@ -34,6 +36,7 @@ export function startInlineMenu(doc: Document, deps: InlineMenuDeps): InlineMenu
   const view = doc.defaultView;
   let anchor: HTMLInputElement | undefined;
   let frame: HTMLIFrameElement | undefined;
+  let shown: ShownFrame | undefined;
   let attempt = 0;
   let pending: number | undefined;
   const watch = view ? new view.MutationObserver(() => schedule()) : undefined;
@@ -43,6 +46,8 @@ export function startInlineMenu(doc: Document, deps: InlineMenuDeps): InlineMenu
     if (pending !== undefined) view?.cancelAnimationFrame(pending);
     pending = undefined;
     watch?.disconnect();
+    shown?.stop();
+    shown = undefined;
     frame?.remove();
     frame = undefined;
     anchor = undefined;
@@ -84,6 +89,7 @@ export function startInlineMenu(doc: Document, deps: InlineMenuDeps): InlineMenu
     frame = iframe;
     watch?.observe(doc.documentElement, { childList: true, subtree: true });
     place();
+    shown = watchShown(iframe);
   }
 
   function onFocus(event: Event) {
@@ -122,6 +128,7 @@ export function startInlineMenu(doc: Document, deps: InlineMenuDeps): InlineMenu
 
   return {
     anchor: () => (anchor?.isConnected ? anchor : undefined),
+    shown: () => shown,
     close,
     stop() {
       close();

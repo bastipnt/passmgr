@@ -8,6 +8,7 @@ import type {
   UnlockedState,
   VaultStatus,
 } from "../shared/protocol";
+import { isFrameShownMessage } from "../shared/protocol";
 import {
   AUTO_LOCK_ALARM,
   type BackgroundApi,
@@ -51,7 +52,9 @@ function fakeApi() {
   const clock = { now: 1_000 };
   const sent: { tabId: number; frameId: number; message: unknown }[] = [];
   const badge = { text: "" };
-  const frames = { reply: { filled: true } as FillReply | Error };
+  const frames = { reply: { filled: true } as FillReply | Error, shown: true as boolean | Error };
+  /** The content scripts asked whether they showed a menu or the save prompt long enough. */
+  const asked: { tabId: number; frameId: number; message: unknown }[] = [];
   let tokens = 0;
   const api: BackgroundApi = {
     session: {
@@ -73,6 +76,11 @@ function fakeApi() {
     },
     now: () => clock.now,
     sendToFrame: async (tabId, frameId, message) => {
+      if (isFrameShownMessage(message)) {
+        asked.push({ tabId, frameId, message });
+        if (frames.shown instanceof Error) throw frames.shown;
+        return { shown: frames.shown };
+      }
       sent.push({ tabId, frameId, message });
       if (frames.reply instanceof Error) throw frames.reply;
       return frames.reply;
@@ -82,7 +90,7 @@ function fakeApi() {
       badge.text = text;
     },
   };
-  return { api, session, alarms, clock, sent, frames, badge };
+  return { api, session, alarms, clock, sent, asked, frames, badge };
 }
 
 /** A host whose vault opens with "right" and stays open until locked; restarts locked. */
@@ -164,6 +172,10 @@ beforeEach(() => {
   host = fakeHost();
   background = createBackground(env.api, host.link, AUTO_LOCK_MS, CLIPBOARD_CLEAR_MS);
 });
+
+/** The menu or save prompt iframe a request comes from: its tab, and its own frame. */
+const PAGE_FRAME_ID = 9;
+const from = (tabId: number, frameId = PAGE_FRAME_ID) => ({ tabId, frameId });
 
 const unlock = (password = "right") =>
   background.handlePopup({ type: "unlock", profileId: "p1", password });
@@ -516,7 +528,7 @@ describe("inline menu", () => {
     await unlock();
     const token = await openMenu();
 
-    const reply = await background.handleMenu({ type: "logins", token }, FRAME.tabId);
+    const reply = await background.handleMenu({ type: "logins", token }, from(FRAME.tabId));
 
     expect(host.calls.at(-1)).toEqual({ type: "logins", query: "", pageUrl: FRAME.url });
     expect(reply).toEqual({
@@ -548,7 +560,7 @@ describe("inline menu", () => {
     const frame = { ...FRAME, frameId: 3, crossOrigin: true };
     const token = await openMenu(frame);
 
-    const reply = await background.handleMenu({ type: "logins", token }, frame.tabId);
+    const reply = await background.handleMenu({ type: "logins", token }, from(frame.tabId));
 
     expect(reply).toMatchObject({ page: { crossOrigin: true } });
     expect(reply.state === "open" && reply.logins.map((login) => login.confirm)).toEqual([
@@ -563,7 +575,7 @@ describe("inline menu", () => {
 
     const reply = await background.handleMenu(
       { type: "fill", token, recordId: "exact", confirmed: false },
-      FRAME.tabId,
+      from(FRAME.tabId),
     );
 
     expect(reply).toEqual({ state: "fill", outcome: "filled" });
@@ -584,7 +596,10 @@ describe("inline menu", () => {
     await unlock();
     const token = await openMenu();
     const fill = (confirmed: boolean) =>
-      background.handleMenu({ type: "fill", token, recordId: "cover", confirmed }, FRAME.tabId);
+      background.handleMenu(
+        { type: "fill", token, recordId: "cover", confirmed },
+        from(FRAME.tabId),
+      );
 
     expect(await fill(false)).toEqual({ state: "fill", outcome: "confirm" });
     expect(host.calls.some((call) => call.type === "credentials")).toBe(false);
@@ -601,7 +616,7 @@ describe("inline menu", () => {
 
     const reply = await background.handleMenu(
       { type: "fill", token, recordId: "exact", confirmed: false },
-      frame.tabId,
+      from(frame.tabId),
     );
 
     expect(reply).toEqual({ state: "fill", outcome: "confirm" });
@@ -613,7 +628,7 @@ describe("inline menu", () => {
     const token = await openMenu();
     const reply = await background.handleMenu(
       { type: "fill", token, recordId: "r1", confirmed: true },
-      FRAME.tabId,
+      from(FRAME.tabId),
     );
     expect(reply).toEqual({ state: "fill", outcome: "not_listed" });
     expect(env.sent).toEqual([]);
@@ -622,26 +637,33 @@ describe("inline menu", () => {
   it("answers nothing for an unknown token or a menu in another tab", async () => {
     await unlock();
     const token = await openMenu();
-    expect(await background.handleMenu({ type: "logins", token: "guess" }, FRAME.tabId)).toEqual({
+    expect(
+      await background.handleMenu({ type: "logins", token: "guess" }, from(FRAME.tabId)),
+    ).toEqual({
       state: "gone",
     });
-    expect(await background.handleMenu({ type: "logins", token }, 8)).toEqual({ state: "gone" });
+    expect(await background.handleMenu({ type: "logins", token }, from(8))).toEqual({
+      state: "gone",
+    });
     expect(
-      await background.handleMenu({ type: "fill", token, recordId: "exact", confirmed: true }, 8),
+      await background.handleMenu(
+        { type: "fill", token, recordId: "exact", confirmed: true },
+        from(8),
+      ),
     ).toEqual({ state: "gone" });
     expect(env.sent).toEqual([]);
   });
 
   it("says locked without starting a host, and locks first when the auto-lock is due", async () => {
     const token = await openMenu();
-    expect(await background.handleMenu({ type: "logins", token }, FRAME.tabId)).toEqual({
+    expect(await background.handleMenu({ type: "logins", token }, from(FRAME.tabId))).toEqual({
       state: "locked",
     });
     expect(host.state.running).toBe(false);
 
     await unlock();
     env.clock.now += AUTO_LOCK_MS + 1;
-    expect(await background.handleMenu({ type: "logins", token }, FRAME.tabId)).toEqual({
+    expect(await background.handleMenu({ type: "logins", token }, from(FRAME.tabId))).toEqual({
       state: "locked",
     });
     expect(host.state.unlocked).toBeNull();
@@ -651,12 +673,12 @@ describe("inline menu", () => {
     await unlock();
     const token = await openMenu();
     env.clock.now += 60_000;
-    await background.handleMenu({ type: "logins", token }, FRAME.tabId);
+    await background.handleMenu({ type: "logins", token }, from(FRAME.tabId));
     expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(1_000 + AUTO_LOCK_MS);
 
     await background.handleMenu(
       { type: "fill", token, recordId: "exact", confirmed: false },
-      FRAME.tabId,
+      from(FRAME.tabId),
     );
     expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(env.clock.now + AUTO_LOCK_MS);
   });
@@ -667,13 +689,58 @@ describe("inline menu", () => {
     const fill = () =>
       background.handleMenu(
         { type: "fill", token, recordId: "exact", confirmed: false },
-        FRAME.tabId,
+        from(FRAME.tabId),
       );
 
     env.frames.reply = { filled: false, reason: "moved" };
     expect(await fill()).toEqual({ state: "fill", outcome: "moved" });
     env.frames.reply = new Error("Could not establish connection");
     expect(await fill()).toEqual({ state: "fill", outcome: "no_script" });
+  });
+
+  it("binds the token to the first menu frame that asks with it, so a copy the page frames gets nothing", async () => {
+    await unlock();
+    const token = await openMenu();
+    expect(await background.handleMenu({ type: "logins", token }, from(7))).toMatchObject({
+      state: "open",
+    });
+    const copy = from(7, PAGE_FRAME_ID + 1);
+    expect(await background.handleMenu({ type: "logins", token }, copy)).toEqual({ state: "gone" });
+    expect(
+      await background.handleMenu(
+        { type: "fill", token, recordId: "exact", confirmed: false },
+        copy,
+      ),
+    ).toEqual({ state: "gone" });
+    expect(env.sent).toEqual([]);
+    expect(
+      await background.handleMenu(
+        { type: "fill", token, recordId: "exact", confirmed: false },
+        from(7),
+      ),
+    ).toEqual({ state: "fill", outcome: "filled" });
+  });
+
+  it("asks the frame's content script whether it showed the menu long enough, and fills nothing if not", async () => {
+    await unlock();
+    const token = await openMenu();
+    const fill = () =>
+      background.handleMenu({ type: "fill", token, recordId: "exact", confirmed: false }, from(7));
+
+    env.frames.shown = false;
+    expect(await fill()).toEqual({ state: "fill", outcome: "hidden" });
+    expect(env.asked).toEqual([
+      {
+        tabId: 7,
+        frameId: 0,
+        message: { target: "content", frameShown: { page: "menu", frameId: PAGE_FRAME_ID } },
+      },
+    ]);
+    env.frames.shown = new Error("Could not establish connection");
+    expect(await fill()).toEqual({ state: "fill", outcome: "hidden" });
+    expect(host.calls.some((call) => call.type === "credentials")).toBe(false);
+    expect(env.sent).toEqual([]);
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(1_000 + AUTO_LOCK_MS);
   });
 
   it("keeps one token per frame and a bounded number of frames", async () => {
@@ -951,38 +1018,76 @@ describe("save and update a captured login", () => {
     await unlock();
     await background.captured(FRAME, LOGIN);
 
-    expect(await background.handleSave({ type: "offer", token: "guess" }, 7)).toEqual({
+    expect(await background.handleSave({ type: "offer", token: "guess" }, from(7))).toEqual({
       state: "gone",
     });
-    expect(await background.handleSave({ type: "offer", token: "token-1" }, 8)).toEqual({
+    expect(await background.handleSave({ type: "offer", token: "token-1" }, from(8))).toEqual({
       state: "gone",
     });
-    expect(await background.handleSave({ type: "offer", token: "token-1" }, 7)).toEqual({
+    expect(await background.handleSave({ type: "offer", token: "token-1" }, from(7))).toEqual({
       state: "open",
       offer: { kind: "save", host: "mail.example.com", username: "me" },
     });
-    expect(await background.handleSave({ type: "save", token: "token-1" }, 7)).toEqual({
+    expect(await background.handleSave({ type: "save", token: "token-1" }, from(7))).toEqual({
       state: "saved",
     });
     expect(host.calls.at(-1)).toEqual({ type: "saveLogin", login: ORIGIN_LOGIN });
     expect(env.session.has("pendingLogin")).toBe(false);
   });
 
+  it("saves nothing when the top frame's content script didn't see the prompt shown long enough", async () => {
+    await unlock();
+    await background.captured(FRAME, LOGIN);
+    env.frames.shown = false;
+
+    expect(await background.handleSave({ type: "save", token: "token-1" }, from(7))).toEqual({
+      state: "hidden",
+    });
+    expect(env.asked).toEqual([
+      {
+        tabId: 7,
+        frameId: 0,
+        message: { target: "content", frameShown: { page: "save", frameId: PAGE_FRAME_ID } },
+      },
+    ]);
+    expect(host.calls.some((call) => call.type === "saveLogin")).toBe(false);
+    expect(env.session.has("pendingLogin")).toBe(true);
+  });
+
+  it("binds the token to the first prompt frame that asks, and anew once a page asks for the prompt", async () => {
+    await unlock();
+    await background.captured(FRAME, LOGIN);
+    const offer = { type: "offer", token: "token-1" } as const;
+    const copy = from(7, PAGE_FRAME_ID + 1);
+
+    expect(await background.handleSave(offer, from(7))).toMatchObject({ state: "open" });
+    expect(await background.handleSave(offer, copy)).toEqual({ state: "gone" });
+    expect(await background.handleSave({ type: "save", token: "token-1" }, copy)).toEqual({
+      state: "gone",
+    });
+    expect(host.calls.some((call) => call.type === "saveLogin")).toBe(false);
+
+    // The next page of the sign-in frames a prompt of its own.
+    expect(await background.savePromptCheck(FRAME)).toEqual({ token: "token-1" });
+    expect(await background.handleSave(offer, copy)).toMatchObject({ state: "open" });
+    expect(await background.handleSave(offer, from(7))).toEqual({ state: "gone" });
+  });
+
   it("restarts the auto-lock on a save, not on an offer", async () => {
     await unlock();
     await background.captured(FRAME, LOGIN);
     env.clock.now += 60_000;
-    await background.handleSave({ type: "offer", token: "token-1" }, 7);
+    await background.handleSave({ type: "offer", token: "token-1" }, from(7));
     expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(1_000 + AUTO_LOCK_MS);
 
-    await background.handleSave({ type: "save", token: "token-1" }, 7);
+    await background.handleSave({ type: "save", token: "token-1" }, from(7));
     expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(env.clock.now + AUTO_LOCK_MS);
   });
 
   it("drops it when the save prompt is dismissed", async () => {
     await unlock();
     await background.captured(FRAME, LOGIN);
-    expect(await background.handleSave({ type: "dismiss", token: "token-1" }, 7)).toEqual({
+    expect(await background.handleSave({ type: "dismiss", token: "token-1" }, from(7))).toEqual({
       state: "gone",
     });
     expect(env.session.has("pendingLogin")).toBe(false);
@@ -993,7 +1098,7 @@ describe("save and update a captured login", () => {
     await background.captured(FRAME, LOGIN);
     // A lock drops the login with it: the prompt has nothing left.
     await background.handlePopup({ type: "lock" });
-    expect(await background.handleSave({ type: "offer", token: "token-1" }, 7)).toEqual({
+    expect(await background.handleSave({ type: "offer", token: "token-1" }, from(7))).toEqual({
       state: "gone",
     });
   });

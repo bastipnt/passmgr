@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ENTRY } from "../shared/entry";
-import { loginFrameOf, menuTabOf, onCapturedSite } from "./frames";
+import { framedPageOf, loginFrameOf, onCapturedSite } from "./frames";
 
 const TAB = { id: 7, url: "https://example.com/account" };
 
@@ -57,30 +57,40 @@ describe("loginFrameOf", () => {
   });
 });
 
-describe("menuTabOf", () => {
+describe("framedPageOf", () => {
   const ORIGIN = "chrome-extension://ext/";
   const MENU = `${ORIGIN}${ENTRY.menu}`;
 
-  it("takes the tab of this extension's menu page", () => {
+  it("takes the tab and frame of this extension's menu page", () => {
     expect(
-      menuTabOf({ id: "ext", url: `${MENU}#token`, tab: TAB }, "ext", ORIGIN, ENTRY.menu),
-    ).toBe(7);
+      framedPageOf(
+        { id: "ext", url: `${MENU}#token`, frameId: 5, tab: TAB },
+        "ext",
+        ORIGIN,
+        ENTRY.menu,
+      ),
+    ).toEqual({ tabId: 7, frameId: 5 });
   });
 
   it("takes the page under the extension's own origin, where Chrome redirects its dynamic URL", () => {
-    const sender = { id: "ext", url: `${MENU}#token`, tab: TAB };
-    expect(menuTabOf(sender, "ext", ORIGIN, ENTRY.menu)).toBe(7);
+    const sender = { id: "ext", url: `${MENU}#token`, frameId: 5, tab: TAB };
+    expect(framedPageOf(sender, "ext", ORIGIN, ENTRY.menu)).toEqual({ tabId: 7, frameId: 5 });
     const dynamic = { ...sender, url: "chrome-extension://session-guid/menu/index.html#token" };
-    expect(menuTabOf(dynamic, "ext", ORIGIN, ENTRY.menu)).toBeNull();
+    expect(framedPageOf(dynamic, "ext", ORIGIN, ENTRY.menu)).toBeNull();
   });
 
   it.each([
-    ["the popup", { id: "ext", url: "chrome-extension://ext/popup/index.html", tab: TAB }],
-    ["a menu without a tab", { id: "ext", url: MENU }],
-    ["another extension", { id: "other", url: MENU, tab: TAB }],
-    ["a web page", { id: "ext", url: "https://example.com/menu/index.html", tab: TAB }],
+    [
+      "the popup",
+      { id: "ext", url: "chrome-extension://ext/popup/index.html", frameId: 5, tab: TAB },
+    ],
+    ["a menu without a tab", { id: "ext", url: MENU, frameId: 5 }],
+    ["a menu without a frame", { id: "ext", url: MENU, tab: TAB }],
+    ["a menu opened as the tab's top page", { id: "ext", url: MENU, frameId: 0, tab: TAB }],
+    ["another extension", { id: "other", url: MENU, frameId: 5, tab: TAB }],
+    ["a web page", { id: "ext", url: "https://example.com/menu/index.html", frameId: 5, tab: TAB }],
   ])("refuses %s", (_, sender) => {
-    expect(menuTabOf(sender, "ext", ORIGIN, ENTRY.menu)).toBeNull();
+    expect(framedPageOf(sender, "ext", ORIGIN, ENTRY.menu)).toBeNull();
   });
 });
 

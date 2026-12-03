@@ -333,10 +333,12 @@ export type MenuItem = {
 export type MenuPage = { host: string; crossOrigin: boolean };
 
 /**
- * `not_listed`: the login isn't offered for the frame (anymore); `confirm`: it needs the user's confirm.
+ * `not_listed`: the login isn't offered for the frame (anymore); `confirm`: it needs the user's confirm;
+ * `hidden`: the content script didn't see the menu's iframe shown, unobscured, for `MIN_VISIBLE_MS`.
  */
 export type MenuFillOutcome =
   | "filled"
+  | "hidden"
   | "no_form"
   | "moved"
   | "no_script"
@@ -422,9 +424,13 @@ export type SaveRequest =
   | { type: "save"; token: string; recordId?: string }
   | { type: "dismiss"; token: string };
 
-/** `gone`: nothing waits for this token (anymore): saved, dismissed, expired or locked away. */
+/**
+ * `gone`: nothing waits for this token (anymore): saved, dismissed, expired or locked away.
+ * `hidden`: nothing saved, the top frame's content script didn't see the prompt shown long enough.
+ */
 export type SaveReply =
   | { state: "gone" }
+  | { state: "hidden" }
   | { state: "locked" }
   | { state: "open"; offer: SaveOfferView }
   | { state: "saved" }
@@ -454,4 +460,35 @@ export function askFrameOwnerToClose(message: typeof MENU_CLOSE | typeof SAVE_PR
   // The framing page's origin is unknown here and the message is public; the receiver checks event.source.
   // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
   window.parent.postMessage(message, "*");
+}
+
+/**
+ * How long the inline menu or the save prompt must have been on screen, unobscured, before a click
+ * in it counts: a page can't fade or cover it for the click and show it just before.
+ */
+export const MIN_VISIBLE_MS = 500;
+
+/** The extension pages a content script frames into a web page. */
+export type FramedPage = "menu" | "save";
+
+/**
+ * The background asks a content script whether its menu (or the top frame's save prompt) iframe was
+ * shown, unobscured, for `MIN_VISIBLE_MS`. `frameId`: the frame the page's token is bound to.
+ */
+export type FrameShownMessage = {
+  target: "content";
+  frameShown: { page: FramedPage; frameId: number };
+};
+
+export type FrameShownReply = { shown: boolean };
+
+export function isFrameShownMessage(message: unknown): message is FrameShownMessage {
+  if (!isRecord(message) || message.target !== "content" || !isRecord(message.frameShown))
+    return false;
+  const { page, frameId } = message.frameShown;
+  return (page === "menu" || page === "save") && typeof frameId === "number";
+}
+
+export function isFrameShownReply(value: unknown): value is FrameShownReply {
+  return isRecord(value) && typeof value.shown === "boolean";
 }

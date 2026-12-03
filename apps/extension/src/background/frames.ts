@@ -71,19 +71,24 @@ export function onCapturedSite(capturedOrigin: string | undefined, pageOrigin: s
   );
 }
 
+/** Where an extension page framed into a web page runs: its tab and its own frame (never the top). */
+export type FramedPageSender = { tabId: number; frameId: number };
+
 /**
- * The tab of an extension page framed into a web page (`path`: the inline menu or the save prompt);
- * null for any other sender. Chrome frames it under its dynamic URL (`use_dynamic_url`,
- * `runtime.getURL` returns that) and redirects it to the extension's own origin, where it runs.
+ * The tab and frame of an extension page framed into a web page (`path`: the inline menu or the
+ * save prompt); null for any other sender. Chrome frames it under its dynamic URL
+ * (`use_dynamic_url`, `runtime.getURL` returns that) and redirects it to the extension's own origin.
  */
-export function menuTabOf(
+export function framedPageOf(
   sender: FrameSender,
   extensionId: string,
   extensionOrigin: string,
   path: string,
-): number | null {
+): FramedPageSender | null {
   const tabId = sender.tab?.id;
+  const { frameId } = sender;
   if (sender.id !== extensionId || tabId === undefined || tabId < 0) return null;
+  if (frameId === undefined || frameId <= 0) return null;
   const url = sender.url?.split(/[?#]/)[0];
-  return url === new URL(path, extensionOrigin).href ? tabId : null;
+  return url === new URL(path, extensionOrigin).href ? { tabId, frameId } : null;
 }

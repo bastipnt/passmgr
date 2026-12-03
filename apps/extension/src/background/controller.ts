@@ -2,6 +2,8 @@ import type {
   CapturedLogin,
   Credentials,
   FillMessage,
+  FramedPage,
+  FrameShownMessage,
   HostReply,
   HostRequest,
   LoginFieldReply,
@@ -20,8 +22,8 @@ import type {
   SaveRequest,
   UnlockedState,
 } from "../shared/protocol";
-import { isFillReply, isUnlockedState } from "../shared/protocol";
-import { type LoginFrame, onCapturedSite } from "./frames";
+import { isFillReply, isFrameShownReply, isUnlockedState } from "../shared/protocol";
+import { type FramedPageSender, type LoginFrame, onCapturedSite } from "./frames";
 
 export const AUTO_LOCK_ALARM = "passmgr-auto-lock";
 export const CLIPBOARD_CLEAR_ALARM = "passmgr-clipboard-clear";
@@ -75,7 +77,12 @@ type Pending = OriginLogin & {
   tabId: number;
   capturedAt: number;
   pageOrigin?: string;
+  /** The save prompt frame the token is bound to: the first that asked with it since it was handed out. */
+  promptFrameId?: number;
 };
+
+/** A frame that reported a login field; `menuFrameId`: its menu iframe, the first that asked with the token. */
+type MenuFrame = LoginFrame & { menuFrameId?: number };
 
 function isPending(value: unknown): value is Pending {
   const v = value as Partial<Pending> | undefined;
@@ -86,7 +93,8 @@ function isPending(value: unknown): value is Pending {
     typeof v.username === "string" &&
     typeof v.password === "string" &&
     typeof v.capturedAt === "number" &&
-    (v.pageOrigin === undefined || typeof v.pageOrigin === "string")
+    (v.pageOrigin === undefined || typeof v.pageOrigin === "string") &&
+    (v.promptFrameId === undefined || typeof v.promptFrameId === "number")
   );
 }
 
@@ -154,14 +162,15 @@ function menuItem(login: LoginItem, frame: LoginFrame): MenuItem {
   };
 }
 
-function isLoginFrame(value: unknown): value is LoginFrame {
-  const v = value as Partial<LoginFrame> | undefined;
+function isMenuFrame(value: unknown): value is MenuFrame {
+  const v = value as Partial<MenuFrame> | undefined;
   return (
     typeof v?.tabId === "number" &&
     typeof v.frameId === "number" &&
     typeof v.url === "string" &&
     typeof v.origin === "string" &&
-    typeof v.crossOrigin === "boolean"
+    typeof v.crossOrigin === "boolean" &&
+    (v.menuFrameId === undefined || typeof v.menuFrameId === "number")
   );
 }
 
@@ -341,12 +350,51 @@ export function createBackground(
     });
   }
 
-  async function menuFrames(): Promise<[string, LoginFrame][]> {
+  async function menuFrames(): Promise<[string, MenuFrame][]> {
     const { [FRAMES_KEY]: value } = await api.session.get(FRAMES_KEY);
     if (typeof value !== "object" || value === null) return [];
-    return Object.entries(value).filter((entry): entry is [string, LoginFrame] =>
-      isLoginFrame(entry[1]),
+    return Object.entries(value).filter((entry): entry is [string, MenuFrame] =>
+      isMenuFrame(entry[1]),
     );
+  }
+
+  /**
+   * The frame of a menu token, bound to the first menu iframe that asks with it: a copy of
+   * `menu/index.html#<token>` the page frames itself (to fade or cover it) gets nothing.
+   */
+  async function menuFrameFor(token: string, from: FramedPageSender): Promise<MenuFrame | null> {
+    const frames = await menuFrames();
+    const frame = frames.find(([known]) => known === token)?.[1];
+    if (!frame || frame.tabId !== from.tabId) return null;
+    if (frame.menuFrameId === undefined) {
+      const bound = { ...frame, menuFrameId: from.frameId };
+      const kept = frames.map(([known, entry]) => [known, known === token ? bound : entry]);
+      await api.session.set({ [FRAMES_KEY]: Object.fromEntries(kept) });
+      return bound;
+    }
+    return frame.menuFrameId === from.frameId ? frame : null;
+  }
+
+  /**
+   * Asks the content script that framed a menu or the save prompt whether the page showed it,
+   * unobscured, for `MIN_VISIBLE_MS` (see docs/security/threat-model-inputs.md); no answer is no.
+   */
+  async function frameShown(
+    tabId: number,
+    frameId: number,
+    page: FramedPage,
+    pageFrameId: number,
+  ): Promise<boolean> {
+    const message: FrameShownMessage = {
+      target: "content",
+      frameShown: { page, frameId: pageFrameId },
+    };
+    try {
+      const reply = await api.sendToFrame(tabId, frameId, message);
+      return isFrameShownReply(reply) && reply.shown;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -384,10 +432,10 @@ export function createBackground(
    * the frame's URL as the browser reported it; they go to the menu only, never to a content script.
    * Listing doesn't restart the auto-lock (a focused field isn't use of the vault); a fill does.
    */
-  async function handleMenu(request: MenuRequest, tabId: number): Promise<MenuReply> {
+  async function handleMenu(request: MenuRequest, from: FramedPageSender): Promise<MenuReply> {
     return await serial(async () => {
-      const frame = (await menuFrames()).find(([token]) => token === request.token)?.[1];
-      if (!frame || frame.tabId !== tabId) return { state: "gone" };
+      const frame = await menuFrameFor(request.token, from);
+      if (!frame) return { state: "gone" };
       await lockIfDue();
       // Locked: no need to start a host just to hear it.
       if (!(await read())) return { state: "locked" };
@@ -406,6 +454,8 @@ export function createBackground(
       const login = logins.find((item) => item.recordId === request.recordId);
       if (!login) return { state: "fill", outcome: "not_listed" };
       if (login.confirm && !request.confirmed) return { state: "fill", outcome: "confirm" };
+      if (!(await frameShown(frame.tabId, frame.frameId, "menu", from.frameId)))
+        return { state: "fill", outcome: "hidden" };
       const reply = await host.call({
         type: "credentials",
         recordId: login.recordId,
@@ -485,18 +535,31 @@ export function createBackground(
       await readyHost();
       const offer = await offerFor(pending);
       if (offer === "locked") return undefined;
-      if (offer) return { token: pending.token };
-      await dropPending();
-      return undefined;
+      if (!offer) {
+        await dropPending();
+        return undefined;
+      }
+      // This page frames a new prompt: the token binds to the first prompt frame that asks again.
+      if (pending.promptFrameId !== undefined) {
+        const { promptFrameId: _, ...unbound } = pending;
+        await api.session.set({ [PENDING_KEY]: unbound });
+      }
+      return { token: pending.token };
     });
   }
 
-  /** The save prompt's requests, from a save prompt iframe in tab `tabId`. */
-  async function handleSave(request: SaveRequest, tabId: number): Promise<SaveReply> {
+  /**
+   * The save prompt's requests, from a save prompt iframe (`from`). The token binds to the first
+   * prompt frame that asks with it; a save counts only once the top frame saw the prompt shown.
+   */
+  async function handleSave(request: SaveRequest, from: FramedPageSender): Promise<SaveReply> {
     return await serial(async () => {
       const pending = await readPending();
-      if (!pending || pending.token !== request.token || pending.tabId !== tabId)
+      if (!pending || pending.token !== request.token || pending.tabId !== from.tabId)
         return { state: "gone" };
+      if (pending.promptFrameId === undefined)
+        await api.session.set({ [PENDING_KEY]: { ...pending, promptFrameId: from.frameId } });
+      else if (pending.promptFrameId !== from.frameId) return { state: "gone" };
       if (request.type === "dismiss") {
         await dropPending();
         return { state: "gone" };
@@ -505,6 +568,7 @@ export function createBackground(
       if (!(await read())) return { state: "locked" };
       await readyHost();
       if (request.type === "save") {
+        if (!(await frameShown(pending.tabId, 0, "save", from.frameId))) return { state: "hidden" };
         const reply = await savePending(pending, request.recordId);
         return { state: reply.saved ? "saved" : "failed" };
       }

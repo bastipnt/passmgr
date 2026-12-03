@@ -2,6 +2,7 @@ import { ENTRY } from "../shared/entry";
 import {
   type CapturedLoginMessage,
   isExtensionPage,
+  isFrameShownMessage,
   isLoginFieldReply,
   isSavePromptMessage,
   type LoginFieldMessage,
@@ -9,6 +10,7 @@ import {
 } from "../shared/protocol";
 import { startCapture } from "./capture";
 import { handleFill } from "./fill";
+import { answerFrameShown } from "./frame";
 import { startInlineMenu } from "./inline-menu";
 import { startSavePrompt } from "./save-prompt";
 
@@ -17,6 +19,20 @@ import { startSavePrompt } from "./save-prompt";
 // user chose in the popup or the inline menu. It never gets a login list or a stored password.
 const extension = { id: chrome.runtime.id, origin: chrome.runtime.getURL("") };
 const isTop = window.top === window;
+
+type FirefoxRuntime = { getFrameId?: (target: Element) => number };
+// Only Firefox tells an iframe's frame id; on Chrome the pages' IntersectionObserver v2 checks it.
+const firefoxRuntime = (globalThis as { browser?: { runtime?: FirefoxRuntime } }).browser?.runtime;
+const getFrameId = firefoxRuntime?.getFrameId?.bind(firefoxRuntime);
+const frameIdOf = getFrameId
+  ? (element: Element) => {
+      try {
+        return getFrameId(element);
+      } catch {
+        return -1;
+      }
+    }
+  : undefined;
 
 const menu = startInlineMenu(document, {
   menuUrl: chrome.runtime.getURL(ENTRY.menu),
@@ -49,6 +65,13 @@ function checkSavePrompt() {
 if (savePrompt) checkSavePrompt();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (isFrameShownMessage(message)) {
+    if (!isExtensionPage(sender, extension.id, extension.origin)) return false;
+    const { page, frameId } = message.frameShown;
+    const shown = page === "menu" ? menu.shown() : savePrompt?.shown();
+    sendResponse(answerFrameShown(shown, frameId, frameIdOf));
+    return false;
+  }
   if (isSavePromptMessage(message)) {
     if (savePrompt && isExtensionPage(sender, extension.id, extension.origin)) checkSavePrompt();
     return false;

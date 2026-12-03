@@ -2,7 +2,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SAVE_PROMPT_CLOSE, type SaveReply, type SaveRequest } from "../shared/protocol";
+import {
+  MIN_VISIBLE_MS,
+  SAVE_PROMPT_CLOSE,
+  type SaveReply,
+  type SaveRequest,
+} from "../shared/protocol";
+import type { VisibilityDeps } from "../shared/visible-click";
 import { SavePrompt } from "./SavePrompt";
 
 const SAVE: SaveReply = {
@@ -26,6 +32,19 @@ let saved: SaveReply;
 let root: Root;
 let container: HTMLElement;
 let realClick: boolean;
+let clock: { now: number };
+let reportVisible: ((visible: boolean) => void) | undefined;
+let observes: boolean;
+const visibility: VisibilityDeps = {
+  now: () => clock.now,
+  observe: (_target, onChange) => {
+    if (!observes) return undefined;
+    reportVisible = onChange;
+    return () => {
+      reportVisible = undefined;
+    };
+  },
+};
 
 const send = vi.fn(async (request: SaveRequest) => {
   requests.push(request);
@@ -40,6 +59,9 @@ beforeEach(() => {
   offered = SAVE;
   saved = { state: "saved" };
   realClick = true;
+  clock = { now: 0 };
+  reportVisible = undefined;
+  observes = false;
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -59,7 +81,11 @@ async function settle() {
 }
 
 async function render() {
-  act(() => root.render(<SavePrompt token="tok" send={send} isRealClick={() => realClick} />));
+  act(() =>
+    root.render(
+      <SavePrompt token="tok" send={send} isRealClick={() => realClick} visibility={visibility} />,
+    ),
+  );
   await settle();
 }
 
@@ -69,7 +95,9 @@ function button(name: string): HTMLButtonElement {
   return found;
 }
 
-async function click(target: HTMLElement) {
+/** `after`: how long the prompt was on screen; by default long enough to count. */
+async function click(target: HTMLElement, after = MIN_VISIBLE_MS) {
+  clock.now += after;
   await act(async () => target.click());
   await settle();
 }
@@ -102,6 +130,39 @@ describe("save prompt", () => {
     realClick = false;
     await click(button("Save"));
     expect(requests).toEqual([{ type: "offer", token: "tok" }]);
+  });
+
+  it("saves nothing on a click before the offer was on screen for the minimum time", async () => {
+    await render();
+    await click(button("Save"), MIN_VISIBLE_MS - 1);
+    expect(requests).toEqual([{ type: "offer", token: "tok" }]);
+    await click(button("Save"), 1);
+    expect(requests.at(-1)).toEqual({ type: "save", token: "tok" });
+  });
+
+  it("where the browser tracks visibility, saves only once seen unobscured for the minimum time", async () => {
+    observes = true;
+    await render();
+    await click(button("Save"));
+    expect(requests).toEqual([{ type: "offer", token: "tok" }]);
+
+    act(() => reportVisible?.(true));
+    await click(button("Save"), MIN_VISIBLE_MS - 1);
+    act(() => reportVisible?.(false));
+    act(() => reportVisible?.(true));
+    await click(button("Save"), MIN_VISIBLE_MS - 1);
+    expect(requests).toEqual([{ type: "offer", token: "tok" }]);
+
+    await click(button("Save"), 1);
+    expect(requests.at(-1)).toEqual({ type: "save", token: "tok" });
+  });
+
+  it("keeps the offer and says so when the page covered or hid the prompt", async () => {
+    saved = { state: "hidden" };
+    await render();
+    await click(button("Save"));
+    expect(container.querySelector("[role=alert]")?.textContent).toContain("covered or hidden");
+    expect(button("Save")).toBeTruthy();
   });
 
   it("lets the login go and closes", async () => {

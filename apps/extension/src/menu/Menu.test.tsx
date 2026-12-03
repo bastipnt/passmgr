@@ -2,7 +2,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MENU_CLOSE, type MenuReply, type MenuRequest } from "../shared/protocol";
+import { MENU_CLOSE, type MenuReply, type MenuRequest, MIN_VISIBLE_MS } from "../shared/protocol";
+import type { VisibilityDeps } from "../shared/visible-click";
 import { Menu } from "./Menu";
 
 const OPEN: MenuReply = {
@@ -19,6 +20,11 @@ let listed: MenuReply;
 let filled: MenuReply;
 let root: Root;
 let container: HTMLElement;
+let clock: { now: number };
+/** IntersectionObserver v2's callback once the menu observes; unset where the browser can't tell. */
+let reportVisible: ((visible: boolean) => void) | undefined;
+let observes: boolean;
+let visibility: VisibilityDeps;
 
 const send = vi.fn(async (request: MenuRequest) => {
   requests.push(request);
@@ -30,6 +36,19 @@ beforeEach(() => {
   requests = [];
   listed = OPEN;
   filled = { state: "fill", outcome: "filled" };
+  clock = { now: 0 };
+  reportVisible = undefined;
+  observes = false;
+  visibility = {
+    now: () => clock.now,
+    observe: (_target, onChange) => {
+      if (!observes) return undefined;
+      reportVisible = onChange;
+      return () => {
+        reportVisible = undefined;
+      };
+    },
+  };
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -51,7 +70,11 @@ async function settle() {
 /** `trusted`: clicks count as the user's (jsdom's are untrusted, as a script's would be). */
 async function render(trusted = true) {
   const isRealClick = () => true;
-  act(() => root.render(<Menu token="tok" send={send} {...(trusted && { isRealClick })} />));
+  act(() =>
+    root.render(
+      <Menu token="tok" send={send} visibility={visibility} {...(trusted && { isRealClick })} />,
+    ),
+  );
   await settle();
 }
 
@@ -63,7 +86,9 @@ function button(name: string): HTMLButtonElement {
   return found;
 }
 
-async function click(target: HTMLElement) {
+/** `after`: how long what it clicks was on screen; by default long enough to count. */
+async function click(target: HTMLElement, after = MIN_VISIBLE_MS) {
+  clock.now += after;
   await act(async () => target.click());
   await settle();
 }
@@ -121,6 +146,49 @@ describe("inline menu", () => {
     await render(false);
     await click(button("Mail"));
     expect(fills()).toEqual([]);
+  });
+
+  it("ignores a click before the list was on screen for the minimum time", async () => {
+    await render();
+    await click(button("Mail"), MIN_VISIBLE_MS - 1);
+    expect(fills()).toEqual([]);
+    await click(button("Mail"), 1);
+    expect(fills()).toHaveLength(1);
+  });
+
+  it("restarts the wait when the confirm appears", async () => {
+    await render();
+    await click(button("Example"));
+    await click(button("Fill anyway"), MIN_VISIBLE_MS - 1);
+    expect(fills()).toEqual([]);
+    await click(button("Fill anyway"), 1);
+    expect(fills()).toEqual([{ type: "fill", token: "tok", recordId: "cover", confirmed: true }]);
+  });
+
+  it("where the browser tracks visibility, counts a click only after being seen unobscured for the minimum time", async () => {
+    observes = true;
+    await render();
+    await click(button("Mail"));
+    expect(fills()).toEqual([]);
+
+    act(() => reportVisible?.(true));
+    await click(button("Mail"), MIN_VISIBLE_MS - 1);
+    expect(fills()).toEqual([]);
+
+    act(() => reportVisible?.(false));
+    await click(button("Mail"), MIN_VISIBLE_MS);
+    expect(fills()).toEqual([]);
+
+    act(() => reportVisible?.(true));
+    await click(button("Mail"), MIN_VISIBLE_MS);
+    expect(fills()).toHaveLength(1);
+  });
+
+  it("says so when the page covered or hid the menu", async () => {
+    filled = { state: "fill", outcome: "hidden" };
+    await render();
+    await click(button("Mail"));
+    expect(container.querySelector("[role=alert]")?.textContent).toContain("covered or hidden");
   });
 
   it.each([

@@ -1,5 +1,5 @@
 import { SAVE_PROMPT_CLOSE } from "../shared/protocol";
-import { extensionFrame } from "./frame";
+import { extensionFrame, type ShownFrame, watchShown } from "./frame";
 
 const WIDTH = 360;
 const HEIGHT = 136;
@@ -8,6 +8,8 @@ const GAP = 12;
 export type SavePrompt = {
   /** Frames the save prompt with the background's token, in place of one already open. */
   open(token: string): void;
+  /** The open prompt's iframe and how long it was shown, for the background's check before a save. */
+  shown(): ShownFrame | undefined;
   close(): void;
   stop(): void;
 };
@@ -19,8 +21,11 @@ export type SavePrompt = {
 export function startSavePrompt(doc: Document, saveUrl: string): SavePrompt {
   const view = doc.defaultView;
   let frame: HTMLIFrameElement | undefined;
+  let shown: ShownFrame | undefined;
 
   function close() {
+    shown?.stop();
+    shown = undefined;
     frame?.remove();
     frame = undefined;
   }
@@ -35,6 +40,7 @@ export function startSavePrompt(doc: Document, saveUrl: string): SavePrompt {
       height: `${HEIGHT}px`,
     });
     doc.documentElement.append(frame);
+    shown = watchShown(frame);
   }
 
   function onMessage(event: MessageEvent) {
@@ -45,6 +51,7 @@ export function startSavePrompt(doc: Document, saveUrl: string): SavePrompt {
   view?.addEventListener("message", onMessage);
   return {
     open,
+    shown: () => shown,
     close,
     stop() {
       close();

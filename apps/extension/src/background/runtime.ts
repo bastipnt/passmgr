@@ -13,7 +13,7 @@ import {
   isUnlockedState,
 } from "../shared/protocol";
 import type { Background, BackgroundApi } from "./controller";
-import { loginFrameOf, menuTabOf } from "./frames";
+import { framedPageOf, loginFrameOf } from "./frames";
 
 /** The web app's default auto-lock: the extension locks after as long without the popup. */
 export const AUTO_LOCK_MS = AUTO_LOCK_PREFERENCE.fallback * 60_000;
@@ -82,18 +82,18 @@ export function listen(background: Background) {
     }
     if (!isExtensionPage(sender, chrome.runtime.id, origin)) return false;
     if (isMenuMessage(message)) {
-      const tabId = menuTabOf(sender, chrome.runtime.id, origin, ENTRY.menu);
-      if (tabId === null) return false;
-      background.handleMenu(message.menu, tabId).then(sendResponse, (e: unknown) => {
+      const from = framedPageOf(sender, chrome.runtime.id, origin, ENTRY.menu);
+      if (!from) return false;
+      background.handleMenu(message.menu, from).then(sendResponse, (e: unknown) => {
         logError("Inline menu request failed", e);
         sendResponse(undefined);
       });
       return true;
     }
     if (isSaveMessage(message)) {
-      const tabId = menuTabOf(sender, chrome.runtime.id, origin, ENTRY.save);
-      if (tabId === null) return false;
-      background.handleSave(message.save, tabId).then(sendResponse, (e: unknown) => {
+      const from = framedPageOf(sender, chrome.runtime.id, origin, ENTRY.save);
+      if (!from) return false;
+      background.handleSave(message.save, from).then(sendResponse, (e: unknown) => {
         logError("Save prompt request failed", e);
         sendResponse(undefined);
       });

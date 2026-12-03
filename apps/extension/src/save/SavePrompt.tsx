@@ -9,11 +9,13 @@ import {
   type SaveRequest,
 } from "../shared/protocol";
 import { offerQuestion } from "../shared/save-offer";
+import { browserVisibility, useVisibleClick, type VisibilityDeps } from "../shared/visible-click";
 
 type Send = (request: SaveRequest) => Promise<SaveReply | undefined>;
 
 const LOCKED = "passmgr locked meanwhile. Unlock it from the toolbar button to save this login.";
 const FAILED = "Couldn't save the login. Try again from the toolbar button.";
+const HIDDEN = "This prompt was covered or hidden. Make sure nothing covers it, then click again.";
 
 const closePrompt = () => askFrameOwnerToClose(SAVE_PROMPT_CLOSE);
 
@@ -28,13 +30,17 @@ export function SavePrompt({
   token,
   send,
   isRealClick = realClick,
+  visibility = browserVisibility,
 }: {
   token: string;
   send: Send;
   isRealClick?: (event: MouseEvent) => boolean;
+  visibility?: VisibilityDeps;
 }) {
   const [reply, setReply] = useState<SaveReply | null>(null);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const shownLongEnough = useVisibleClick(reply, visibility);
 
   useEffect(() => {
     let stale = false;
@@ -54,8 +60,9 @@ export function SavePrompt({
   }, [send, token]);
 
   async function save(event: MouseEvent, offer: SaveOfferView) {
-    if (!isRealClick(event)) return;
+    if (!isRealClick(event) || !shownLongEnough()) return;
     setBusy(true);
+    setNotice(null);
     const answer = await send({
       type: "save",
       token,
@@ -64,6 +71,7 @@ export function SavePrompt({
     setBusy(false);
     if (answer?.state === "saved") return setReply(answer);
     if (answer?.state === "gone") return closePrompt();
+    if (answer?.state === "hidden") return setNotice(HIDDEN);
     setReply(answer?.state === "locked" ? answer : { state: "failed" });
   }
 
@@ -96,6 +104,11 @@ export function SavePrompt({
 
   return (
     <main className="flex flex-col gap-3 p-3 text-sm">
+      {notice && (
+        <p role="alert" className="text-destructive">
+          {notice}
+        </p>
+      )}
       <p className="break-words">{offerQuestion(offer)}</p>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={(event) => void dismiss(event)}>
