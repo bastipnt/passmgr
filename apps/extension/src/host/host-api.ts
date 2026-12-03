@@ -1,4 +1,5 @@
-import type { LoginError, SecondFactorPrompt, UnlockError } from "@repo/client";
+import type { ConnectResult, LoginError, SecondFactorPrompt, UnlockError } from "@repo/client";
+import type { DeviceAssertion, DeviceCredentialPublicKey } from "@repo/crypto";
 import type { DecryptedRecord, RecordData } from "@repo/schema";
 import { fromBase64, logError } from "@repo/util";
 import type {
@@ -42,12 +43,30 @@ export type HostDeps = {
   updateRecord: (record: DecryptedRecord, data: RecordData) => Promise<void>;
   /** What the WebAuthn prompt needs for the profile's biometric unlock; null without an enrollment. */
   biometricPrompt: (profileId: string) => Promise<BiometricPrompt | null>;
-  /** Opens the profile with the account key the PRF output (wiped) unwraps: `offline`, no session. */
-  biometricUnlock: (profileId: string, prfOutput: Uint8Array) => Promise<boolean>;
-  /** Wraps the open vault's account key with the PRF output (wiped) and stores the enrollment. */
-  enrollBiometric: (enrollment: BiometricPrompt & { prfOutput: Uint8Array }) => Promise<boolean>;
+  /**
+   * Opens the profile with the account key the PRF output (wiped) unwraps, then finishes the
+   * device login `biometricPrompt` started with the `assertion` (none: it stays `offline`).
+   */
+  biometricUnlock: (
+    profileId: string,
+    prfOutput: Uint8Array,
+    login: { assertion?: DeviceAssertion; prompt: SecondFactorPrompt },
+  ) => Promise<BiometricUnlockResult>;
+  /**
+   * Wraps the open vault's account key with the PRF output (wiped) and stores the enrollment; a
+   * linked profile registers `devicePublicKey` for the device login, where the server takes it.
+   */
+  enrollBiometric: (enrollment: BiometricEnrollment) => Promise<boolean>;
   /** Drops the open profile's biometric enrollment. */
   removeBiometric: () => Promise<void>;
+};
+
+/** `connect`: how the device login went, when there was one to finish. */
+export type BiometricUnlockResult = { opened: boolean; connect?: ConnectResult };
+
+export type BiometricEnrollment = Omit<BiometricPrompt, "challenge"> & {
+  prfOutput: Uint8Array;
+  devicePublicKey?: DeviceCredentialPublicKey;
 };
 
 /**
@@ -192,13 +211,23 @@ export function createHostApi(deps: HostDeps) {
       }
       case "biometricUnlock": {
         if (deps.exportUnlocked()) await deps.lock();
-        let opened = false;
+        const code = codePrompt(request.secondFactorCode);
+        let result: BiometricUnlockResult = { opened: false };
         try {
-          opened = await deps.biometricUnlock(request.profileId, fromBase64(request.prfOutput));
+          result = await deps.biometricUnlock(request.profileId, fromBase64(request.prfOutput), {
+            ...(request.assertion && { assertion: request.assertion }),
+            prompt: code.prompt,
+          });
         } catch (e) {
           logError("Extension biometric unlock failed", e);
         }
-        return await reply(opened ? undefined : "failed");
+        if (!result.opened) return await reply("failed");
+        // As for a password unlock: the account asks for a code, and none or a wrong one cancels it.
+        if (result.connect === "second_factor") {
+          await deps.lock();
+          return await reply(code.error() ?? "second_factor_expired");
+        }
+        return await reply();
       }
       case "enrollBiometric": {
         let enrolled = false;
@@ -208,6 +237,10 @@ export function createHostApi(deps: HostDeps) {
               credentialId: request.credentialId,
               prfSalt: request.prfSalt,
               prfOutput: fromBase64(request.prfOutput),
+              ...(request.publicKey !== undefined &&
+                request.algorithm !== undefined && {
+                  devicePublicKey: { publicKey: request.publicKey, algorithm: request.algorithm },
+                }),
             });
         } catch (e) {
           logError("Extension biometric enrollment failed", e);

@@ -40,7 +40,7 @@ per user) — never `UPDATE` key material in place.
 - `activity` → `activityRouter` (list — the account's security log, `account_events`, see Account activity in
   `docs/architecture/auth.md`) — `protectedProcedure`. Record a new event type with `recordAccountEvent` / `recordAction`
 - `user` → `userRouter` (heartbeat, emailVerificationStatus, sendVerificationCode, verifyEmail, rekeyPasswordKeys, startPasswordChange, finishPasswordChange, deleteAccount, publicKey — another user's public key by email, a verified-only mutation, 60 an hour shared with `vault.invite`;
-  registerDeviceCredential, linkDeviceCredential, removeDeviceCredential (web biometric device login);
+  registerDeviceCredential, linkDeviceCredential, removeDeviceCredential (biometric device login, web and extension);
   two-factor: twoFactorStatus, startTotpEnrollment, confirmTotp, disableTotp, regenerateBackupCodes)
 
 tRPC batching is off (`allowBatching: false`, `src/trpc-options.ts`): the per-IP rate limit counts HTTP requests, and a
@@ -104,7 +104,7 @@ never reuse the dev `OPAQUE_*` values (or `.env.keys`) there, since anyone who h
 generate fresh ones.
 
 Startup fails on a bad config: `src/env.ts` (`serverEnv`, one Zod schema, imported first by `server.ts` / `opaque.ts`)
-validates the OPAQUE secrets, `PREFIX`, `TRUST_PROXY`, `CORS_ORIGIN` (parsed by `util/allowed-origins.ts`) and
+validates the OPAQUE secrets, `PREFIX`, `TRUST_PROXY`, `CORS_ORIGIN` and `EXTENSION_ORIGINS` (parsed by `util/allowed-origins.ts`) and
 `STORAGE_QUOTA_MB` / `KEY_SET_RETENTION_DAYS`; `@repo/db` throws without `DATABASE_URL`. Read a new server env var through `serverEnv`.
 
 - `DATABASE_URL` — PostgreSQL connection string (required; `@repo/db` reads `apps/server/.env` only outside production).
@@ -121,6 +121,10 @@ validates the OPAQUE secrets, `PREFIX`, `TRUST_PROXY`, `CORS_ORIGIN` (parsed by 
 - `STORAGE_QUOTA_MB` — storage per vault owner (default 100), see `docs/architecture/vaults-and-sync.md`
 - `KEY_SET_RETENTION_DAYS` — days a closed key set is kept before the hourly purge deletes it (default 14, `0` = next run), see Password change in `docs/architecture/auth.md`
 - `CORS_ORIGIN` — exact web origins, comma-separated (`util/allowed-origins.ts`: CORS + the WebAuthn origin check); required in production, unset in dev = localhost 5173 / 4173 / 8080
+- `EXTENSION_ORIGINS`, `EXTENSION_RP_ID` — the browser extension's origins (`chrome-extension://<id>`,
+  `moz-extension://<sha256 of the gecko id, a–p>`, comma-separated) and the web app's host its WebAuthn prompt
+  uses as rpId (default the first `CORS_ORIGIN`'s host, must be one of them): `webAuthnOrigins` in
+  `util/allowed-origins.ts`, device login only, never CORS. Unset = no extension device login
 - `PREFIX` — tRPC mount path (e.g. `/trpc`); required in production (the web Caddy forwards only `/trpc/*`)
 - `HOST` / `PORT` (default `0.0.0.0` / 3000) — the tRPC listener; `OPS_HOST` (default `HOST`) / `OPS_PORT` (default 3001)
   — `/health` and `/metrics`

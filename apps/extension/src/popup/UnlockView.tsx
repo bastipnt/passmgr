@@ -8,20 +8,7 @@ import { BiometricUnlockButton } from "./BiometricView";
 import { relyingParty } from "./biometric";
 import { IconButton } from "./IconButton";
 import type { Send } from "./Popup";
-
-const ERRORS: Record<SignInError, string> = {
-  credentials: "Wrong email or password.",
-  unreachable: "Can't reach the server.",
-  throttled: "Too many attempts. Wait and try again.",
-  second_factor_expired: "The two-factor step timed out. Try again.",
-  second_factor_required: "Enter the code from your authenticator app.",
-  second_factor_invalid: "That code didn't work.",
-  failed: "That didn't work. Check your password.",
-  wrong_account: "Can't add an account offline.",
-};
-
-const asksForCode = (error: SignInError | undefined) =>
-  error === "second_factor_required" || error === "second_factor_invalid";
+import { asksForCode, SIGN_IN_ERRORS } from "./sign-in-errors";
 
 function TextField(props: {
   label: string;
@@ -68,6 +55,11 @@ function OpenForm({
   const [busy, setBusy] = useState(false);
   const [ownError, setOwnError] = useState<SignInError>();
 
+  function settle(error: SignInError | undefined) {
+    setOwnError(error);
+    if (error === "second_factor_invalid") setCode("");
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -78,8 +70,7 @@ function OpenForm({
         : { type: "signIn", email, password, secondFactorCode },
     );
     setBusy(false);
-    setOwnError(reply?.error);
-    if (reply?.error === "second_factor_invalid") setCode("");
+    settle(reply?.error);
   }
 
   return (
@@ -116,11 +107,18 @@ function OpenForm({
           autoFocus
         />
       )}
-      {ownError && <FieldError variant="box">{ERRORS[ownError]}</FieldError>}
+      {ownError && <FieldError variant="box">{SIGN_IN_ERRORS[ownError]}</FieldError>}
       <Button type="submit" disabled={busy}>
         {profile ? "Unlock" : "Sign in"}
       </Button>
-      {profile && biometric && <BiometricUnlockButton profileId={profile.profileId} send={send} />}
+      {profile && biometric && (
+        <BiometricUnlockButton
+          profileId={profile.profileId}
+          send={send}
+          secondFactorCode={code.trim() || undefined}
+          onSecondFactor={settle}
+        />
+      )}
     </form>
   );
 }

@@ -32,7 +32,8 @@ A linked profile also registers the credential's public key (`user.registerDevic
 `device_credentials`; `biometricDeviceLogin` in the material), and the same prompt then signs a device login:
 `login.startDeviceLogin` (nonce + server ephemeral X25519, `devicelogin:<attemptId>`, 5 min) → the WebAuthn challenge is
 `deviceLoginChallenge(nonce, serverPub, clientPub)` → `login.finishDeviceLogin` (assertion checked in
-`apps/server/src/auth/webauthn.ts`: origin in `allowedOrigins`, rpId hash, UP + UV, signature, growing counter;
+`apps/server/src/auth/webauthn.ts`: origin in `webAuthnOrigins` and the rpId hash it is configured with (never read from the
+client data), UP + UV, signature, growing counter;
 session key = HKDF of the X25519 secret, `deviceSessionKey`), then two-factor as for a password login. Such a session is
 `passwordless`: never fresh auth and no reset of the password throttle. A credential stops logging in
 `SESSION_MAX_AGE_MS` after its last password login (`passwordVerifiedAt`); `useLinkDeviceCredential` (unlocked tree) links it
@@ -41,8 +42,16 @@ its device's credential (`Session.deviceCredentialId`), revoke-others every othe
 them; a credential the server refuses is forgotten on the device (`useDeviceLogin`), so enrollment is offered again.
 `useBiometricUnlock` prepares the login before the click (Safari's gesture window); there is no automatic reconnect after
 a biometric unlock (it needs the prompt): `useReconnect` reconnects through it when no OPAQUE password is kept.
-The browser extension has the unlock only (rpId: the web app's host; no device login, so `offline` until a password
-unlock): apps/extension/CLAUDE.md, Biometric unlock.
+Browser extension: the same unlock and device login (apps/extension/CLAUDE.md, Biometric unlock). Its rpId is the web
+app's host, so its assertions carry that host's rpId hash and a fixed extension origin: `chrome-extension://<extension
+id>`, `moz-extension://<sha256 of the gecko id, each nibble a–p>`. The server takes them from `EXTENSION_ORIGINS`
+(dev and store builds have other ids) with the rpId `EXTENSION_RP_ID` (default: the first `CORS_ORIGIN`'s host;
+`parseWebAuthnOrigins`, `apps/server/src/util/allowed-origins.ts`); a web origin keeps its own host. They are not CORS
+origins. The host starts the login when the popup asks for the prompt (`biometricPrompt` carries the challenge),
+the popup signs it with the unlock's prompt, and the host finishes it after the unlock (`host/device-login.ts`):
+its X25519 key and the session key never leave the host. Same rules as web (`passwordless`, two-factor, the
+credential's `SESSION_MAX_AGE_MS` since the last password login, renewed by `useLinkDeviceCredential` in the host);
+a code goes with the unlock as for a password unlock, none or a wrong one locks again.
 
 ## Registration and login
 

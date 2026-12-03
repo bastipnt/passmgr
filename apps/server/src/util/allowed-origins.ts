@@ -36,4 +36,47 @@ function toOrigin(entry: string): string {
   return url.origin;
 }
 
+/**
+ * The origins a WebAuthn assertion (device login) may come from, each with the rpId its
+ * authenticator data must name: a web origin its own host, an extension origin (`EXTENSION_ORIGINS`,
+ * comma-separated) the web app's host the extension prompts for (`EXTENSION_RP_ID`, by default the
+ * first web origin's host). See docs/architecture/auth.md (device login).
+ */
+export function parseWebAuthnOrigins(
+  webOrigins: ReadonlySet<string>,
+  extensionOrigins: string | undefined,
+  extensionRpId: string | undefined,
+): Map<string, string> {
+  const origins = new Map([...webOrigins].map((origin) => [origin, new URL(origin).hostname]));
+  const entries = extensionOrigins
+    ?.split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (!entries?.length) return origins;
+
+  const webHosts = new Set(origins.values());
+  const rpId = extensionRpId?.trim().toLowerCase() || webHosts.values().next().value;
+  if (!rpId || !webHosts.has(rpId))
+    throw new Error(`EXTENSION_RP_ID: "${rpId ?? ""}" is not the host of a CORS_ORIGIN`);
+  for (const entry of entries) origins.set(toExtensionOrigin(entry), rpId);
+  return origins;
+}
+
+// Chrome: chrome-extension://<extension id>; Firefox: moz-extension://<sha256 of the gecko id, a–p>.
+const EXTENSION_ORIGIN = /^(chrome|moz)-extension:\/\/[a-z0-9-]+\/?$/i;
+
+function toExtensionOrigin(entry: string): string {
+  if (!EXTENSION_ORIGIN.test(entry))
+    throw new Error(
+      `EXTENSION_ORIGINS: "${entry}" is not an extension origin (e.g. chrome-extension://<id>)`,
+    );
+  return entry.toLowerCase().replace(/\/$/, "");
+}
+
 export const allowedOrigins = parseAllowedOrigins(serverEnv.CORS_ORIGIN, serverEnv.production);
+
+export const webAuthnOrigins = parseWebAuthnOrigins(
+  allowedOrigins,
+  serverEnv.EXTENSION_ORIGINS,
+  serverEnv.EXTENSION_RP_ID,
+);

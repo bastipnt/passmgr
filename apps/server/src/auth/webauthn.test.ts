@@ -6,7 +6,14 @@ import { fakeAuthenticator } from "../../test/setup/fake-authenticator";
 import { credentialKey, verifyAssertion } from "./webauthn";
 
 const challenge = new Uint8Array(32).fill(7);
-const allowedOrigins = new Set(["http://localhost:8080", "https://vault.example.com"]);
+const CHROME = `chrome-extension://${"a".repeat(32)}`;
+const FIREFOX = `moz-extension://${"p".repeat(64)}`;
+const origins = new Map([
+  ["http://localhost:8080", "localhost"],
+  ["https://vault.example.com", "vault.example.com"],
+  [CHROME, "vault.example.com"],
+  [FIREFOX, "vault.example.com"],
+]);
 
 function check(
   authenticator: ReturnType<typeof fakeAuthenticator>,
@@ -24,7 +31,7 @@ function check(
       algorithm: authenticator.algorithm,
       signCount,
     },
-    { challenge: expected, allowedOrigins },
+    { challenge: expected, origins },
   );
 }
 
@@ -62,6 +69,32 @@ describe("verifyAssertion", () => {
     const authenticator = fakeAuthenticator();
     const assertion = authenticator.assert(challenge, { rpId: "vault.example.com" });
     expect(check(authenticator, assertion)).toEqual({ ok: false, reason: "rp_id" });
+  });
+
+  it.each([CHROME, FIREFOX])(
+    "accepts the extension origin %s with the configured rpId, the web app's host",
+    (origin) => {
+      const authenticator = fakeAuthenticator();
+      const assertion = authenticator.assert(challenge, { origin, rpId: "vault.example.com" });
+      expect(check(authenticator, assertion)).toEqual({ ok: true, signCount: 1 });
+    },
+  );
+
+  it("takes the rpId from the configuration, never from the origin's host", () => {
+    const authenticator = fakeAuthenticator();
+    const own = authenticator.assert(challenge, { origin: CHROME, rpId: "a".repeat(32) });
+    expect(check(authenticator, own)).toEqual({ ok: false, reason: "rp_id" });
+    const local = authenticator.assert(challenge, { origin: CHROME, rpId: "localhost" });
+    expect(check(authenticator, local)).toEqual({ ok: false, reason: "rp_id" });
+  });
+
+  it("refuses an extension origin that isn't configured", () => {
+    const authenticator = fakeAuthenticator();
+    const assertion = authenticator.assert(challenge, {
+      origin: `chrome-extension://${"b".repeat(32)}`,
+      rpId: "vault.example.com",
+    });
+    expect(check(authenticator, assertion)).toEqual({ ok: false, reason: "origin" });
   });
 
   it("requires user verification", () => {

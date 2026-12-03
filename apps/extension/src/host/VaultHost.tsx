@@ -2,6 +2,7 @@ import {
   ClientProvider,
   deviceNameFromUserAgent,
   endServerSession,
+  hasDeviceLogin,
   PreferencesProvider,
   profileLabel,
   RecordsProvider,
@@ -10,7 +11,10 @@ import {
   SessionProvider,
   StoreProvider,
   signInToAccount,
+  startDeviceLogin,
   useAutoReconnect,
+  useConnectServer,
+  useLinkDeviceCredential,
   useLock,
   useLogin,
   useRecordsContext,
@@ -20,10 +24,15 @@ import {
   useUnlock,
   vaultLookups,
 } from "@repo/client";
-import { unwrapAccountKeyWithPrf, wipe, wrapAccountKeyWithPrf } from "@repo/crypto";
+import {
+  type BiometricKeyMaterial,
+  unwrapAccountKeyWithPrf,
+  wipe,
+  wrapAccountKeyWithPrf,
+} from "@repo/crypto";
 import { ProfileStore, secretsStore } from "@repo/store";
 import { createWebDriver } from "@repo/store/drivers/web";
-import { logError } from "@repo/util";
+import { logError, toBase64 } from "@repo/util";
 import {
   createContext,
   type ReactNode,
@@ -37,6 +46,7 @@ import { preferences } from "../shared/preferences";
 import type { UnlockedState } from "../shared/protocol";
 import { passwordWrapChanged, type SeenWrap } from "./biometric";
 import { clearClipboard } from "./clipboard";
+import { createDeviceLogins } from "./device-login";
 import { isFirstSyncPending } from "./first-sync";
 import type { HostDeps } from "./host-api";
 import { createUnlockedReporter, trackServerSession } from "./unlocked-report";
@@ -63,7 +73,10 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
   const trpc = useTRPCClient();
   const records = useRecordsContext();
   const sync = useSyncStatus();
+  const { connectWithDevice } = useConnectServer();
   useAutoReconnect();
+  // A password session renews the credential's device logins (SESSION_MAX_AGE_MS since then).
+  useLinkDeviceCredential();
 
   const latest = useRef({
     store,
@@ -85,8 +98,16 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
     records,
     sync,
   };
-  const login = useRef({ loginUser, loginError, lock, trpc });
-  login.current = { loginUser, loginError, lock, trpc };
+  const login = useRef({ loginUser, loginError, lock, trpc, connectWithDevice });
+  login.current = { loginUser, loginError, lock, trpc, connectWithDevice };
+  const [deviceLogins] = useState(() =>
+    createDeviceLogins({
+      start: (credentialId) => startDeviceLogin(login.current.trpc, credentialId),
+      connect: (serverLogin) => login.current.connectWithDevice(serverLogin),
+      forget: (profileId) =>
+        latest.current.store.forgetQuickUnlock(profileId, { keepSession: true }),
+    }),
+  );
 
   // Resolved after each commit: the hooks' state (unlocked, errors) is read once React has it.
   const [, setRevision] = useState(0);
@@ -151,6 +172,7 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
           mode: session.mode,
           activeProfileId: store.current()?.entry.profileId ?? null,
           ...(store.biometricKeyMaterial && { biometric: true as const }),
+          ...(hasDeviceLogin(store.biometricKeyMaterial) && { biometricLogin: true as const }),
           profiles: store.profiles.map((entry) => ({
             profileId: entry.profileId,
             mode: entry.mode,
@@ -197,6 +219,7 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
         }
       },
       lock: async () => {
+        deviceLogins.drop();
         // Its keys go with the lock: nothing could use the session after it.
         if (secretsStore.hasServerSession) await endServerSession(login.current.trpc);
         login.current.lock();
@@ -234,22 +257,35 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
         await records.refreshRecord(updated.recordId);
       },
       biometricPrompt: async (profileId) => {
-        const { biometricKeyMaterial } = await latest.current.store.selectProfile(profileId);
+        deviceLogins.drop();
+        const { profile, biometricKeyMaterial } =
+          await latest.current.store.selectProfile(profileId);
         if (!biometricKeyMaterial) return null;
         const { credentialId, prfSalt } = biometricKeyMaterial;
-        return { credentialId, prfSalt };
+        const challenge =
+          profile?.mode === "linked" && hasDeviceLogin(biometricKeyMaterial)
+            ? await deviceLogins.begin(profileId, credentialId)
+            : undefined;
+        return { credentialId, prfSalt, ...(challenge && { challenge: toBase64(challenge) }) };
       },
-      biometricUnlock: async (profileId, prfOutput) => {
+      biometricUnlock: async (profileId, prfOutput, { assertion, prompt }) => {
         const { store, session } = latest.current;
         const { profile, accountKeyMaterial, biometricKeyMaterial, vault } =
           await store.selectProfile(profileId);
         if (!profile || !accountKeyMaterial || !biometricKeyMaterial) {
           wipe(prfOutput);
-          return false;
+          deviceLogins.drop();
+          return { opened: false };
         }
-        const accountKey = await unwrapAccountKeyWithPrf(biometricKeyMaterial, prfOutput);
+        let accountKey: Uint8Array;
         try {
-          // No server session and no OPAQUE password: `offline` until the next password unlock.
+          accountKey = await unwrapAccountKeyWithPrf(biometricKeyMaterial, prfOutput);
+        } catch (e) {
+          deviceLogins.drop();
+          throw e;
+        }
+        try {
+          // Offline until the device login (if any) attaches a session: see device-login.ts.
           session.unlockWithAccountKey(
             profile.mode,
             accountKey,
@@ -257,28 +293,54 @@ function HostBridge({ onDeps, onUnlockedChange }: BridgeProps) {
             accountKeyMaterial.userKeyPair,
           );
         } catch (e) {
+          deviceLogins.drop();
           session.lock();
           throw e;
         }
-        return true;
+        const connect = await deviceLogins.finish(
+          profileId,
+          biometricKeyMaterial.credentialId,
+          assertion,
+          prompt,
+        );
+        return { opened: true, ...(connect && { connect }) };
       },
-      enrollBiometric: async (enrollment) => {
+      enrollBiometric: async ({ devicePublicKey, ...enrollment }) => {
         if (!secretsStore.isVaultUnlocked) {
           wipe(enrollment.prfOutput);
           return false;
         }
         const accountKey = secretsStore.exportAccountKey();
-        let material: Awaited<ReturnType<typeof wrapAccountKeyWithPrf>>;
+        let material: BiometricKeyMaterial;
         try {
           material = await wrapAccountKeyWithPrf(accountKey, enrollment);
         } finally {
           wipe(accountKey);
         }
-        await latest.current.store.saveBiometricKeyMaterial(material);
+        const { store } = latest.current;
+        if (store.current()?.profile?.mode === "linked" && devicePublicKey) {
+          // Needs a fresh password login (freshAuthProcedure); without one Touch ID only unlocks.
+          try {
+            await login.current.trpc.user.registerDeviceCredential.mutate({
+              credentialId: material.credentialId,
+              ...devicePublicKey,
+            });
+            material = { ...material, biometricDeviceLogin: "1" };
+          } catch (e) {
+            logError("Registering the extension's device credential failed", e);
+          }
+        }
+        await store.saveBiometricKeyMaterial(material);
         return true;
       },
       removeBiometric: async () => {
         const { store } = latest.current;
+        const material = store.biometricKeyMaterial;
+        // Best-effort, as a sign-out on web: the server forgets the credential's device login too.
+        if (hasDeviceLogin(material) && secretsStore.hasServerSession)
+          await login.current.trpc.user.removeDeviceCredential
+            .mutate({ credentialId: material.credentialId })
+            .catch((e: unknown) => logError("Removing the device credential failed", e));
         const profileId = store.current()?.entry.profileId;
         if (profileId) await store.forgetQuickUnlock(profileId, { keepSession: true });
       },

@@ -1,5 +1,5 @@
 import { createPrfCredential, getPrfOutput, wipe } from "@repo/crypto";
-import { toBase64 } from "@repo/util";
+import { fromBase64, toBase64 } from "@repo/util";
 import { ENTRY } from "../shared/entry";
 import type { PopupReply } from "../shared/protocol";
 import type { Send } from "./Popup";
@@ -72,26 +72,42 @@ async function requireRelyingParty() {
 
 /**
  * The prompt in this page (never the offscreen document or the event page: no focus there); the
- * host unwraps the account key with the PRF output. Call it from the click.
+ * host unwraps the account key with the PRF output and, when it started a device login, finishes
+ * it with the signed assertion (`secondFactorCode` for an account with two-factor). Call it from
+ * the click.
  */
 export async function unlockWithBiometric(
   send: Send,
   profileId: string,
+  secondFactorCode?: string,
 ): Promise<PopupReply | undefined> {
   const { rpId } = await requireRelyingParty();
   const prompt = (await send({ type: "biometricPrompt", profileId }))?.biometricPrompt;
   if (!prompt) throw new Error("No biometric enrollment for this profile");
-  const { prfOutput } = await getPrfOutput(prompt, { rpId });
-  return await send({ type: "biometricUnlock", profileId, prfOutput: takeBase64(prfOutput) });
+  const { credentialId, prfSalt, challenge } = prompt;
+  const { prfOutput, assertion } = await getPrfOutput(
+    { credentialId, prfSalt },
+    { rpId, ...(challenge && { challenge: fromBase64(challenge) }) },
+  );
+  return await send({
+    type: "biometricUnlock",
+    profileId,
+    prfOutput: takeBase64(prfOutput),
+    ...(assertion && { assertion }),
+    ...(secondFactorCode && { secondFactorCode }),
+  });
 }
 
-/** A new credential for the open vault; the host wraps its account key with the PRF output. */
+/**
+ * A new credential for the open vault; the host wraps its account key with the PRF output and
+ * registers the public key for the device login (linked profiles).
+ */
 export async function enrollWithBiometric(
   send: Send,
   userName: string,
 ): Promise<PopupReply | undefined> {
   const { rpId } = await requireRelyingParty();
-  const { credentialId, prfSalt, prfOutput } = await createPrfCredential({
+  const { credentialId, prfSalt, prfOutput, devicePublicKey } = await createPrfCredential({
     rpName: "passmgr",
     userName,
     rpId,
@@ -101,5 +117,6 @@ export async function enrollWithBiometric(
     credentialId,
     prfSalt,
     prfOutput: takeBase64(prfOutput),
+    ...devicePublicKey,
   });
 }

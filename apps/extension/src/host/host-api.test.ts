@@ -96,11 +96,27 @@ function fakeDeps({ twoFactor = false } = {}) {
     biometricPrompt: vi.fn(async (profileId: string) =>
       profileId === "p1" ? { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" } : null,
     ),
-    biometricUnlock: vi.fn(async (_profileId: string, prfOutput: Uint8Array) => {
-      if (prfOutput[0] !== 7) return false;
-      state.unlocked = { profileId: "p1", bundle: { accountKeyB64: "a2V5" } };
-      return true;
-    }),
+    biometricUnlock: vi.fn(
+      async (
+        _profileId: string,
+        prfOutput: Uint8Array,
+        { assertion, prompt }: Parameters<HostDeps["biometricUnlock"]>[2],
+      ) => {
+        if (prfOutput[0] !== 7) return { opened: false };
+        state.unlocked = { profileId: "p1", bundle: { accountKeyB64: "a2V5" } };
+        if (!assertion) return { opened: true };
+        if (twoFactor) {
+          let invalid = false;
+          for (;;) {
+            const code = await prompt({ invalid });
+            if (code === null) return { opened: true, connect: "second_factor" as const };
+            if (code === "123456") break;
+            invalid = true;
+          }
+        }
+        return { opened: true, connect: "online" as const };
+      },
+    ),
     enrollBiometric: vi.fn(async () => true),
     removeBiometric: vi.fn(async () => {}),
   };
@@ -600,8 +616,51 @@ describe("save and update a captured login", () => {
         prfOutput: PRF,
       });
 
-      expect(deps.biometricUnlock).toHaveBeenCalledWith("p1", new Uint8Array([7, 7, 7]));
+      expect(deps.biometricUnlock).toHaveBeenCalledWith("p1", new Uint8Array([7, 7, 7]), {
+        prompt: expect.any(Function),
+      });
       expect(reply.unlocked).toEqual({ profileId: "p1", bundle: { accountKeyB64: "a2V5" } });
+      expect(reply).not.toHaveProperty("error");
+    });
+
+    const ASSERTION = { authenticatorData: "YQ==", clientDataJSON: "Yg==", signature: "Yw==" };
+
+    it("hands the device login's assertion to the host with the unlock", async () => {
+      const { deps } = fakeDeps();
+      const reply = await createHostApi(deps)({
+        type: "biometricUnlock",
+        profileId: "p1",
+        prfOutput: PRF,
+        assertion: ASSERTION,
+      });
+
+      expect(deps.biometricUnlock).toHaveBeenCalledWith("p1", new Uint8Array([7, 7, 7]), {
+        assertion: ASSERTION,
+        prompt: expect.any(Function),
+      });
+      expect(reply.unlocked).not.toBeNull();
+      expect(reply).not.toHaveProperty("error");
+    });
+
+    it("cancels a device login that asks for a code without one or with a wrong one, as a password unlock", async () => {
+      const { deps } = fakeDeps({ twoFactor: true });
+      const api = createHostApi(deps);
+      const unlock = (secondFactorCode?: string) =>
+        api({
+          type: "biometricUnlock",
+          profileId: "p1",
+          prfOutput: PRF,
+          assertion: ASSERTION,
+          ...(secondFactorCode && { secondFactorCode }),
+        });
+
+      expect(await unlock()).toMatchObject({ unlocked: null, error: "second_factor_required" });
+      expect(await unlock("000000")).toMatchObject({
+        unlocked: null,
+        error: "second_factor_invalid",
+      });
+      const reply = await unlock("123456");
+      expect(reply.unlocked).not.toBeNull();
       expect(reply).not.toHaveProperty("error");
     });
 
@@ -635,6 +694,14 @@ describe("save and update a captured login", () => {
         credentialId: "Y3JlZA==",
         prfSalt: "c2FsdA==",
         prfOutput: new Uint8Array([7, 7, 7]),
+      });
+
+      await api({ ...enrollment, publicKey: "a2V5", algorithm: -7 });
+      expect(deps.enrollBiometric).toHaveBeenLastCalledWith({
+        credentialId: "Y3JlZA==",
+        prfSalt: "c2FsdA==",
+        prfOutput: new Uint8Array([7, 7, 7]),
+        devicePublicKey: { publicKey: "a2V5", algorithm: -7 },
       });
     });
 

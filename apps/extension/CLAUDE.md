@@ -86,8 +86,9 @@ report (see Inline menu) or its top frame's save prompt (see Save prompt), never
 
 ## Biometric unlock (Touch ID)
 
-Unlock without the password, as the web app does (`@repo/crypto` `biometric.ts`, WebAuthn PRF), Chrome and Firefox.
-Unlock only: no device login, so no server session (see docs/architecture/auth.md).
+Unlock without the password, as the web app does (`@repo/crypto` `biometric.ts`, WebAuthn PRF), Chrome and Firefox;
+for a linked profile the same prompt signs a device login, so the unlock also gets a server session (`online`,
+see docs/architecture/auth.md, Web biometric unlock and device login).
 
 - **rpId.** The web app's host (`EXTENSION_WEB_URL`), held as a host permission (Chrome 122+, Firefox 150+): Firefox
   refuses the extension's own origin. Firefox doesn't grant host permissions at install in MV3, so the click asks
@@ -98,18 +99,27 @@ Unlock only: no device login, so no server session (see docs/architecture/auth.m
   document or the event page: without focus the call hangs (Chrome) or fails (Firefox). `getClientCapabilities`
   says Firefox has PRF even where the call fails, so it decides nothing.
 - **Enroll.** Unlocked, the popup's Touch ID view (`BiometricView`): `createPrfCredential` with the rpId in the
-  page, then `enrollBiometric` with the credential id, the PRF salt and the PRF output (base64); the host wraps
-  the open vault's account key (`wrapAccountKeyWithPrf`) and stores the material in the profile database
-  (`saveBiometricKeyMaterial`, `key_material`, as on web). No credential goes to the server.
+  page, then `enrollBiometric` with the credential id, the PRF salt, the PRF output (base64) and the credential's
+  public key; the host wraps the open vault's account key (`wrapAccountKeyWithPrf`) and stores the material in the
+  profile database (`saveBiometricKeyMaterial`, `key_material`, as on web). A linked profile registers the public
+  key (`user.registerDeviceCredential`, a password login at most 5 min old: set it up right after a password
+  unlock) and marks the material `biometricDeviceLogin` (`VaultStatus.biometricLogin`); without that (offline,
+  stale login, no public key) Touch ID only unlocks, and the Touch ID view says so.
 - **Unlock.** Locked, the active profile with an enrollment (`VaultStatus.biometric`) offers "Unlock with Touch ID":
-  the page asks for `biometricPrompt` (credential id and PRF salt, not secret), runs `getPrfOutput` and sends
-  `biometricUnlock` with the PRF output; the host unwraps the account key (`unwrapAccountKeyWithPrf`) and opens
-  the vault (`unlockWithAccountKey`). It stays `offline` (no server session, no OPAQUE password, no sync) until
-  the next password unlock; the background keeps it as any unlock.
+  the page asks for `biometricPrompt` (credential id and PRF salt, not secret; with a device login the challenge
+  of the login the host just started, `host/device-login.ts`), runs `getPrfOutput` and sends `biometricUnlock`
+  with the PRF output, the signed assertion and the form's two-factor code if any; the host unwraps the account key
+  (`unwrapAccountKeyWithPrf`), opens the vault (`unlockWithAccountKey`) and finishes the login
+  (`connectWithDevice`): `online`. The login's private key and session key stay in the host. A code the account
+  asks for and didn't get (or a wrong one) locks again with `second_factor_required` / `_invalid`: the popup (or
+  the popout) shows the code field and the user prompts again. Server unreachable: it stays `offline` until the
+  next password unlock. A credential the server refuses (revoked, expired) drops the enrollment, as on web. A
+  password unlock links the credential to its session (`useLinkDeviceCredential`), renewing it.
 - **PRF output.** It opens the account key: it goes only from the prompting page to the host (`isPopupRequest`
   allows it in these two requests), as base64 in extension messaging. The page wipes the browser's buffer once
   encoded, the host the decoded bytes once the KEK is derived; the strings can't be wiped.
-- **Removal.** "Remove Touch ID unlock" drops the material (`forgetQuickUnlock`). A password change elsewhere
+- **Removal.** "Remove Touch ID unlock" drops the material (`forgetQuickUnlock`) and, online, the server's copy of
+  the credential (`user.removeDeviceCredential`, best-effort). A password change elsewhere
   drops it too: the host sees the open profile's password wrap change (`host/biometric.ts` `passwordWrapChanged`,
   taken in by the next login here); so does a rewrap of a wrap below the Argon2 floor. The credential stays in
   the OS's passkey store (iCloud Keychain): nothing in the extension can delete it.

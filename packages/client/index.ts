@@ -69,7 +69,12 @@ export * from "./src/hooks/use-website-icons";
 export * from "./src/import/foreign-import";
 export type { ParseXml, XmlElement } from "./src/import/keepass";
 export * from "./src/import/read-import-file";
-export type { SecondFactorPrompt } from "./src/login";
+export {
+  DeviceLoginRejectedError,
+  type PendingDeviceLogin,
+  type SecondFactorPrompt,
+  startDeviceLogin,
+} from "./src/login";
 export * from "./src/preferences/PreferencesStore";
 export * from "./src/preferences/preference-keys";
 export * from "./src/preferences/security-choices";

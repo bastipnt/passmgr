@@ -65,6 +65,8 @@ let permitted: boolean;
 let tabUrl: string;
 let fillReply: FillReply;
 let pending: SaveOfferView | undefined;
+/** The device login the host starts for a Touch ID prompt, and whether it asks for a code. */
+let deviceLogin: { challenge: string; twoFactor: boolean } | undefined;
 let root: Root;
 let container: HTMLElement;
 
@@ -87,9 +89,21 @@ function answer(request: PopupRequest): PopupReply {
     case "savePending":
       return { status, saved: true };
     case "biometricPrompt":
-      return { status, biometricPrompt: { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" } };
+      return {
+        status,
+        biometricPrompt: {
+          credentialId: "Y3JlZA==",
+          prfSalt: "c2FsdA==",
+          ...(deviceLogin && { challenge: deviceLogin.challenge }),
+        },
+      };
     case "biometricUnlock":
-      status = { ...open, mode: "offline", biometric: true };
+      if (deviceLogin?.twoFactor && request.secondFactorCode !== "123456")
+        return {
+          status,
+          error: request.secondFactorCode ? "second_factor_invalid" : "second_factor_required",
+        };
+      status = { ...open, mode: deviceLogin ? "online" : "offline", biometric: true };
       return { status };
     case "enrollBiometric":
       status = { ...status, biometric: true };
@@ -121,6 +135,7 @@ beforeEach(() => {
   tabUrl = "https://example.com/login";
   fillReply = { filled: true };
   pending = undefined;
+  deviceLogin = undefined;
   vi.mocked(askBackground).mockImplementation(async (request) => {
     requests.push(request);
     steps.push(step(request));
@@ -671,6 +686,73 @@ describe("Touch ID", () => {
     expect(container.querySelector("input[type='search']")).not.toBeNull();
   });
 
+  it("signs the device login's challenge with the same prompt and sends the assertion along", async () => {
+    deviceLogin = { challenge: "AQID", twoFactor: false };
+    const assertion = { authenticatorData: "YQ==", clientDataJSON: "Yg==", signature: "Yw==" };
+    vi.mocked(getPrfOutput).mockImplementation(async () => ({
+      prfOutput: prfOutput.buffer as ArrayBuffer,
+      assertion,
+    }));
+    status = { ...locked, biometric: true };
+    await render();
+
+    await click(button("Unlock with Touch ID"));
+
+    expect(getPrfOutput).toHaveBeenCalledWith(
+      { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" },
+      { rpId: "vault.example.com", challenge: new Uint8Array([1, 2, 3]) },
+    );
+    expect(requests).toContainEqual({
+      type: "biometricUnlock",
+      profileId: "p1",
+      prfOutput: "CQkJ",
+      assertion,
+    });
+    expect(container.querySelector("input[type='search']")).not.toBeNull();
+  });
+
+  it("asks for the two-factor code when the device login wants one, then prompts again with it", async () => {
+    deviceLogin = { challenge: "AQID", twoFactor: true };
+    status = { ...locked, biometric: true };
+    await render();
+
+    await click(button("Unlock with Touch ID"));
+    expect(container.textContent).toContain("Enter the code from your authenticator app.");
+    expect(container.textContent).not.toContain("Touch ID didn't unlock");
+
+    type("Two-factor code", "123456");
+    await click(button("Unlock with Touch ID"));
+
+    expect(requests).toContainEqual(
+      expect.objectContaining({
+        type: "biometricUnlock",
+        profileId: "p1",
+        secondFactorCode: "123456",
+      }),
+    );
+    expect(container.querySelector("input[type='search']")).not.toBeNull();
+  });
+
+  it("asks for the code in the popout window too", async () => {
+    deviceLogin = { challenge: "AQID", twoFactor: true };
+    window.location.hash = "#biometric:unlock:p1";
+    status = { ...locked, biometric: true };
+    await render();
+
+    await click(button("Unlock with Touch ID"));
+    expect(container.textContent).toContain("Enter the code from your authenticator app.");
+    expect(window.close).not.toHaveBeenCalled();
+
+    type("Two-factor code", "000000");
+    await click(button("Unlock with Touch ID"));
+    expect(container.textContent).toContain("That code didn't work.");
+
+    type("Two-factor code", "123456");
+    await click(button("Unlock with Touch ID"));
+    expect(requests.at(-1)).toMatchObject({ secondFactorCode: "123456" });
+    expect(window.close).toHaveBeenCalled();
+  });
+
   it("says so when Touch ID didn't unlock", async () => {
     status = { ...locked, biometric: true };
     vi.mocked(getPrfOutput).mockRejectedValue(new Error("NotAllowedError"));
@@ -743,11 +825,41 @@ describe("Touch ID", () => {
       prfOutput: "CQkJ",
     });
     expect(prfOutput.every((b) => b === 0)).toBe(true);
+    expect(container.textContent).toContain("Without a server session");
 
     await click(button("Remove Touch ID unlock"));
 
     expect(requests.at(-1)).toEqual({ type: "removeBiometric" });
     expect(button("Set up Touch ID")).toBeDefined();
+  });
+
+  it("hands the credential's public key to the host for the device login", async () => {
+    vi.mocked(createPrfCredential).mockImplementation(async () => ({
+      credentialId: "Y3JlZA==",
+      prfSalt: "c2FsdA==",
+      prfOutput: prfOutput.buffer as ArrayBuffer,
+      devicePublicKey: { publicKey: "a2V5", algorithm: -7 },
+    }));
+    await render();
+    await click(button("Touch ID"));
+
+    await click(button("Set up Touch ID"));
+
+    expect(requests.at(-1)).toEqual({
+      type: "enrollBiometric",
+      credentialId: "Y3JlZA==",
+      prfSalt: "c2FsdA==",
+      prfOutput: "CQkJ",
+      publicKey: "a2V5",
+      algorithm: -7,
+    });
+  });
+
+  it("says when Touch ID also signs in to the server", async () => {
+    status = { ...open, biometric: true, biometricLogin: true };
+    await render();
+    await click(button("Touch ID"));
+    expect(container.textContent).toContain("and signs in to the server");
   });
 
   it("sets Touch ID up in the popout window on Firefox", async () => {

@@ -41,14 +41,15 @@ export function credentialKey(publicKey: Uint8Array, algorithm: number): KeyObje
 
 /**
  * Checks a WebAuthn assertion (`navigator.credentials.get`) against a stored
- * credential: the expected challenge, an allowed origin whose host is the
- * relying party, user presence and verification (the biometric), the
- * signature and a growing signature counter.
+ * credential: the expected challenge, an allowed origin and the relying party
+ * configured for it (`origins`: origin → rpId; never read from the client data),
+ * user presence and verification (the biometric), the signature and a growing
+ * signature counter.
  */
 export function verifyAssertion(
   assertion: Assertion,
   credential: StoredCredential,
-  expected: { challenge: Uint8Array; allowedOrigins: ReadonlySet<string> },
+  expected: { challenge: Uint8Array; origins: ReadonlyMap<string, string> },
 ): AssertionResult {
   const { authenticatorData, clientDataJSON, signature } = assertion;
 
@@ -63,9 +64,9 @@ export function verifyAssertion(
     return { ok: false, reason: "challenge" };
   if (clientData.crossOrigin === true) return { ok: false, reason: "cross_origin" };
 
-  if (typeof clientData.origin !== "string" || !expected.allowedOrigins.has(clientData.origin))
-    return { ok: false, reason: "origin" };
-  const rpId = new URL(clientData.origin).hostname;
+  const rpId =
+    typeof clientData.origin === "string" ? expected.origins.get(clientData.origin) : undefined;
+  if (rpId === undefined) return { ok: false, reason: "origin" };
 
   if (authenticatorData.length < AUTH_DATA_MIN_LENGTH) return { ok: false, reason: "auth_data" };
   const authData = Buffer.from(authenticatorData);

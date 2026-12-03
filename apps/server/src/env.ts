@@ -91,6 +91,8 @@ const envSchema = z
         .optional(),
     ),
     CORS_ORIGIN: z.string().optional(),
+    EXTENSION_ORIGINS: z.string().optional(),
+    EXTENSION_RP_ID: z.string().optional(),
     HOST: z.preprocess(blankToUndefined, z.string().trim().default("0.0.0.0")),
     PORT: port(3000),
     // /health and /metrics listen here, never on PORT.

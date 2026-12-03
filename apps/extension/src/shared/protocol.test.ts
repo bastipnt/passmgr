@@ -39,7 +39,22 @@ describe("isPopupRequest", () => {
     { type: "dismissPending" },
     { type: "biometricPrompt", profileId: "p1" },
     { type: "biometricUnlock", profileId: "p1", prfOutput: "cHJm" },
+    {
+      type: "biometricUnlock",
+      profileId: "p1",
+      prfOutput: "cHJm",
+      assertion: { authenticatorData: "YQ==", clientDataJSON: "Yg==", signature: "Yw==" },
+      secondFactorCode: "123456",
+    },
     { type: "enrollBiometric", credentialId: "aWQ=", prfSalt: "c2FsdA==", prfOutput: "cHJm" },
+    {
+      type: "enrollBiometric",
+      credentialId: "aWQ=",
+      prfSalt: "c2FsdA==",
+      prfOutput: "cHJm",
+      publicKey: "a2V5",
+      algorithm: -7,
+    },
     { type: "removeBiometric" },
   ])("accepts %o", (request) => {
     expect(isPopupRequest(request)).toBe(true);
@@ -64,6 +79,28 @@ describe("isPopupRequest", () => {
     ["a code without a purpose", { type: "totp", recordId: "r1" }],
     ["a biometric unlock without its PRF output", { type: "biometricUnlock", profileId: "p1" }],
     ["a PRF output that isn't text", { type: "biometricUnlock", profileId: "p1", prfOutput: [1] }],
+    [
+      "an assertion without its signature",
+      {
+        type: "biometricUnlock",
+        profileId: "p1",
+        prfOutput: "cHJm",
+        assertion: { authenticatorData: "YQ==", clientDataJSON: "Yg==" },
+      },
+    ],
+    [
+      "an assertion with an extra field",
+      {
+        type: "biometricUnlock",
+        profileId: "p1",
+        prfOutput: "cHJm",
+        assertion: { authenticatorData: "YQ==", clientDataJSON: "Yg==", signature: "Yw==", x: "" },
+      },
+    ],
+    [
+      "an algorithm that isn't a number",
+      { type: "enrollBiometric", credentialId: "a", prfSalt: "b", prfOutput: "c", algorithm: "-7" },
+    ],
     [
       "an enrollment without its salt",
       { type: "enrollBiometric", credentialId: "a", prfOutput: "b" },

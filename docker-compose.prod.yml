@@ -47,6 +47,9 @@ services:
       - OPAQUE_AKE_PRIVATE_KEY=${OPAQUE_AKE_PRIVATE_KEY:?OPAQUE_AKE_PRIVATE_KEY is required}
       - SERVER_DATA_KEY=${SERVER_DATA_KEY:-${OPAQUE_SERVER_SETUP:?SERVER_DATA_KEY is required}}
       - CORS_ORIGIN=${CORS_ORIGIN:-https://${PUBLIC_HOSTNAME}}
+      # The browser extension's origins (Chrome, Firefox) for its Touch ID device login.
+      - EXTENSION_ORIGINS=${EXTENSION_ORIGINS:-}
+      - EXTENSION_RP_ID=${EXTENSION_RP_ID:-}
       - REGISTRATION_DISABLED=${REGISTRATION_DISABLED:-true}
       - LOG_LEVEL=${LOG_LEVEL:-info}
       # Any SMTP server works; with the bundled Stalwart (profile "mail") see docs/ops/email.md.

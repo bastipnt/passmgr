@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAllowedOrigins } from "./allowed-origins";
+import { parseAllowedOrigins, parseWebAuthnOrigins } from "./allowed-origins";
 
 describe("parseAllowedOrigins", () => {
   it("keeps exact origins from a comma-separated list", () => {
@@ -39,5 +39,50 @@ describe("parseAllowedOrigins", () => {
     "https://*.example.com",
   ])("refuses %s", (entry) => {
     expect(() => parseAllowedOrigins(entry, true)).toThrow(/not an origin/);
+  });
+});
+
+describe("parseWebAuthnOrigins", () => {
+  const web = new Set(["https://pass.example.com", "https://alt.example.org"]);
+  const chrome = `chrome-extension://${"a".repeat(32)}`;
+  const firefox = `moz-extension://${"b".repeat(64)}`;
+
+  it("gives each web origin its own host as rpId", () => {
+    expect(parseWebAuthnOrigins(web, undefined, undefined)).toEqual(
+      new Map([
+        ["https://pass.example.com", "pass.example.com"],
+        ["https://alt.example.org", "alt.example.org"],
+      ]),
+    );
+  });
+
+  it("gives the extension origins the configured rpId, by default the first web origin's host", () => {
+    const origins = parseWebAuthnOrigins(web, ` ${chrome}, ${firefox}/ `, undefined);
+    expect(origins.get(chrome)).toBe("pass.example.com");
+    expect(origins.get(firefox)).toBe("pass.example.com");
+
+    const alt = parseWebAuthnOrigins(web, chrome, " Alt.Example.org ");
+    expect(alt.get(chrome)).toBe("alt.example.org");
+    expect(alt.get("https://pass.example.com")).toBe("pass.example.com");
+  });
+
+  it("normalises an extension origin the way browsers send it", () => {
+    const upper = `CHROME-EXTENSION://${"A".repeat(32)}`;
+    expect(parseWebAuthnOrigins(web, upper, undefined).has(chrome)).toBe(true);
+  });
+
+  it("refuses an rpId that isn't the host of a web origin", () => {
+    expect(() => parseWebAuthnOrigins(web, chrome, "evil.example")).toThrow(/EXTENSION_RP_ID/);
+    expect(() => parseWebAuthnOrigins(web, chrome, "example.com")).toThrow(/EXTENSION_RP_ID/);
+  });
+
+  it.each([
+    "https://pass.example.com",
+    `chrome-extension://${"a".repeat(32)}/popup.html`,
+    "safari-web-extension://abc",
+    "chrome-extension://",
+    "moz-extension://a.b",
+  ])("refuses %s as an extension origin", (entry) => {
+    expect(() => parseWebAuthnOrigins(web, entry, undefined)).toThrow(/EXTENSION_ORIGINS/);
   });
 });

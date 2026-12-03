@@ -33,7 +33,7 @@ import { b64ToBytes, bytesToB64, opaqueConfig, opaqueServer, serverKey } from ".
 import { router } from "../trpc";
 import { recordAccountEvent } from "../user/account-events";
 import { accountDisabledError, isUserDisabled } from "../user/disabled";
-import { allowedOrigins } from "../util/allowed-origins";
+import { webAuthnOrigins } from "../util/allowed-origins";
 import {
   claimLoginAttempt,
   countSecondFactorAttempt,
@@ -421,7 +421,7 @@ export const loginRouter = router({
           algorithm: credential.algorithm,
           signCount: credential.signCount,
         },
-        { challenge, allowedOrigins },
+        { challenge, origins: webAuthnOrigins },
       );
       if (!verified.ok) denyDeviceLogin(log, "finishDeviceLogin", verified.reason);
       if (await isLoginRevoked(userId, attempt.startedAt))

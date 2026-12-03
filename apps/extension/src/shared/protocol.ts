@@ -1,4 +1,5 @@
 import type { LoginError, SessionMode, UnlockError } from "@repo/client";
+import type { DeviceAssertion } from "@repo/crypto";
 import { MAX_FIELD_LENGTH } from "@repo/schema";
 import type { LoginBundle, ProfileMode } from "@repo/store";
 
@@ -18,10 +19,15 @@ export type VaultStatus = {
   profiles: ProfileSummary[];
   /** The active profile has a biometric enrollment (Touch ID unlock). */
   biometric?: true;
+  /** Its credential also signs in to the server (device login), so a Touch ID unlock syncs. */
+  biometricLogin?: true;
 };
 
-/** What the WebAuthn prompt of a profile's biometric unlock needs; neither opens anything alone. */
-export type BiometricPrompt = { credentialId: string; prfSalt: string };
+/**
+ * What the WebAuthn prompt of a profile's biometric unlock needs; none of it opens anything alone.
+ * `challenge` (base64): the device login the host started, for the assertion to sign.
+ */
+export type BiometricPrompt = { credentialId: string; prfSalt: string; challenge?: string };
 
 /**
  * Why a sign-in or unlock didn't open the vault. `second_factor_required`: the account asks for a
@@ -103,8 +109,21 @@ export type PopupRequest =
   | { type: "savePending"; recordId?: string }
   | { type: "dismissPending" }
   | { type: "biometricPrompt"; profileId: string }
-  | { type: "biometricUnlock"; profileId: string; prfOutput: string }
-  | { type: "enrollBiometric"; credentialId: string; prfSalt: string; prfOutput: string }
+  | {
+      type: "biometricUnlock";
+      profileId: string;
+      prfOutput: string;
+      assertion?: DeviceAssertion;
+      secondFactorCode?: string;
+    }
+  | {
+      type: "enrollBiometric";
+      credentialId: string;
+      prfSalt: string;
+      prfOutput: string;
+      publicKey?: string;
+      algorithm?: number;
+    }
   | { type: "removeBiometric" };
 
 export type PopupReply = {
@@ -163,6 +182,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 const isString = (value: unknown) => typeof value === "string";
 const isOptionalString = (value: unknown) => value === undefined || isString(value);
+const isOptionalNumber = (value: unknown) => value === undefined || Number.isInteger(value);
+const ASSERTION_FIELDS = ["authenticatorData", "clientDataJSON", "signature"];
+const isOptionalAssertion = (value: unknown) =>
+  value === undefined ||
+  (isRecord(value) &&
+    Object.keys(value).length === ASSERTION_FIELDS.length &&
+    ASSERTION_FIELDS.every((key) => isString(value[key])));
 const PURPOSES = new Set<unknown>([
   "fill",
   "copyUsername",
@@ -190,8 +216,19 @@ const POPUP_REQUEST_FIELDS: Record<PopupRequest["type"], FieldChecks> = {
   dismissPending: {},
   biometricPrompt: { profileId: isString },
   // The PRF output (base64) opens the account key: it goes from the prompting page to the host only.
-  biometricUnlock: { profileId: isString, prfOutput: isString },
-  enrollBiometric: { credentialId: isString, prfSalt: isString, prfOutput: isString },
+  biometricUnlock: {
+    profileId: isString,
+    prfOutput: isString,
+    assertion: isOptionalAssertion,
+    secondFactorCode: isOptionalString,
+  },
+  enrollBiometric: {
+    credentialId: isString,
+    prfSalt: isString,
+    prfOutput: isString,
+    publicKey: isOptionalString,
+    algorithm: isOptionalNumber,
+  },
   removeBiometric: {},
 };
 

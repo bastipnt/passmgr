@@ -1,9 +1,10 @@
 import { Button } from "@repo/ui/components/Button";
-import { FieldError } from "@repo/ui/components/Field";
+import { Field, FieldError, FieldLabel } from "@repo/ui/components/Field";
+import { Input } from "@repo/ui/components/Input";
 import { logError } from "@repo/util";
 import { ArrowLeftIcon, FingerprintPatternIcon } from "lucide-react";
-import { useState } from "react";
-import type { PopupReply, VaultStatus } from "../shared/protocol";
+import { useId, useState } from "react";
+import type { PopupReply, SignInError, VaultStatus } from "../shared/protocol";
 import {
   type BiometricAction,
   enrollWithBiometric,
@@ -13,6 +14,7 @@ import {
 } from "./biometric";
 import { IconButton } from "./IconButton";
 import type { Send } from "./Popup";
+import { asksForCode, SIGN_IN_ERRORS } from "./sign-in-errors";
 
 const UNLOCK_FAILED = "Touch ID didn't unlock. Try again or use your password.";
 const ENROLL_FAILED = "Touch ID couldn't be set up. Try again.";
@@ -21,8 +23,14 @@ function activeLabel(status: VaultStatus) {
   return status.profiles.find((profile) => profile.profileId === status.activeProfileId)?.label;
 }
 
-/** Runs one biometric action from a click; `ok` decides whether its reply did it. */
-function useBiometricRun(failed: string) {
+/**
+ * Runs one biometric action from a click; `ok` decides whether its reply did it. A device login
+ * that wants a two-factor code goes to `onSecondFactor` (the code field), not the error.
+ */
+function useBiometricRun(
+  failed: string,
+  onSecondFactor?: (error: SignInError | undefined) => void,
+) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   async function run(
@@ -32,14 +40,17 @@ function useBiometricRun(failed: string) {
     setBusy(true);
     setError(undefined);
     let done = false;
+    let codeError: SignInError | undefined;
     try {
       const reply = await action();
       done = reply !== undefined && !reply.error && ok(reply);
+      if (asksForCode(reply?.error)) codeError = reply?.error;
     } catch (e) {
       logError("Biometric prompt failed", e);
     }
     setBusy(false);
-    if (!done) setError(failed);
+    onSecondFactor?.(codeError);
+    if (!done && !codeError) setError(failed);
     return done;
   }
   return { busy, error, run };
@@ -48,15 +59,28 @@ function useBiometricRun(failed: string) {
 const unlocked = (reply: PopupReply) => reply.status.unlocked;
 const enrolled = (reply: PopupReply) => reply.status.biometric === true;
 
-/** The locked popup's Touch ID unlock of a profile; on Firefox it opens the popout window. */
-export function BiometricUnlockButton({ profileId, send }: { profileId: string; send: Send }) {
-  const { busy, error, run } = useBiometricRun(UNLOCK_FAILED);
+/**
+ * The locked popup's Touch ID unlock of a profile; on Firefox it opens the popout window.
+ * `secondFactorCode`: the form's code, for a device login that asks for one.
+ */
+export function BiometricUnlockButton({
+  profileId,
+  send,
+  secondFactorCode,
+  onSecondFactor,
+}: {
+  profileId: string;
+  send: Send;
+  secondFactorCode?: string;
+  onSecondFactor?: (error: SignInError | undefined) => void;
+}) {
+  const { busy, error, run } = useBiometricRun(UNLOCK_FAILED, onSecondFactor);
   function unlock() {
     if (promptsInWindow()) {
       void openPromptWindow({ kind: "unlock", profileId });
       return;
     }
-    void run(() => unlockWithBiometric(send, profileId), unlocked);
+    void run(() => unlockWithBiometric(send, profileId, secondFactorCode), unlocked);
   }
   return (
     <>
@@ -96,8 +120,9 @@ export function BiometricView({
       {status.biometric ? (
         <>
           <p className="text-sm">
-            Touch ID unlocks this profile in the extension. Without a server session until you
-            unlock with your password.
+            {status.biometricLogin
+              ? "Touch ID unlocks this profile in the extension and signs in to the server."
+              : "Touch ID unlocks this profile in the extension. Without a server session until you unlock with your password."}
           </p>
           <Button
             type="button"
@@ -134,11 +159,20 @@ export function BiometricWindow({
   send: Send;
 }) {
   const enroll = action.kind === "enroll";
-  const { busy, error, run } = useBiometricRun(enroll ? ENROLL_FAILED : UNLOCK_FAILED);
+  const codeId = useId();
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<SignInError>();
+  const { busy, error, run } = useBiometricRun(enroll ? ENROLL_FAILED : UNLOCK_FAILED, (e) => {
+    setCodeError(e);
+    if (e === "second_factor_invalid") setCode("");
+  });
   async function start() {
     const done = enroll
       ? await run(() => enrollWithBiometric(send, activeLabel(status) ?? "passmgr"), enrolled)
-      : await run(() => unlockWithBiometric(send, action.profileId), unlocked);
+      : await run(
+          () => unlockWithBiometric(send, action.profileId, code.trim() || undefined),
+          unlocked,
+        );
     if (done) window.close();
   }
   return (
@@ -147,11 +181,26 @@ export function BiometricWindow({
       {enroll && !status.unlocked ? (
         <p className="text-sm">Unlock passmgr first, then set up Touch ID.</p>
       ) : (
-        <Button type="button" disabled={busy} onClick={() => void start()}>
-          <FingerprintPatternIcon />
-          {enroll ? "Set up Touch ID" : "Unlock with Touch ID"}
-        </Button>
+        <>
+          {codeError && (
+            <Field>
+              <FieldLabel htmlFor={codeId}>Two-factor code</FieldLabel>
+              <Input
+                id={codeId}
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                autoComplete="one-time-code"
+                autoFocus
+              />
+            </Field>
+          )}
+          <Button type="button" disabled={busy} onClick={() => void start()}>
+            <FingerprintPatternIcon />
+            {enroll ? "Set up Touch ID" : "Unlock with Touch ID"}
+          </Button>
+        </>
       )}
+      {codeError && <FieldError variant="box">{SIGN_IN_ERRORS[codeError]}</FieldError>}
       {error && <FieldError variant="box">{error}</FieldError>}
     </main>
   );
