@@ -41,9 +41,8 @@ Served on their own listener, `OPS_PORT` (default 3001), never on `PORT`, which 
 
 ## Env vars
 
-`.env` in this directory is committed, with the `OPAQUE_*` secrets encrypted by [dotenvx](https://dotenvx.com).
-`pnpm dev` decrypts them with `.env.keys` (gitignored, ask a teammate for it). Edit a secret with
-`pnpm exec dotenvx set KEY value`. Details: `CLAUDE.md` in this directory.
+`.env` in this directory is git-ignored: `pnpm setup:env` (repo root) creates it from `.env.example` with fresh dev
+secrets; Bun loads it. Details: `CLAUDE.md` in this directory.
 
 | Var                   | Purpose                                                                                                                     |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------- |

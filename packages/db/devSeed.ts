@@ -1,7 +1,6 @@
-import { config } from "@dotenvx/dotenvx";
+import { config } from "dotenv";
 
-// Load the server env (DATABASE_URL, OPAQUE_* vars). dotenvx decrypts the encrypted
-// secrets with apps/server/.env.keys.
+// The server env: DATABASE_URL and the OPAQUE_* / SERVER_DATA_KEY secrets.
 config({ path: "../../apps/server/.env", quiet: true });
 
 import {

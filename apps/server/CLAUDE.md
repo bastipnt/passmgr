@@ -93,15 +93,12 @@ revoke log only.
 
 ## Environment Variables
 
-Server (`apps/server/.env`, committed): dev config, with the `OPAQUE_*` secrets encrypted by
-[dotenvx](https://dotenvx.com). `dev` / `invite` run under `dotenvx run`, which decrypts them with
-`apps/server/.env.keys` (gitignored; get it from a teammate, or regenerate: delete `.env.keys`, put fresh values from
-`scripts/opaque-cf-bootstrap.ts` in `.env`, `pnpm exec dotenvx encrypt -k "OPAQUE_*"`, then `pnpm db:reset:hard`, since
-new OPAQUE keys invalidate every registration). Instead of the file, `DOTENV_PRIVATE_KEY` in the env works too. Change a secret with
-`pnpm exec dotenvx set KEY value`; add a plain value by editing `.env`. Tests don't need the key (`global-setup.ts`
-sets the secrets). Production uses `.env.production` on the deploy host, not this file:
-never reuse the dev `OPAQUE_*` values (or `.env.keys`) there, since anyone who has had the dev key can decrypt them;
-generate fresh ones.
+Server (`apps/server/.env`, git-ignored): dev config, loaded by Bun (`dev`, `admin`, `invite`) and by `@repo/db`.
+`pnpm setup:env` (`scripts/setup-env.ts`) creates it from `.env.example` with fresh `OPAQUE_*` / `SERVER_DATA_KEY`
+values; it refuses to overwrite an existing `.env`. New OPAQUE secrets invalidate every dev registration:
+`pnpm db:reset:hard && pnpm db:seed`. A new variable goes into `.env.example` too (`src/env-example.test.ts` fails
+when they differ). Tests don't need the file (`global-setup.ts` sets the secrets). Production uses `.env.production`
+on the deploy host, not this file: never reuse the dev secrets there; generate fresh ones.
 
 Startup fails on a bad config: `src/env.ts` (`serverEnv`, one Zod schema, imported first by `server.ts` / `opaque.ts`)
 validates the OPAQUE secrets, `PREFIX`, `TRUST_PROXY`, `CORS_ORIGIN` and `EXTENSION_ORIGINS` (parsed by `util/allowed-origins.ts`) and

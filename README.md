@@ -94,6 +94,9 @@ You need: Node 18+, pnpm 10, Docker (for Postgres + Redis), and optionally Bun (
 ```bash
 pnpm install
 
+# Create apps/server/.env (git-ignored) from .env.example, with fresh dev secrets
+pnpm setup:env
+
 # Start Postgres + Redis + Mailpit (catches mail, UI on http://localhost:8025)
 pnpm db:up
 
@@ -106,8 +109,8 @@ pnpm dev
 
 ### Required env vars
 
-Server (`apps/server/.env`, committed; the `OPAQUE_*` secrets are encrypted with [dotenvx](https://dotenvx.com) and
-need `apps/server/.env.keys`, which is gitignored, see `apps/server/CLAUDE.md`):
+Server (`apps/server/.env`, git-ignored; `pnpm setup:env` creates it from `apps/server/.env.example`, which lists
+every variable, see `apps/server/CLAUDE.md`):
 
 | Var                   | Notes                                                                              |
 | --------------------- | ---------------------------------------------------------------------------------- |

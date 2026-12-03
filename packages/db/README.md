@@ -22,13 +22,8 @@ The server never sees plaintext for:
 
 ## Env
 
-Create `.env` in this directory:
-
-```
-DATABASE_URL=postgres://...
-```
-
-(Same value as `apps/server/.env`'s `DATABASE_URL`.)
+`DATABASE_URL` comes from `apps/server/.env` (`index.ts`, `drizzle.config.ts`, `devSeed.ts`); this package has no `.env`
+of its own.
 
 ## Commands
 

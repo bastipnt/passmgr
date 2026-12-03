@@ -37,7 +37,7 @@ openssl rand -hex 32                             # POSTGRES_PASSWORD, POSTGRES_A
 ```
 
 **Never rotate the `OPAQUE_*` values**: losing or changing any of them invalidates every account. Never reuse the
-dev values from `apps/server/.env`.
+dev values from your local `apps/server/.env`.
 
 **3. Fill in `.env.production`**
 
