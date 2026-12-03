@@ -504,6 +504,81 @@ describe("save and update a captured login", () => {
     expect(reply.saved).toBe(false);
   });
 
+  describe("a login captured without a username (a change-password form)", () => {
+    const noName = (fields: Partial<{ origin: string; password: string }> = {}) =>
+      login({ username: "", ...fields });
+    const mailLogin = (recordId: string, fields: Record<string, unknown>) =>
+      record(recordId, {
+        type: "login",
+        password: "old",
+        websites: [{ value: "https://mail.example.com" }],
+        ...fields,
+      });
+    const SECOND = mailLogin("mail2", { title: "Alt mail", username: "you" });
+
+    it("offers the update of the one writable login of the origin, whatever its username", async () => {
+      const { handle } = await unlocked();
+      expect((await handle({ type: "saveOffer", login: noName() })).saveOffer).toEqual({
+        kind: "update",
+        recordId: "mail",
+        title: "Mail",
+      });
+    });
+
+    it("asks which one when several writable logins match the origin, read-only ones left out", async () => {
+      const { deps, handle } = await unlocked();
+      const readOnly = mailLogin("shared", { title: "Shared", vaultId: "readonly" });
+      vi.mocked(deps.records).mockResolvedValue([...RECORDS, SECOND, readOnly]);
+      expect((await handle({ type: "saveOffer", login: noName() })).saveOffer).toEqual({
+        kind: "choose",
+        logins: [
+          { recordId: "mail2", title: "Alt mail", username: "you" },
+          { recordId: "mail", title: "Mail", username: "me" },
+        ],
+      });
+    });
+
+    it("offers the one writable login when the others are read-only", async () => {
+      const { deps, handle } = await unlocked();
+      const readOnly = mailLogin("shared", { title: "Shared", vaultId: "readonly" });
+      vi.mocked(deps.records).mockResolvedValue([...RECORDS, readOnly]);
+      expect((await handle({ type: "saveOffer", login: noName() })).saveOffer).toMatchObject({
+        kind: "update",
+        recordId: "mail",
+      });
+    });
+
+    it("offers nothing when a login of the origin holds that password already", async () => {
+      const { deps, handle } = await unlocked();
+      vi.mocked(deps.records).mockResolvedValue([...RECORDS, SECOND]);
+      const reply = await handle({ type: "saveOffer", login: noName({ password: "pw1" }) });
+      expect(reply.saveOffer).toBeUndefined();
+    });
+
+    it("offers a new login where none matches the origin", async () => {
+      const { handle } = await unlocked();
+      const other = noName({ origin: "https://other.example.com" });
+      expect((await handle({ type: "saveOffer", login: other })).saveOffer).toEqual({
+        kind: "save",
+      });
+    });
+
+    it("updates the login picked among those offered, and nothing else", async () => {
+      const { deps, handle } = await unlocked();
+      vi.mocked(deps.records).mockResolvedValue([...RECORDS, SECOND]);
+      for (const recordId of [undefined, "bank"])
+        expect((await handle({ type: "saveLogin", login: noName(), recordId })).saved).toBe(false);
+      expect(deps.updateRecord).not.toHaveBeenCalled();
+      expect(deps.createRecord).not.toHaveBeenCalled();
+
+      const reply = await handle({ type: "saveLogin", login: noName(), recordId: "mail2" });
+      expect(reply.saved).toBe(true);
+      const [updated, data] = vi.mocked(deps.updateRecord).mock.calls[0]!;
+      expect(updated.recordId).toBe("mail2");
+      expect(data).toMatchObject({ username: "you", password: "new-pw" });
+    });
+  });
+
   describe("biometric unlock", () => {
     const PRF = "BwcH"; // bytes 7, 7, 7
 

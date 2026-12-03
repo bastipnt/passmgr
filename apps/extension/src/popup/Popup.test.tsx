@@ -593,6 +593,30 @@ describe("captured login", () => {
     expect(section()).toBeNull();
   });
 
+  it("asks which login to update when several match the captured one", async () => {
+    pending = {
+      kind: "choose",
+      logins: [
+        { recordId: "alt", title: "Alt mail" },
+        { recordId: "mail", title: "Mail", username: "me" },
+      ],
+      host: "example.com",
+      username: "",
+    };
+    await render();
+    const section = container.querySelector<HTMLElement>("section[aria-label='Captured login']")!;
+    expect(section.textContent).toContain("Update the password of which login for example.com?");
+    expect(button("Update", section).disabled).toBe(true);
+
+    const select = section.querySelector("select")!;
+    await act(async () => {
+      select.value = "alt";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click(button("Update", section));
+    expect(requests.at(-1)).toEqual({ type: "savePending", recordId: "alt" });
+  });
+
   it("shows nothing when no login waits", async () => {
     await render();
     expect(container.querySelector("section[aria-label='Captured login']")).toBeNull();

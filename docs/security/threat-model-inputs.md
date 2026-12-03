@@ -223,12 +223,15 @@ offers to save or update it (`apps/extension/CLAUDE.md`, Save prompt):
   https; the port is not compared): a tab that moved to another site within the 5 min gets no prompt and no token.
   A login submitted in a frame of another site gets no in-page prompt, only the popup's offer behind the badge, so
   a page that frames another site's login form can't clickjack its save or
-  update. An update is offered only for a
-  login saved for exactly that origin with exactly that username, in a vault the user can write; anything else is a
-  new login. Nothing is written without the user's click in the prompt (an extension frame the page can't script)
-  or the popup.
-- **No password goes back.** The prompt and the popup get the host, the username and the matching login's title;
-  a content script gets only the prompt's token.
+  update. A sibling host (`app.example.com` after `login.example.com`) gets no prompt either: without the public
+  suffix list it can't be told from a stranger on a shared hosting domain (`bob.github.io` after `alice.github.io`).
+  An update is offered only for a login saved for exactly that origin with exactly that username, in a vault the user
+  can write; a login captured without a username updates the origin's one writable login, or the user picks one of
+  several; anything else is a new login. Nothing is written without the user's click in the prompt (an extension frame
+  the page can't script) or the popup.
+- **No password goes back.** The prompt and the popup get the host, the username and the matching login's title
+  (or, for a choice, the titles and usernames of the origin's writable logins); a content script gets only the
+  prompt's token.
 - **What a page can do.** It can submit made-up credentials (only the user's own, trusted events count, but a page
   can lure a click) to put an offer on screen, replacing a waiting one; and see that a prompt appeared. A save
   counts only under the inline menu's clickjacking checks (500 ms on screen, IntersectionObserver v2 on Chrome,

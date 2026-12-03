@@ -11,7 +11,7 @@ import type {
   VaultStatus,
 } from "../shared/protocol";
 import { listLogins, loginCredentials, loginTotp } from "./logins";
-import { newLoginData, saveOffer, updatedLoginData } from "./save-login";
+import { newLoginData, offersUpdateOf, saveOffer, updatedLoginData } from "./save-login";
 
 /** What the vault host's React tree (`VaultHost`) gives the request handler. */
 export type HostDeps = {
@@ -107,7 +107,7 @@ export function createHostApi(deps: HostDeps) {
 
   /**
    * Saves the login as offered now, and only if that is what the user saw: the update of
-   * `recordId`, or a new login without one.
+   * `recordId` (offered, or picked from the offer's choice), or a new login without one.
    */
   async function saveLogin(login: OriginLogin, recordId: string | undefined): Promise<boolean> {
     const offer = await offerFor(login);
@@ -116,7 +116,7 @@ export function createHostApi(deps: HostDeps) {
         await deps.createRecord(newLoginData(login));
         return true;
       }
-      if (offer?.kind !== "update" || offer.recordId !== recordId) return false;
+      if (!offersUpdateOf(offer, recordId)) return false;
       const record = (await deps.records()).find((own) => own.recordId === recordId);
       const data = record && updatedLoginData(record, login.password);
       if (!record || !data) return false;

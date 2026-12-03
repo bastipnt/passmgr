@@ -101,6 +101,7 @@ describe("onCapturedSite", () => {
     ["a domain above it", "https://login.example.com", "https://example.com", true],
     ["https after http", "http://example.com", "https://example.com", true],
     ["a sibling host", "https://login.example.com", "https://app.example.com", false],
+    ["a sibling on a hosting domain", "https://alice.github.io", "https://bob.github.io", false],
     ["another site", "https://example.com", "https://evil.test", false],
     ["a lookalike suffix", "https://example.com", "https://notexample.com", false],
     ["http after https", "https://example.com", "http://example.com", false],

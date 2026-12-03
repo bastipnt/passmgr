@@ -1035,6 +1035,32 @@ describe("save and update a captured login", () => {
     expect(env.session.has("pendingLogin")).toBe(false);
   });
 
+  it("passes a choice of logins to the prompt and saves the one picked", async () => {
+    await unlock();
+    const noName = { username: "", password: "new-pw" };
+    host.state.offer = {
+      kind: "choose",
+      logins: [
+        { recordId: "alt", title: "Alt mail", username: "you" },
+        { recordId: "exact", title: "Mail", username: "me" },
+      ],
+    };
+    await background.captured(FRAME, noName);
+
+    expect(await background.handleSave({ type: "offer", token: "token-1" }, from(7))).toEqual({
+      state: "open",
+      offer: { ...host.state.offer, host: "mail.example.com", username: "" },
+    });
+    expect(
+      await background.handleSave({ type: "save", token: "token-1", recordId: "alt" }, from(7)),
+    ).toEqual({ state: "saved" });
+    expect(host.calls.at(-1)).toEqual({
+      type: "saveLogin",
+      login: { origin: FRAME.origin, ...noName },
+      recordId: "alt",
+    });
+  });
+
   it("saves nothing when the top frame's content script didn't see the prompt shown long enough", async () => {
     await unlock();
     await background.captured(FRAME, LOGIN);

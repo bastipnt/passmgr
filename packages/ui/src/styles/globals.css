@@ -11,6 +11,7 @@
 @source "../../../apps/extension/src/popup/**/*.{ts,tsx,html}";
 @source "../../../apps/extension/src/menu/**/*.{ts,tsx,html}";
 @source "../../../apps/extension/src/save/**/*.{ts,tsx,html}";
+@source "../../../apps/extension/src/shared/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
 
 /*

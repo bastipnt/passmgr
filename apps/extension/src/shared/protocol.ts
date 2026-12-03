@@ -73,11 +73,18 @@ export type CapturedLogin = { username: string; password: string };
 /** A captured login with the origin of the frame the browser reported for it (never the page's word). */
 export type OriginLogin = CapturedLogin & { origin: string };
 
+/** A login the user can pick for an update: never its password. */
+export type SaveChoice = { recordId: string; title: string; username?: string };
+
 /**
  * What the save prompt offers for a captured login: a new login for the frame's origin, or the new
- * password for a login saved for exactly that origin with that username.
+ * password for a login saved for exactly that origin with that username. A login captured without
+ * a username (a change-password form) updates the origin's one writable login, or asks which (`choose`).
  */
-export type SaveOffer = { kind: "save" } | { kind: "update"; recordId: string; title: string };
+export type SaveOffer =
+  | { kind: "save" }
+  | { kind: "update"; recordId: string; title: string }
+  | { kind: "choose"; logins: SaveChoice[] };
 
 /** A save offer as the popup and the save prompt show it: never the password. */
 export type SaveOfferView = SaveOffer & { host: string; username: string };

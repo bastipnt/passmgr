@@ -1,6 +1,7 @@
 import { Button } from "@repo/ui/components/Button";
 import { Spinner } from "@repo/ui/components/Spinner";
 import { type MouseEvent, useEffect, useState } from "react";
+import { LoginChoice } from "../shared/LoginChoice";
 import {
   askFrameOwnerToClose,
   SAVE_PROMPT_CLOSE,
@@ -8,7 +9,7 @@ import {
   type SaveReply,
   type SaveRequest,
 } from "../shared/protocol";
-import { offerQuestion } from "../shared/save-offer";
+import { offerAction, offerQuestion, offerRecordId } from "../shared/save-offer";
 import { browserVisibility, useVisibleClick, type VisibilityDeps } from "../shared/visible-click";
 
 type Send = (request: SaveRequest) => Promise<SaveReply | undefined>;
@@ -40,6 +41,7 @@ export function SavePrompt({
   const [reply, setReply] = useState<SaveReply | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [chosen, setChosen] = useState("");
   const shownLongEnough = useVisibleClick(reply, visibility);
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function SavePrompt({
       (answer) => {
         if (stale) return;
         if (!answer || answer.state === "gone") return closePrompt();
+        setChosen("");
         setReply(answer);
       },
       () => {
@@ -61,13 +64,13 @@ export function SavePrompt({
 
   async function save(event: MouseEvent, offer: SaveOfferView) {
     if (!isRealClick(event) || !shownLongEnough()) return;
+    const recordId = offerRecordId(offer, chosen);
+    if (offer.kind === "choose" && !recordId) return;
     setBusy(true);
     setNotice(null);
-    const answer = await send({
-      type: "save",
-      token,
-      ...(offer.kind === "update" && { recordId: offer.recordId }),
-    }).catch(() => undefined);
+    const answer = await send({ type: "save", token, ...(recordId && { recordId }) }).catch(
+      () => undefined,
+    );
     setBusy(false);
     if (answer?.state === "saved") return setReply(answer);
     if (answer?.state === "gone") return closePrompt();
@@ -111,16 +114,19 @@ export function SavePrompt({
       )}
       <p className="break-words">{offerQuestion(offer)}</p>
       <div className="flex justify-end gap-2">
+        {offer.kind === "choose" && (
+          <LoginChoice logins={offer.logins} value={chosen} onChange={setChosen} />
+        )}
         <Button type="button" variant="outline" size="sm" onClick={(event) => void dismiss(event)}>
           Not now
         </Button>
         <Button
           type="button"
           size="sm"
-          disabled={busy}
+          disabled={busy || (offer.kind === "choose" && chosen === "")}
           onClick={(event) => void save(event, offer)}
         >
-          {offer.kind === "update" ? "Update" : "Save"}
+          {offerAction(offer)}
         </Button>
       </div>
     </main>

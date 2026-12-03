@@ -157,7 +157,7 @@ Unlock only: no device login, so no server session (see docs/architecture/auth.m
   Spinner, TotpRing, Tooltip behind `IconButton`) and `@repo/ui/styles/globals.css`, as the web app: no
   CSS of its own, fonts (DM Sans, Bricolage Grotesque, JetBrains Mono) bundled by that stylesheet. Only the pages build
   runs `@tailwindcss/vite` (the content script stays CSS-free); `globals.css` `@source`s `popup/`, so a new
-  directory with classes needs one too (`menu/` and `save/` have one).
+  directory with classes needs one too (`menu/`, `save/` and `shared/` have one).
   `main.tsx` mounts `ThemeProvider` and `applyStoredAccent` on the extension's own localStorage. Size (360 px
   wide, at most 560 px tall) is set on `body` in `popup/index.html`. Avoid `@repo/ui` components that need `wouter`:
   the popup has no router.
@@ -242,23 +242,27 @@ Unlock only: no device login, so no server session (see docs/architecture/auth.m
 - **Offer.** The host decides (`host/save-login.ts` `saveOffer`): nothing when a login saved for exactly the frame's
   origin (`loginMatchesOrigin`) with exactly that username has that password; the update of such a login in a
   vault the user can write; nothing when the only matches are read-only; else a new login for the origin (titled
-  by its host, `newLoginValues`) in the personal vault. A covering domain never gets an update. The popup and the
-  prompt get the offer (`SaveOfferView`: kind, title, host, username), never the password. Saving goes through the
-  host (`saveLogin`), which recomputes the offer and writes only what the user saw (the update of that `recordId`,
-  or a new login without one); a save restarts the auto-lock, an offer doesn't.
+  by its host, `newLoginValues`) in the personal vault. A login captured without a username (a change-password
+  form that has no username field) matches every login of the origin: the update of the one writable match, or,
+  with several, a choice (`choose`: their titles and usernames, `LoginChoice`; Update stays off until one is
+  picked). A covering domain never gets an update. The popup and the prompt get the offer (`SaveOfferView`: kind,
+  title or choice, host, username), never a password. Saving goes through the host (`saveLogin`), which recomputes
+  the offer and writes only what the user saw (the update of that `recordId`, offered or picked from the choice,
+  `offersUpdateOf`, or a new login without one); a save restarts the auto-lock, an offer doesn't.
 - **In-page prompt.** Unlocked, the background tells the tab's top frame to ask (`SavePromptMessage`, no token:
   that frame may show another site by then). A sign-in usually navigates, so the top frame of every page also asks
   once on load (`savePromptCheck`: the pending login of its tab, unlocked only). The token goes only to a top page
   on the site of both the capturing frame and the top page it was captured on (`onCapturedSite` with each: the
-  same host or one covering the other, never http after https; not a sibling host, which needs the public suffix
-  list) and none when the browser didn't report the captured top page. A login submitted in a frame of another
-  site (an SSO iframe, or a page framing another site's form to clickjack the prompt) gets no in-page prompt at
-  all; it and any login elsewhere wait for the popup. The content
-  script (`content/save-prompt.ts`) frames `save/index.html#<token>` in the top right, styled as the menu
-  (`content/frame.ts`). The page asks the background for its offer by the token (`SaveRequest`, accepted only from
-  the save page in the same tab and bound frame), saves (after the checks in Inline menu, Clickjacking) or
-  dismisses on a trusted click, and closes with a `postMessage` (`SAVE_PROMPT_CLOSE`) taken only from its own
-  window.
+  same host or one covering the other, never http after https; not a sibling host) and none when the browser
+  didn't report the captured top page. A sign-in on `login.example.com` that lands on `app.example.com` gets the
+  popup's offer only, by decision: telling siblings of one site from strangers on a hosting domain (`alice.github.io`,
+  `bob.github.io`) needs the public suffix list, a dependency (`tldts`) and its updates that this one prompt doesn't
+  justify. A login submitted in a frame of another site (an SSO iframe, or a page framing another site's form to
+  clickjack the prompt) gets no in-page prompt at all; it and any login elsewhere wait for the popup. The content script
+  (`content/save-prompt.ts`) frames `save/index.html#<token>` in the top right, styled as the menu (`content/frame.ts`).
+  The page asks the background for its offer by the token (`SaveRequest`, accepted only from the save page in the same
+  tab and bound frame), saves (after the checks in Inline menu, Clickjacking) or dismisses on a trusted click, and
+  closes with a `postMessage` (`SAVE_PROMPT_CLOSE`) taken only from its own window.
 
 ## E2E tests
 

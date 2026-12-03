@@ -1,7 +1,8 @@
 import { Button } from "@repo/ui/components/Button";
 import { useEffect, useState } from "react";
+import { LoginChoice } from "../shared/LoginChoice";
 import type { SaveOfferView } from "../shared/protocol";
-import { offerQuestion } from "../shared/save-offer";
+import { offerAction, offerQuestion, offerRecordId } from "../shared/save-offer";
 import type { Send } from "./Popup";
 
 /**
@@ -11,6 +12,7 @@ import type { Send } from "./Popup";
 export function PendingLogin({ send }: { send: Send }) {
   const [offer, setOffer] = useState<SaveOfferView | null>(null);
   const [failed, setFailed] = useState(false);
+  const [chosen, setChosen] = useState("");
 
   useEffect(() => {
     let stale = false;
@@ -25,10 +27,9 @@ export function PendingLogin({ send }: { send: Send }) {
   if (!offer) return null;
 
   async function save(shown: SaveOfferView) {
-    const reply = await send({
-      type: "savePending",
-      ...(shown.kind === "update" && { recordId: shown.recordId }),
-    });
+    const recordId = offerRecordId(shown, chosen);
+    if (shown.kind === "choose" && !recordId) return;
+    const reply = await send({ type: "savePending", ...(recordId && { recordId }) });
     if (reply?.saved) return setOffer(null);
     setFailed(true);
   }
@@ -50,11 +51,19 @@ export function PendingLogin({ send }: { send: Send }) {
         </p>
       )}
       <div className="flex justify-end gap-2">
+        {offer.kind === "choose" && (
+          <LoginChoice logins={offer.logins} value={chosen} onChange={setChosen} />
+        )}
         <Button type="button" variant="outline" size="sm" onClick={dismiss}>
           Not now
         </Button>
-        <Button type="button" size="sm" onClick={() => void save(offer)}>
-          {offer.kind === "update" ? "Update" : "Save"}
+        <Button
+          type="button"
+          size="sm"
+          disabled={offer.kind === "choose" && chosen === ""}
+          onClick={() => void save(offer)}
+        >
+          {offerAction(offer)}
         </Button>
       </div>
     </section>

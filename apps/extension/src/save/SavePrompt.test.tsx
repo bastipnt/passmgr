@@ -26,6 +26,19 @@ const UPDATE: SaveReply = {
   },
 };
 
+const CHOOSE: SaveReply = {
+  state: "open",
+  offer: {
+    kind: "choose",
+    logins: [
+      { recordId: "alt", title: "Alt mail", username: "you" },
+      { recordId: "mail", title: "Mail", username: "me" },
+    ],
+    host: "mail.example.com",
+    username: "",
+  },
+};
+
 let requests: SaveRequest[];
 let offered: SaveReply;
 let saved: SaveReply;
@@ -80,10 +93,15 @@ async function settle() {
     });
 }
 
-async function render() {
+async function render(token = "tok") {
   act(() =>
     root.render(
-      <SavePrompt token="tok" send={send} isRealClick={() => realClick} visibility={visibility} />,
+      <SavePrompt
+        token={token}
+        send={send}
+        isRealClick={() => realClick}
+        visibility={visibility}
+      />,
     ),
   );
   await settle();
@@ -93,6 +111,13 @@ function button(name: string): HTMLButtonElement {
   const found = [...container.querySelectorAll("button")].find((el) => el.textContent === name);
   if (!found) throw new Error(`No button "${name}"`);
   return found;
+}
+
+async function choose(select: HTMLSelectElement, value: string) {
+  await act(async () => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 }
 
 /** `after`: how long the prompt was on screen; by default long enough to count. */
@@ -123,6 +148,37 @@ describe("save prompt", () => {
 
     await click(button("Update"));
     expect(requests.at(-1)).toEqual({ type: "save", token: "tok", recordId: "mail" });
+  });
+
+  it("asks which login to update when several match, and saves only once one is picked", async () => {
+    offered = CHOOSE;
+    await render();
+    expect(container.textContent).toContain(
+      "Update the password of which login for mail.example.com?",
+    );
+    const select = container.querySelector("select")!;
+    expect([...select.options].map((option) => option.textContent)).toEqual([
+      "Choose a login",
+      "Alt mail (you)",
+      "Mail (me)",
+    ]);
+    expect(button("Update").disabled).toBe(true);
+
+    await choose(select, "mail");
+    await click(button("Update"));
+    expect(requests.at(-1)).toEqual({ type: "save", token: "tok", recordId: "mail" });
+  });
+
+  it("drops the picked login when a new offer replaces the choice", async () => {
+    offered = CHOOSE;
+    await render();
+    await choose(container.querySelector("select")!, "mail");
+    expect(button("Update").disabled).toBe(false);
+
+    await render("tok2");
+    expect(requests.at(-1)).toEqual({ type: "offer", token: "tok2" });
+    expect(container.querySelector("select")!.value).toBe("");
+    expect(button("Update").disabled).toBe(true);
   });
 
   it("ignores a click the page made up", async () => {
