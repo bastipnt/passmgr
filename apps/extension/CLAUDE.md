@@ -23,6 +23,8 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
   `background/index.ts` (Chrome service worker) or `background/event-page.ts` (Firefox, hosts the vault itself).
 - The Chrome build fails when the service worker or a chunk it imports holds a dynamic `import()` or touches
   `document` (`serviceWorkerProblems`): keep React, SQLite and the client hooks out of `background/index.ts`.
+- Both variables below can go in a git-ignored `apps/extension/.env` (`.env.example`): `build` and `dev:browser` load it
+  with `node --env-file-if-exists`, and a variable set in the shell wins.
 - `EXTENSION_SERVER_URL`: the server's tRPC URL, absolute (default `http://localhost:3000/trpc`). It is built in
   (`import.meta.env.VITE_SERVER_URL`) and its origin is the one `host_permissions` entry: an extension page fetches
   from there without the server's CORS allowlist.

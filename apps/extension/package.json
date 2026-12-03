@@ -5,8 +5,8 @@
   "description": "passmgr browser extension (Manifest V3, Chrome and Firefox)",
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.ts",
-    "dev:browser": "node scripts/dev.ts",
+    "build": "node --env-file-if-exists=.env scripts/build.ts",
+    "dev:browser": "node --env-file-if-exists=.env scripts/dev.ts",
     "lint": "oxlint --type-aware",
     "typecheck": "tsc7 --noEmit",
     "test": "vitest run",
