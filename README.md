@@ -155,6 +155,7 @@ pnpm --filter mobile start
 - [apps/web/README.md](./apps/web/README.md)
 - [apps/mobile/README.md](./apps/mobile/README.md)
 - [apps/server/README.md](./apps/server/README.md)
+- [apps/extension/README.md](./apps/extension/README.md)
 
 ## Contributing
 
