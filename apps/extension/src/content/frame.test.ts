@@ -22,6 +22,10 @@ beforeEach(() => {
   vi.spyOn(frame, "getBoundingClientRect").mockReturnValue(RECT);
 });
 
+it("opens the extension frame credentialless, so a page's COEP doesn't refuse it", () => {
+  expect(frame.hasAttribute("credentialless")).toBe(true);
+});
+
 afterEach(() => {
   watch?.stop();
   watch = undefined;

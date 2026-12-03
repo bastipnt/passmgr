@@ -204,7 +204,8 @@ see docs/architecture/auth.md, Web biometric unlock and device login).
   (`use_dynamic_url`, what `runtime.getURL` returns for them; the manifest asks for Chrome 130, where it loads in
   iframes), so a page can't probe the fixed extension id for them; Firefox's origin is random per install. Chrome
   redirects the dynamic URL to the extension's own origin, so the background checks the sender URL against that
-  (`menuTabOf`), never against `runtime.getURL(ENTRY.menu)`. The decision and other managers:
+  (`menuTabOf`), never against `runtime.getURL(ENTRY.menu)`. A page with COEP refuses that redirect unless the iframe
+  is `credentialless` (`content/frame.ts` `extensionFrame`, as Bitwarden does). The decision and other managers:
   docs/security/threat-model-inputs.md.
 - **One click or confirm.** One click fills only a login with a website of the frame's exact origin (scheme, host,
   port: `loginMatchesOrigin`, `sameOrigin`) in a frame of the top page's origin. A covering domain (a login for
