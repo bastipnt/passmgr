@@ -36,7 +36,7 @@ test("the web content gets the keychain and database commands and nothing else",
   assert.notEqual(conf.app.withGlobalTauri, true);
 });
 
-test("the shell declares and handles exactly the granted commands, the web shell calls the keychain ones", () => {
+test("the shell declares and handles exactly the granted commands, the web shell and the store call them", () => {
   assert.deepEqual(
     quoted(read("../src-tauri/build.rs").match(/commands = &\[([^\]]*)\]/)[1]),
     COMMANDS,
@@ -55,6 +55,23 @@ test("the shell declares and handles exactly the granted commands, the web shell
     [...new Set([...web.matchAll(/invoke(?:<[^>]+>)?\("(\w+)"/g)].map((match) => match[1]))].sort(),
     KEYCHAIN_COMMANDS,
   );
+  const driver = read("../../../packages/store/src/drivers/ipc.ts");
+  assert.deepEqual(
+    [...new Set([...driver.matchAll(/\(this\.invoke, "(\w+)"/g)].map((match) => match[1]))].sort(),
+    DATABASE_COMMANDS,
+  );
+});
+
+test("the store's IPC driver tags blobs and big integers as the shell does", () => {
+  const rust = read("../src-tauri/src/databases.rs");
+  const driver = read("../../../packages/store/src/drivers/ipc.ts");
+  for (const tag of ["BLOB_TAG", "BIGINT_TAG"]) {
+    const value = (source, pattern) => source.match(pattern)?.[1];
+    assert.equal(
+      value(driver, new RegExp(`export const ${tag} = "([^"]+)";`)),
+      value(rust, new RegExp(`pub const ${tag}: &str = "([^"]+)";`)),
+    );
+  }
 });
 
 test("no filesystem or shell plugin is linked", () => {

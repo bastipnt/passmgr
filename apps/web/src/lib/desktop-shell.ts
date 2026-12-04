@@ -1,5 +1,6 @@
 import { isPrfSupported } from "@repo/crypto";
-import { type LoginBundleStorage, setLoginBundleStorage } from "@repo/store";
+import { type LoginBundleStorage, type OpenDatabase, setLoginBundleStorage } from "@repo/store";
+import { createIpcDriver } from "@repo/store/drivers/ipc";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 
@@ -23,6 +24,10 @@ export const desktopLoginBundleStorage: LoginBundleStorage = {
   load: (profileId) => invoke<string | null>("session_load", { profileId }),
   clear: (profileId) => invoke("session_clear", { profileId }),
 };
+
+/** The desktop app's native SQLite files (apps/desktop/CLAUDE.md, Databases): sqlocal could only keep
+ * them in memory on `tauri://`, which has no `SharedArrayBuffer`. */
+export const openDesktopDatabase: OpenDatabase = (name) => createIpcDriver(name, invoke);
 
 /** Before the first render: the session restore reads it on start. */
 export function installDesktopShell() {

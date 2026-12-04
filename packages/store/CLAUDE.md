@@ -18,6 +18,11 @@ sorted folder list, so `test/migrations.test.ts` pins the applied names: append 
 it can't isolate a proxied connection. Use `SqlDriver.transaction` (`Vault.transaction`).
 Filter pending versions with `isPending` (`tables.ts`), not `eq(records.syncState, "pending")`: SQLite only uses the
 partial index `records_pending_idx` when the query repeats its literal condition (`test/query-plans.test.ts`).
+Drivers: `src/drivers/web.ts` (sqlocal, OPFS), `native.ts` (expo-sqlite), `ipc.ts` (the desktop app's native
+SQLite over an `invoke` function, no Tauri dependency; its blob / bigint encoding is apps/desktop/CLAUDE.md, Databases).
+The native and IPC drivers serialize every query and transaction per database through a `createLock` lock: their
+transactions are statements on one connection. `test/node-sqlite-driver.ts` has `createFakeIpcTransport`, the
+desktop app's commands on node:sqlite, for `test/ipc-driver.test.ts`.
 The web driver leans on SQLocal internals (`src/drivers/web.ts`); `test/browser/` covers its transactions, so run
 it when bumping `sqlocal`.
 

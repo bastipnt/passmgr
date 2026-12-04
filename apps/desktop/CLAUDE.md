@@ -36,8 +36,8 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
   `allow-session-store` / `-load` / `-clear` and `allow-db-query` / `-exists` / `-close` / `-delete` (declared in
   `build.rs`, `AppManifest::commands`), no plugin is linked, no `withGlobalTauri` (`@tauri-apps/api` `invoke` uses
   Tauri's internal bridge). `test/shell-config.test.mjs` pins the list in the capability, `build.rs`,
-  `generate_handler!` and the web shell's keychain calls. A new command needs its own permission, that test's list
-  changed, and a Rust unit test.
+  `generate_handler!`, the web shell's keychain calls and the store's IPC driver's database calls. A new command
+  needs its own permission, that test's list changed, and a Rust unit test.
 - CSP, COOP and `nosniff` mirror the `Caddyfile` (CSP pinned by `test/shell-config.test.mjs`), except that
   `connect-src` adds Tauri's IPC sources `ipc: http://ipc.localhost` (else `invoke` logs a CSP error and falls back
   to the slower postMessage bridge) and `img-src` adds `https://icons.duckduckgo.com`: `tauri://` has no `/icons/` route, so the web build fetches
@@ -76,6 +76,16 @@ directory 0700, files 0600 (SQLite gives `-wal` / `-shm` the same mode). WAL, `s
   path; only files in the databases directory are opened or deleted (the open refuses symlinks, no URI file names).
   An authorizer denies `ATTACH` / `DETACH` and the attach limit is 0 (that also stops `VACUUM INTO`), extension
   loading is off and `SQLITE_DBCONFIG_DEFENSIVE` on. The unit tests run on a temp directory.
+- The web app uses them through `@repo/store` `createIpcDriver` (`packages/store/src/drivers/ipc.ts`), given
+  `@tauri-apps/api` `invoke` by `openDesktopDatabase` (`apps/web/src/lib/desktop-shell.ts`); `useProfileStore` picks
+  it when `isDesktopShell`, browsers keep sqlocal. The blob / bigint tags are pinned against `databases.rs` by
+  `test/shell-config.test.mjs`.
+- IPC cost (PB-134): one `db_query` per statement, no batching. Importing 1,000 records is one transaction of 3,002
+  calls (3 statements per record plus `BEGIN` / `COMMIT`); reading them on unlock (profile, key material, vaults,
+  `getAllLatest`) is 4 calls. Over the node:sqlite fake transport (JSON both ways and a `setTimeout(0)` per call, no
+  real IPC; timed during a full `pnpm test` run) the 1,000-record import took 4.3-6.6 s against 0.3-0.4 s direct
+  (about 1.4 ms per call, mostly the yield), the read 8-13 ms against 5-9 ms. Tauri's real per-call latency is
+  unmeasured (needs the running app): an import costs about 3,002 times it. Batch the import's statements if too slow.
 
 ## Window, tray and lock
 

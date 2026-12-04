@@ -8,8 +8,11 @@ a full encrypted copy of its profiles. The key hierarchy and the server side are
 ## Assets on a device
 
 One SQLite database per profile (web: OPFS via SQLocal; browser extension: OPFS via SQLocal in the
-extension's own origin, apart from the web app's; mobile: expo-sqlite in `Documents/SQLite` / `files/SQLite`)
-plus the device registry (`pass-mgr-profiles`).
+extension's own origin, apart from the web app's; mobile: expo-sqlite in `Documents/SQLite` / `files/SQLite`; desktop
+app: plain SQLite files in `~/Library/Application Support/com.bastipnt.passmgr.desktop/databases/`, mode 0600 in a
+0700 directory) plus the device registry (`pass-mgr-profiles`). The desktop files have no encryption of their own:
+any process running as the user can read them, and Time Machine backs them up; what they expose is what any device
+copy does (the table below: records and keys stay encrypted, the plaintext metadata does not).
 
 | Data | Protection |
 | --- | --- |
