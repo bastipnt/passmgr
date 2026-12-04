@@ -20,24 +20,39 @@ test.describe("cross-origin isolation", () => {
     expect(await page.evaluate("crossOriginIsolated")).toBe(true);
   });
 
-  test("a local vault survives a lock and a reload", async ({ page }) => {
-    const persistenceWarnings: string[] = [];
-    page.on("console", (msg) => {
-      if (/Persistence failed/i.test(msg.text())) persistenceWarnings.push(msg.text());
-    });
-    const password = randomPassword();
+  test("a local vault survives a lock and a reload", async ({
+    playwright,
+    browserName,
+  }, testInfo) => {
+    // WebKit gives Playwright's ephemeral contexts no OPFS at all (getDirectory rejects), so the
+    // vault would stay in memory: only a profile on disk is like a normal Safari window.
+    const { baseURL, viewport, userAgent, deviceScaleFactor } = testInfo.project.use;
+    const context = await playwright[browserName].launchPersistentContext(
+      testInfo.outputPath("profile"),
+      { baseURL, viewport, userAgent, deviceScaleFactor, reducedMotion: "reduce" },
+    );
+    try {
+      const page = context.pages()[0] ?? (await context.newPage());
+      const persistenceWarnings: string[] = [];
+      page.on("console", (msg) => {
+        if (/Persistence failed/i.test(msg.text())) persistenceWarnings.push(msg.text());
+      });
+      const password = randomPassword();
 
-    await createLocalVault(page, "Laptop", password);
-    const recordId = await createLogin(page, { title: "Mail", username: "first-user" });
+      await createLocalVault(page, "Laptop", password);
+      const recordId = await createLogin(page, { title: "Mail", username: "first-user" });
 
-    await lockFromSidebar(page);
-    await page.locator('input[name="password"]').fill(password);
-    await page.locator('form button[type="submit"]').click();
-    await expectInApp(page);
-    await expectLogin(page, recordId, { title: "Mail", username: "first-user" });
+      await lockFromSidebar(page);
+      await page.locator('input[name="password"]').fill(password);
+      await page.locator('form button[type="submit"]').click();
+      await expectInApp(page);
+      await expectLogin(page, recordId, { title: "Mail", username: "first-user" });
 
-    await reloadAndUnlock(page, password);
-    await expectLogin(page, recordId, { title: "Mail", username: "first-user" });
-    expect(persistenceWarnings).toEqual([]);
+      await reloadAndUnlock(page, password);
+      await expectLogin(page, recordId, { title: "Mail", username: "first-user" });
+      expect(persistenceWarnings).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });

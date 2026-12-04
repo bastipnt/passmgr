@@ -21,6 +21,13 @@ describe("the website icon route", () => {
     expect(iconHandle).toContain("header_down -Set-Cookie\n");
   });
 
+  it("caches only a found icon", () => {
+    expect(iconHandle).toContain("header_down Cache-Control no-store\n");
+    expect(iconHandle).toMatch(
+      /header Cache-Control "public, max-age=86400" \{\n\t+match status 2xx\n/,
+    );
+  });
+
   it.each(["github.com", "mail.google.com", "xn--bcher-kva.example", "my-site.co.uk"])(
     "forwards %s",
     (host) => {

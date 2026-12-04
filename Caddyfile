@@ -40,9 +40,13 @@
 			header_up -X-Forwarded-Proto
 			header_up -X-Forwarded-Host
 			header_down -Set-Cookie
-			header_down Cache-Control "public, max-age=86400"
+			header_down Cache-Control no-store
 		}
 		header Cross-Origin-Resource-Policy same-origin
+		# Only a found icon is cached: an upstream error would otherwise stick for a day.
+		header Cache-Control "public, max-age=86400" {
+			match status 2xx
+		}
 	}
 
 	# Proxy tRPC API requests to the server

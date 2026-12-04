@@ -176,7 +176,8 @@ called inside existing flows, not a spec of its own). The styled `Link` from `@r
 links stay `link`. Every context runs with reduced motion (`playwright.config.ts`, the device fixtures too): no
 sidebar collapse transition or sync spin. Sheet, dialog and menu animations ignore it: let them settle before measuring.
 Only `cross-origin-isolation.e2e.ts` also runs in WebKit (`webkit` project; `pnpm --filter web e2e:install` installs
-it): Safari keeps vaults on disk only with COEP `require-corp`.
+it): Safari keeps vaults on disk only with COEP `require-corp`. Its vault test launches a persistent context: WebKit
+gives Playwright's ephemeral contexts no OPFS, so a vault there always stays in memory.
 
 ## Web served-code trust
 
