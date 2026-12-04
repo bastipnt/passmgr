@@ -3,3 +3,11 @@ gen/
 generated/
 signing/
 src-tauri/capabilities/remote.json
+*.app
+*.dmg
+*.provisionprofile
+*.mobileprovision
+*.p12
+*.p8
+*.cer
+*.certSigningRequest
