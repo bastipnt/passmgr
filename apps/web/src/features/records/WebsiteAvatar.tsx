@@ -2,6 +2,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@repo/ui/components/Avatar"
 import { hueTint } from "@repo/ui/lib/hue-tint";
 import { cn } from "@repo/ui/lib/utils";
 import { useWebsiteAvatar } from "@repo/ui-shared";
+import { websiteIconUrl } from "@/lib/website-icons";
 
 type Website = { value: string };
 
@@ -46,7 +47,7 @@ export function WebsiteAvatar({
   className,
   size = "default",
 }: WebsiteAvatarProps) {
-  const { hue, src, status } = useWebsiteAvatar({ title, websites });
+  const { hue, src, status } = useWebsiteAvatar({ title, websites, iconUrl: websiteIconUrl });
   const { tile, fallback } = SIZES[size];
 
   return (

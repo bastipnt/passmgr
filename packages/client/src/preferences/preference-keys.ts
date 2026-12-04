@@ -20,7 +20,7 @@ export const PREF_KEYS = {
   recentRecords: "search.recent-records",
   /** Web categories sidebar, from `lg` up (narrower it is always collapsed). */
   sidebarCollapsed: "pass-mgr-sidebar-collapsed",
-  /** Opt-in favicon lookups (`WebsiteIconsContext`); off sends no host to DuckDuckGo. */
+  /** Opt-in favicon lookups (`WebsiteIconsContext`); off sends no host to DuckDuckGo or our server. */
   websiteIcons: "pass-mgr-website-icons",
 
   generatorMode: "pass-mgr-generator-mode",

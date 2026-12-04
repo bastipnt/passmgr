@@ -60,8 +60,18 @@ Favicons (`@repo/ui-shared` `useWebsiteAvatar`, web `WebsiteAvatar` and the form
 `WebsiteAvatar`) come from `icons.duckduckgo.com/ip3/<host>.ico`, only with Settings → Security "Show website icons" on
 (`useWebsiteIconsPreference`, `PREF_KEYS.websiteIcons`, per device, off by default). `PreferencesProvider` feeds it to
 `WebsiteIconsContext`; off, no request is made and the avatar is the hue-tinted initial. The website form keeps a row's
-icon at its value from when it was focused, so only blurred values are looked up, never keystrokes. The host is in the
-`Caddyfile` CSP `img-src`.
+icon at its value from when it was focused, so only blurred values are looked up, never keystrokes.
+
+Each caller passes the URL builder (`iconUrl`). Native and the desktop shell use `duckDuckGoIconUrl` (straight to
+DuckDuckGo). The web page is cross-origin isolated with COEP `require-corp` (sqlocal's OPFS needs it; WebKit has no
+`credentialless`), which blocks DuckDuckGo's images (no CORP header), so web `websiteIconUrl` (`lib/website-icons.ts`)
+asks our own origin: `/icons/<host>.ico`, which the `Caddyfile` (and Vite's dev proxy) fetch from
+`icons.duckduckgo.com/ip3/<host>.ico` with `Cross-Origin-Resource-Policy: same-origin` and a day's cache. The route
+takes DNS labels only (`lib/icon-proxy.ts`, the Caddyfile's `path_regexp` pinned by `website-icons.test.ts`), drops
+the query and strips cookies, referrer and `X-Forwarded-*`: not an open proxy. A host it would refuse shows the
+initial without a request. The `Caddyfile` CSP `img-src` allows no third-party host; the desktop CSP adds DuckDuckGo
+(`apps/desktop/CLAUDE.md`). The setting's hint on the web says our server sees the hosts (`websiteIconsHint`).
+Privacy: `docs/security/threat-model-inputs.md` (Website icons).
 
 ## Login email
 

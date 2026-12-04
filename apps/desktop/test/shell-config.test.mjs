@@ -71,9 +71,14 @@ test("the web build always gets a server URL (the tRPC client throws without one
   }
 });
 
-test("the CSP is the web app's (Caddyfile)", () => {
+// Plus the website icons host: the web app loads icons through its own /icons/ route (COEP require-corp),
+// which tauri:// doesn't have, so the shell's web build fetches them from DuckDuckGo directly.
+test("the CSP is the web app's (Caddyfile), plus the website icons host", () => {
   const web = read("../../../Caddyfile").match(/Content-Security-Policy "([^"]+)"/)[1];
-  assert.equal(conf.app.security.csp, web);
+  assert.equal(
+    conf.app.security.csp,
+    web.replace(/img-src ([^;]*);/, "img-src $1 https://icons.duckduckgo.com;"),
+  );
 });
 
 test("the shell sends the lock event the web app listens for", () => {

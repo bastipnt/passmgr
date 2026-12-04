@@ -175,6 +175,8 @@ the sidebar, sync status), `e2e/helpers/a11y.ts` (`expectAccessible`: axe, WCAG 
 called inside existing flows, not a spec of its own). The styled `Link` from `@repo/ui` has role `button`; plain wouter
 links stay `link`. Every context runs with reduced motion (`playwright.config.ts`, the device fixtures too): no
 sidebar collapse transition or sync spin. Sheet, dialog and menu animations ignore it: let them settle before measuring.
+Only `cross-origin-isolation.e2e.ts` also runs in WebKit (`webkit` project; `pnpm --filter web e2e:install` installs
+it): Safari keeps vaults on disk only with COEP `require-corp`.
 
 ## Web served-code trust
 
@@ -204,8 +206,10 @@ a chunk is loaded whole, so a tiny shared export (an error class) in a module ne
 (treemap at `apps/web/stats.html`). CSS goes through `@tailwindcss/vite` (it rebases the `@fontsource` URLs; the
 PostCSS plugin didn't, and the fonts 404ed). `vite-plugin-preload-fonts.ts` preloads the two latin fonts. Serving:
 `Caddyfile` sends the `.br` / `.gz` copies `scripts/precompress.ts` writes in `Dockerfile.web` (`encode` for the rest,
-static files only), and a missing `/assets/*` is a 404, never `index.html`. `verify:deployment` fetches every file in
-each encoding, so a tampered precompressed copy fails it too.
+static files only), and a missing `/assets/*` is a 404, never `index.html`. It sends COEP `require-corp` (the Vite dev
+server too): WebKit has no `credentialless`, and without isolation sqlocal keeps every database in memory. So every
+subresource is same-origin; website icons come through `/icons/<host>.ico` (`docs/architecture/records.md`).
+`verify:deployment` fetches every file in each encoding, so a tampered precompressed copy fails it too.
 
 ## Preferences
 

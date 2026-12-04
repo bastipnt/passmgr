@@ -37,7 +37,11 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
   `withGlobalTauri` (`@tauri-apps/api` `invoke` uses Tauri's internal bridge). `test/shell-config.test.mjs` pins the
   list in the capability, `build.rs`, `generate_handler!` and the web's calls. A new command needs its own permission,
   that test's list changed, and a Rust unit test.
-- CSP, COOP / COEP and `nosniff` mirror the `Caddyfile` (CSP pinned by `test/shell-config.test.mjs`). Tauri adds
+- CSP, COOP and `nosniff` mirror the `Caddyfile` (CSP pinned by `test/shell-config.test.mjs`), except that
+  `img-src` adds `https://icons.duckduckgo.com`: `tauri://` has no `/icons/` route, so the web build fetches
+  website icons from DuckDuckGo directly in the shell (`apps/web/src/lib/website-icons.ts`). COEP stays
+  `credentialless` (the web sends `require-corp`): WebKit ignores it, and on `tauri://` it never exposes
+  `SharedArrayBuffer` even when isolated, so the shell's vaults need their own storage fix either way. Tauri adds
   hashes to the CSP for its own scripts; `dangerousDisableAssetCspModification: ["style-src"]` keeps it off
   `style-src`, where a hash would void `'unsafe-inline'`.
 

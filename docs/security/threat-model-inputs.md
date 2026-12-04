@@ -129,7 +129,8 @@ same content). What stays accepted:
 Opt-in per profile on each device (Pass Monitor → Breached passwords), off by default, in every
 mode (a `local` profile too: HIBP is a third party, not our server). With it on, the open Pass
 Monitor asks the HIBP range API (`api.pwnedpasswords.com`, the one third-party host in the web CSP's
-`connect-src`; `img-src` also allows the website icons host, below) about each login / Wi-Fi password without a result or with one 30 days old.
+`connect-src`; website icons go through our own host, below) about each login / Wi-Fi password without a result or
+with one 30 days old.
 
 - **What leaves the device:** the first 5 hex characters of each password's SHA-1, with
   `Add-Padding` so the response size doesn't tell how many suffixes matched. HIBP (and anything
@@ -140,15 +141,23 @@ Monitor asks the HIBP range API (`api.pwnedpasswords.com`, the one third-party h
 - Results are stored on the device only (never synced), per record version; turning the check off
   deletes them.
 
-## Website icons (DuckDuckGo)
+## Website icons (DuckDuckGo, through our host on the web)
 
 Opt-in per device (Settings → General → Show website icons), off by default, in every mode. With it
-on, each shown login asks `icons.duckduckgo.com` for its first website's favicon.
+on, each shown login asks for its first website's favicon from DuckDuckGo (`icons.duckduckgo.com/ip3/`).
 
 - **What leaves the device:** the host name of each saved login that is rendered (list rows, detail,
-  a website field once left, never while typing), with the device's IP address and timing:
-  DuckDuckGo (and anything on the path that breaks TLS) learns which sites the user has logins for.
-- Our server sees nothing of it; off, no request is made.
+  a website field once left, never while typing), with the device's IP address and timing.
+- **Web:** the page is cross-origin isolated with COEP `require-corp` (OPFS storage needs it, and
+  WebKit has no `credentialless`), which blocks DuckDuckGo's images (no CORP header). So the browser
+  asks our web host (`/icons/<host>.ico`, `Caddyfile`), which fetches the icon from DuckDuckGo.
+  **Our host (and its logs) sees which sites the user has logins for**, tied to the IP address and,
+  for a signed-in user, to the session's timing. DuckDuckGo sees the host names from our server's IP,
+  without the user's IP, cookies or referrer (stripped). The route forwards only a host name
+  (DNS labels, `apps/web/src/lib/icon-proxy.ts`) to that one path: not an open proxy.
+- **Mobile and desktop apps:** the device asks DuckDuckGo directly: DuckDuckGo (and anything on the
+  path that breaks TLS) learns which sites the user has logins for; our server sees nothing of it.
+- Off, no request is made.
 
 ## Two-factor (TOTP + backup codes)
 
