@@ -2,6 +2,11 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "description": "Spike: core defaults for the main window",
   "identifier": "default",
-  "permissions": ["core:default"],
+  "permissions": [
+    "core:default",
+    "allow-keychain-set",
+    "allow-keychain-get",
+    "allow-keychain-delete"
+  ],
   "windows": ["main"]
 }

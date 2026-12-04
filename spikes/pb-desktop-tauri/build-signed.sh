@@ -53,7 +53,7 @@ cat > "$here/src-tauri/capabilities/remote.json" <<JSON
   "identifier": "remote",
   "description": "Spike: hosted harness window",
   "remote": { "urls": ["https://$DOMAIN/*"] },
-  "permissions": ["core:default"],
+  "permissions": ["core:default", "allow-keychain-set", "allow-keychain-get", "allow-keychain-delete"],
   "windows": ["main"]
 }
 JSON

@@ -84,26 +84,35 @@ The keychain item was written by a differently signed binary before, so a keycha
 
 ## Results
 
-Unsigned runs, macOS 27.2.1 (2026-12-04): keychain write, read and restart persistence work with no dialog.
-Enrollment fails with `NotAllowedError` and no Touch ID prompt on `tauri://localhost` and on
-`http://localhost:1430`, and with `SecurityError` on `http://127.0.0.1:1430`. Capabilities list `extension:prf`
-but `uvpa` is false. The signed run is pending.
+macOS 27.2.1 (26B131), tauri-cli 2.13.0, 2026-12-04.
 
-Pending manual run. Fill in; do not guess.
+Unsigned (`tauri://localhost`, `http://localhost:1430`, `http://127.0.0.1:1430`): enrollment fails with
+`NotAllowedError` and no Touch ID prompt (`SecurityError` on the IP). Capabilities list `extension:prf`, `uvpa` is
+false. Keychain write, read and restart persistence work with no dialog.
+
+Signed (`build-signed.sh`, App ID `PFU6ZCQ336.com.bastipnt.passmgr.dev`, Apple Development certificate, macOS App
+Development profile, window on `https://aasa.bastipnt.de`): Touch ID prompts, enrollment returns
+`prf: {"enabled":true,"hasResult":true}`, and the PRF output of the unlock equals the one from create.
+`isUserVerifyingPlatformAuthenticatorAvailable()` still returns false, while `getClientCapabilities()` reports
+`userVerifyingPlatformAuthenticator`, `passkeyPlatformAuthenticator` and `extension:prf` as true;
+`isPrfSupported` (`packages/crypto/src/biometric.ts`) reads the capabilities first, so it reports support.
+
+The keychain commands first failed in the remote window with `Command keychain_set not allowed by ACL`: Tauri
+grants app commands only to local origins by default. `build.rs` declares them (`AppManifest::commands`) and both
+capabilities allow `allow-keychain-*`; after that, write, read, restart persistence and delete work in the signed
+app.
 
 | Check | Result | Entitlements / settings needed |
 | --- | --- | --- |
-| WebAuthn enrollment in the Tauri webview (macOS) | fails unsigned (`NotAllowedError`); signed pending | pending |
-| PRF unlock (same output on create and get) | pending manual run | pending |
-| Web app biometric enroll and unlock in the window | pending manual run | pending |
-| Keychain write and read | works, no dialog (unsigned) | n/a |
-| Keychain value survives an app restart | works (unsigned) | n/a |
-
-macOS version, Tauri version (`cargo tauri --version`):  pending manual run
+| WebAuthn enrollment in the Tauri webview (macOS) | works signed; fails unsigned (`NotAllowedError`) | `com.apple.developer.associated-domains` = `webcredentials:<rpId domain>`, provisioning profile with Associated Domains, AASA on the domain listing `TEAM.bundle-id`, page loaded from `https://<rpId domain>` |
+| PRF unlock (same output on create and get) | works signed (`22a753e0…` on both) | same as above |
+| Web app biometric enroll and unlock in the window | not run: needs the web app hosted on a domain whose AASA lists the app; the harness runs the same WebAuthn calls | same as above |
+| Keychain write and read | works (unsigned and signed) | remote origin: command permissions in a capability with `remote.urls` |
+| Keychain value survives an app restart | works (unsigned and signed) | none |
 
 ## Decision
 
-Pending manual run: Tauri, or Electron as fallback, with the reason.
-
-If Tauri: name it as decided in `wiki/passmgr/roadmap.md` section 4.8. If Electron: update PB-21 and its child
-issues.
+Tauri. WKWebView in a Tauri window does WebAuthn with PRF and Touch ID once the app is signed with a
+`webcredentials` associated domain for the rpId, and the keychain works from Rust. The constraint for PB-21: the
+desktop app must load the vault UI from an HTTPS origin whose domain is the rpId and lists the app in its AASA
+(`tauri://localhost` can never be an rpId), and that origin needs explicit Tauri command permissions.
