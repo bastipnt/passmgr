@@ -43,7 +43,7 @@ This launches Expo's dev server. From there:
 `com.bastipnt.passmgr.dev`, so it installs next to the release app; its autofill and share extensions,
 app group and keychain group get `.dev` ids too. Use the `:dev` scripts (`start:dev`, `ios:dev`,
 `android:dev`). `ios/` and `android/` are generated for one variant: switching runs `pnpm --filter mobile prebuild:dev`
-(or `expo prebuild --clean` back to release). Both variants link to `asaa.bastipnt.de` (associated domains, `webcredentials` + `applinks`); dev in
+(or `expo prebuild --clean` back to release). Both variants link to `aasa.bastipnt.de` (associated domains, `webcredentials` + `applinks`); dev in
 `?mode=developer`, which skips Apple's CDN cache but needs Developer Mode on the device. Both variants register the `passmgr://` scheme, so with both installed
 the share extension may open either app.
 
