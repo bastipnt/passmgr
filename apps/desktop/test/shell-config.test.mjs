@@ -76,11 +76,14 @@ test("the web build always gets a server URL (the tRPC client throws without one
 
 // Plus the website icons host: the web app loads icons through its own /icons/ route (COEP require-corp),
 // which tauri:// doesn't have, so the shell's web build fetches them from DuckDuckGo directly.
-test("the CSP is the web app's (Caddyfile), plus the website icons host", () => {
+// Plus Tauri's IPC origins in connect-src, else invoke falls back to the slower postMessage bridge.
+test("the CSP is the web app's (Caddyfile), plus the icons host and the IPC sources", () => {
   const web = read("../../../Caddyfile").match(/Content-Security-Policy "([^"]+)"/)[1];
   assert.equal(
     conf.app.security.csp,
-    web.replace(/img-src ([^;]*);/, "img-src $1 https://icons.duckduckgo.com;"),
+    web
+      .replace(/img-src ([^;]*);/, "img-src $1 https://icons.duckduckgo.com;")
+      .replace(/connect-src ([^;]*);/, "connect-src $1 ipc: http://ipc.localhost;"),
   );
 });
 
