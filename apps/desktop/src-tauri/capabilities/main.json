@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The bundled web app calls no Tauri API: no permission at all, so no filesystem, shell or window access",
+  "description": "The bundled web app may only keep its session in the OS keychain: no filesystem, shell or window access",
   "windows": ["main"],
-  "permissions": []
+  "permissions": ["allow-session-store", "allow-session-load", "allow-session-clear"]
 }

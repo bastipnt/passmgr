@@ -1,5 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod os_lock;
+mod session_keychain;
+
+use session_keychain::{session_clear, session_load, session_store, Keychain};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
@@ -39,15 +44,25 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// The web app's own lock runs (it ends the server session and reloads, which drops the keys), so
-/// the window reopens on the unlock screen.
+/// The keychain item goes first, for a page that never runs the lock; the web lock wipes the keys and
+/// then clears it again as its last step before the reload, so that clear is the authoritative one.
+fn lock_vault(app: &AppHandle) {
+    if let Err(e) = session_keychain::clear_any(&Keychain) {
+        eprintln!("clearing the keychain session failed: {e}");
+    }
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.eval(lock_script());
+    }
+}
+
 fn hide_and_lock(window: &WebviewWindow) {
     let _ = window.hide();
-    let _ = window.eval(lock_script());
+    lock_vault(window.app_handle());
 }
 
 fn main() {
     let app = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![session_store, session_load, session_clear])
         .setup(|app| {
             let open = MenuItem::with_id(app, TRAY_OPEN, "Open passmgr", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, TRAY_QUIT, "Quit passmgr", true, None::<&str>)?;
@@ -65,6 +80,11 @@ fn main() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                os_lock::on_screen_lock_or_sleep(move || lock_vault(&handle));
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

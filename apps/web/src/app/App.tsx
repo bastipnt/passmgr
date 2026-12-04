@@ -18,6 +18,7 @@ import { biometricSupport } from "@/lib/desktop-shell";
 import { reportWebError } from "@/lib/error-report";
 import ErrorFallback from "./ErrorFallback";
 import Routes from "./routes";
+import { SessionRestore } from "./SessionRestore";
 import { useGlobalErrorToast } from "./use-global-error-toast";
 
 const DEVICE_NAME = deviceNameFromUserAgent(navigator.userAgent);
@@ -49,7 +50,9 @@ function App() {
                     <ClientErrorReporter />
                     <Toaster mobileOffset={{ bottom: PHONE_TOAST_BOTTOM }} />
                     <SecondFactorPromptRoot>
-                      <Routes />
+                      <SessionRestore>
+                        <Routes />
+                      </SessionRestore>
                     </SecondFactorPromptRoot>
                   </RecordsProvider>
                 </StoreProvider>

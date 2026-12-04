@@ -1,4 +1,6 @@
 import { isPrfSupported } from "@repo/crypto";
+import { type LoginBundleStorage, setLoginBundleStorage } from "@repo/store";
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 
 /** Sent by the desktop app (`apps/desktop`) when its window closes to the tray: see apps/desktop/CLAUDE.md. */
@@ -13,6 +15,18 @@ export function isDesktopShell(): boolean {
  * is (PB-115 spike): there the password is the only unlock. */
 export function biometricSupport(): Promise<boolean> {
   return isDesktopShell() ? Promise.resolve(false) : isPrfSupported();
+}
+
+/** The desktop app's OS keychain, through the only commands its capability grants (apps/desktop/CLAUDE.md). */
+export const desktopLoginBundleStorage: LoginBundleStorage = {
+  save: (profileId, bundle) => invoke("session_store", { profileId, bundle }),
+  load: (profileId) => invoke<string | null>("session_load", { profileId }),
+  clear: (profileId) => invoke("session_clear", { profileId }),
+};
+
+/** Before the first render: the session restore reads it on start. */
+export function installDesktopShell() {
+  if (isDesktopShell()) setLoginBundleStorage(desktopLoginBundleStorage);
 }
 
 export function useDesktopLock(lock: () => unknown) {

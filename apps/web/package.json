@@ -34,6 +34,7 @@
     "@repo/ui": "workspace:*",
     "@repo/ui-shared": "workspace:*",
     "@repo/util": "workspace:*",
+    "@tauri-apps/api": "^2.12.5",
     "jsqr": "1.4.0",
     "lucide-react": "catalog:",
     "react": "catalog:",

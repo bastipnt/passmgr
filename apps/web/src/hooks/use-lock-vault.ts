@@ -1,5 +1,6 @@
-import { endServerSession, flushClipboardClear, useTRPCClient } from "@repo/client";
-import { secretsStore } from "@repo/store";
+import { endServerSession, flushClipboardClear, useStore, useTRPCClient } from "@repo/client";
+import { clearLoginBundle, secretsStore } from "@repo/store";
+import { logError } from "@repo/util";
 import { useCallback } from "react";
 
 /** Module-wide: the idle lock, the shortcut and the buttons each hold their own hook instance. */
@@ -12,10 +13,13 @@ let locking = false;
  * device can sign with it after the reload, so it would only linger in Redis
  * until its TTL. Best-effort and bounded (`endServerSession`), so a slow or dead
  * network never keeps the vault open. A copied secret waiting for its auto-clear
- * is cleared before the reload, which would cancel the timer.
+ * is cleared before the reload, which would cancel the timer. The desktop app's keychain session
+ * goes too, or the reload would restore it: the keys are wiped first, so no `persistSession` (a 401
+ * during the logout detaches the server and saves again) can write it back, and it is cleared last.
  */
 export function useLockVault() {
   const trpc = useTRPCClient();
+  const store = useStore();
 
   return useCallback(async () => {
     if (locking) return;
@@ -24,13 +28,19 @@ export function useLockVault() {
     // so nothing can be read or clicked while the logout is in flight.
     document.body.style.visibility = "hidden";
     document.body.inert = true;
+    const profileId = store.current()?.entry.profileId;
+    secretsStore.lockVault();
     try {
       await Promise.all([
         flushClipboardClear(),
         secretsStore.hasServerSession ? endServerSession(trpc) : undefined,
       ]);
+      if (profileId)
+        await clearLoginBundle(profileId).catch((e: unknown) =>
+          logError("Clearing the saved session failed", e),
+        );
     } finally {
       window.location.reload();
     }
-  }, [trpc]);
+  }, [trpc, store]);
 }

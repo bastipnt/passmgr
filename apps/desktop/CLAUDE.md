@@ -31,19 +31,31 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
 
 ## Security
 
-- No Tauri permission for the web content: `capabilities/main.json` grants none, no plugin is linked, no
-  `withGlobalTauri`. The web app never calls Tauri; the shell talks to it only from Rust (`eval`). A new command needs
-  its own capability and a Rust unit test.
+- The web content gets the session keychain commands and nothing else: `capabilities/main.json` grants
+  `allow-session-store` / `-load` / `-clear` (declared in `build.rs`, `AppManifest::commands`), no plugin is linked, no
+  `withGlobalTauri` (`@tauri-apps/api` `invoke` uses Tauri's internal bridge). `test/shell-config.test.mjs` pins the
+  list in the capability, `build.rs`, `generate_handler!` and the web's calls. A new command needs its own permission,
+  that test's list changed, and a Rust unit test.
 - CSP, COOP / COEP and `nosniff` mirror the `Caddyfile` (CSP pinned by `test/shell-config.test.mjs`). Tauri adds
   hashes to the CSP for its own scripts; `dangerousDisableAssetCspModification: ["style-src"]` keeps it off
   `style-src`, where a hash would void `'unsafe-inline'`.
 
+## Session in the keychain
+
+`src/session_keychain.rs`: one macOS keychain item (`keyring`, service `com.bastipnt.passmgr.desktop`, account
+`session`) holds the unlocked profile's id and its login bundle (account key + server session), so a restart reopens
+the vault without the password; flow in `docs/architecture/auth.md` (Session modes), exposure in
+`docs/security/threat-model-inputs.md`. A load for another profile gets nothing, a clear for another profile leaves it.
+The logic runs on a `SecretSlot` trait, so the unit tests never touch the real keychain.
+
 ## Window, tray and lock
 
 - Tray: Open (shows and focuses the window) and Quit (exits). Clicking the Dock icon also shows a hidden window.
-- Closing the window hides it to the tray and locks the vault: `src/main.rs` dispatches `passmgr:desktop-lock` in the
-  page (`DESKTOP_LOCK_EVENT`, drift fails the config test), the web app runs its own lock (`VaultLock`,
-  `useLockVault`: ends the server session, clears a pending clipboard copy, reloads), so the window reopens on the
-  unlock screen.
-- Quit ends the process: the keys in memory go with it, but a copied secret waiting for its auto-clear stays in the
-  clipboard.
+- Closing the window hides it to the tray and locks the vault; the screen lock (`com.apple.screenIsLocked`) and
+  sleep (`NSWorkspaceWillSleepNotification`, `src/os_lock.rs`) lock it in place. `lock_vault` in `src/main.rs` drops
+  the keychain session (for a page that never runs the lock), then dispatches `passmgr:desktop-lock` in the page
+  (`DESKTOP_LOCK_EVENT`, drift fails the config test), the web app runs its own lock (`VaultLock`, `useLockVault`:
+  wipes the keys, ends the server session, clears a pending clipboard copy, drops the keychain session last, so nothing
+  writes it back before the reload would restore it, reloads), so the window shows the unlock screen.
+- Quit ends the process: the keys in memory go with it, but the keychain session stays (the next start opens
+  unlocked), and a copied secret waiting for its auto-clear stays in the clipboard.

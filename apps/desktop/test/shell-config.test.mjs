@@ -9,13 +9,21 @@ const capabilities = readdirSync(capabilityDir)
   .filter((name) => name.endsWith(".json"))
   .map((name) => JSON.parse(readFileSync(new URL(name, capabilityDir), "utf8")));
 
-test("the web content gets no Tauri permission", () => {
+// The only Tauri API the web content may reach: its session in the keychain. A new one is a security review.
+const COMMANDS = ["session_clear", "session_load", "session_store"];
+const quoted = (list) => [...list.matchAll(/"(\w+)"/g)].map((match) => match[1]).sort();
+
+test("the web content gets the session keychain commands and nothing else", () => {
   assert.deepEqual(
     capabilities.map((capability) => capability.identifier),
     conf.app.security.capabilities,
   );
   for (const capability of capabilities) {
-    assert.deepEqual(capability.permissions, [], `${capability.identifier} grants permissions`);
+    assert.deepEqual(
+      [...capability.permissions].sort(),
+      COMMANDS.map((command) => `allow-${command.replaceAll("_", "-")}`),
+      `${capability.identifier} grants other permissions`,
+    );
     assert.equal(
       capability.remote,
       undefined,
@@ -23,6 +31,27 @@ test("the web content gets no Tauri permission", () => {
     );
   }
   assert.notEqual(conf.app.withGlobalTauri, true);
+});
+
+test("the shell declares and handles exactly the granted commands, the web app calls only them", () => {
+  assert.deepEqual(
+    quoted(read("../src-tauri/build.rs").match(/commands = &\[([^\]]*)\]/)[1]),
+    COMMANDS,
+  );
+  const handler = read("../src-tauri/src/main.rs").match(/generate_handler!\[([^\]]*)\]/)[1];
+  assert.deepEqual(
+    handler
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .sort(),
+    COMMANDS,
+  );
+  const web = read("../../web/src/lib/desktop-shell.ts");
+  assert.deepEqual(
+    [...new Set([...web.matchAll(/invoke(?:<[^>]+>)?\("(\w+)"/g)].map((match) => match[1]))].sort(),
+    COMMANDS,
+  );
 });
 
 test("no filesystem or shell plugin is linked", () => {

@@ -613,6 +613,9 @@ importers:
       '@repo/util':
         specifier: workspace:*
         version: link:../../packages/util
+      '@tauri-apps/api':
+        specifier: ^2.12.5
+        version: 2.12.5
       jsqr:
         specifier: 1.4.0
         version: 1.4.0
@@ -4634,6 +4637,9 @@ packages:
     resolution: {integrity: sha512-seDkr6kzGzX1okaaTtZPtgA688CDPlXUz1C6xSg0ESqn04Vuc8tlrYms1s3de+znBqhPVxFRfpAfUf+6XvfPWg==}
     peerDependencies:
       react: ^18 || ^19
+
+  '@tauri-apps/api@2.12.5':
+    resolution: {integrity: sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg==}
 
   '@tediousjs/connection-string@0.5.0':
     resolution: {integrity: sha512-7qSgZbincDDDFyRweCIEvZULFAw5iz/DeunhvuxpL31nfntX3P4Yd4HkHBRg9H8CdqY1e5WFN1PZIz/REL9MVQ==}
@@ -14385,6 +14391,8 @@ snapshots:
     dependencies:
       '@tanstack/query-core': 5.101.2
       react: 19.2.3
+
+  '@tauri-apps/api@2.12.5': {}
 
   '@tediousjs/connection-string@0.5.0': {}
 

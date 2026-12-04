@@ -111,7 +111,7 @@ vaultKey[v] ──wrap──► vaultKey[v-1]     (rotation chain, `previousKeys
 accountKey ──wrap──► x25519PrivateKey   (sharing; public key published, `user.publicKey`)
 senderPrivKey + memberPublicKey ──seal──► vaultKey   (invites, rotated keys: `sealVaultKey`, authenticated
                                                     by the sender; the member rewraps it, `vault.acceptKey`)
-(biometric KEK / mobile login bundle also hold the accountKey, never a vault key;
+(biometric KEK / mobile and desktop login bundle also hold the accountKey, never a vault key;
  mobile autofill entries hold decrypted login passwords, under a biometric-gated device key)
 
 sessionKey ──HKDF──► sessionSecret ──HKDF(+salt)──► authKey (HMAC signing)

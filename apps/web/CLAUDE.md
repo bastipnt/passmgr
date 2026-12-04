@@ -186,7 +186,8 @@ with `integrity`, all or nothing), then `SHA256SUMS` of `dist`. `release.yml` at
 its exit codes tell mismatch, unreachable and error apart, `EXIT_CODES`, pinned by its test).
 What it does and doesn't protect against: `docs/security/web-served-code-trust.md`.
 The desktop app bundles this build (apps/desktop/CLAUDE.md): `lib/desktop-shell.ts` turns off biometric unlock and the
-service worker there and locks on `DESKTOP_LOCK_EVENT` (`VaultLock`).
+service worker there, locks on `DESKTOP_LOCK_EVENT` (`VaultLock`) and keeps the session in the OS keychain
+(`installDesktopShell`, restored by `app/SessionRestore.tsx`; `useLockVault` drops it).
 
 Updates (`src/register-sw.ts`): navigations are served cache-first, so a release found during a visit installs in the
 background and is offered by a "New version available" toast (Reload locks the vault); never activated mid-session

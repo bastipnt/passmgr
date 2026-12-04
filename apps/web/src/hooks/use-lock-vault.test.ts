@@ -7,17 +7,24 @@ vi.mock("@repo/client/src/util/trpc", () => ({
   useTRPCClient: () => ({ login: { logout: { mutate: logout } } }),
 }));
 
+const current = vi.hoisted(() => vi.fn(() => ({ entry: { profileId: "profile-alice" } })));
+vi.mock("@repo/client/src/providers/StoreProvider", async (importActual) => ({
+  ...(await importActual<object>()),
+  useStore: () => ({ current }),
+}));
+
 const reload = vi.fn();
 
 // The in-flight guard is module state: a fresh module per test.
 let useLockVault: typeof import("./use-lock-vault").useLockVault;
 let secretsStore: typeof import("@repo/store").secretsStore;
 let copyToClipboard: typeof import("@repo/client").copyToClipboard;
+let setLoginBundleStorage: typeof import("@repo/store").setLoginBundleStorage;
 
 beforeEach(async () => {
   vi.resetModules();
   ({ useLockVault } = await import("./use-lock-vault"));
-  ({ secretsStore } = await import("@repo/store"));
+  ({ secretsStore, setLoginBundleStorage } = await import("@repo/store"));
   ({ copyToClipboard } = await import("@repo/client"));
   vi.spyOn(window, "location", "get").mockReturnValue({ reload } as unknown as Location);
 });
@@ -82,6 +89,55 @@ describe("useLockVault", () => {
 
     expect(reload).toHaveBeenCalledTimes(1);
     expect(clipboard).toBe("");
+  });
+
+  it("wipes the keys before the logout, so nothing it triggers can save the session again", async () => {
+    signedIn(true);
+    const lockVault = vi.spyOn(secretsStore, "lockVault");
+    logout.mockResolvedValue({ ok: true });
+    const { result } = renderHook(() => useLockVault());
+
+    await act(() => result.current());
+
+    expect(lockVault).toHaveBeenCalledTimes(1);
+    expect(lockVault.mock.invocationCallOrder[0]).toBeLessThan(
+      logout.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("drops the desktop app's keychain session last, after the logout and before the reload", async () => {
+    signedIn(true);
+    let loggedOut = false;
+    logout.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      loggedOut = true;
+      return { ok: true };
+    });
+    let clearedAfterLogout = false;
+    const clear = vi.fn(async () => {
+      clearedAfterLogout = loggedOut;
+    });
+    setLoginBundleStorage({ save: vi.fn(), load: vi.fn(), clear });
+    const { result } = renderHook(() => useLockVault());
+
+    await act(() => result.current());
+
+    expect(clear).toHaveBeenCalledWith("profile-alice");
+    expect(clearedAfterLogout).toBe(true);
+    expect(clear.mock.invocationCallOrder[0]).toBeLessThan(reload.mock.invocationCallOrder[0] ?? 0);
+  });
+
+  it("still reloads when the keychain session can't be dropped", async () => {
+    signedIn(false);
+    const clear = vi.fn(async () => {
+      throw new Error("keychain");
+    });
+    setLoginBundleStorage({ save: vi.fn(), load: vi.fn(), clear });
+    const { result } = renderHook(() => useLockVault());
+
+    await act(() => result.current());
+
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it("ignores a second lock while the first is in flight", async () => {
