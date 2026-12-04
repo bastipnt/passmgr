@@ -2,12 +2,15 @@
 
 #[cfg(target_os = "macos")]
 mod os_lock;
+mod databases;
 mod session_keychain;
 
+use databases::{db_close, db_delete, db_exists, db_query, Databases};
 use session_keychain::{session_clear, session_load, session_store, Keychain};
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
+    webview::PageLoadEvent,
     AppHandle, Manager, WebviewWindow, WindowEvent,
 };
 
@@ -62,8 +65,25 @@ fn hide_and_lock(window: &WebviewWindow) {
 
 fn main() {
     let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![session_store, session_load, session_clear])
+        .invoke_handler(tauri::generate_handler![
+            session_store,
+            session_load,
+            session_clear,
+            db_query,
+            db_exists,
+            db_close,
+            db_delete
+        ])
+        .on_page_load(|webview, payload| {
+            // A reload or navigation ends the page that held the connections (every lock reloads).
+            if payload.event() == PageLoadEvent::Started {
+                if let Some(databases) = webview.try_state::<Databases>() {
+                    databases.reset();
+                }
+            }
+        })
         .setup(|app| {
+            app.manage(Databases::new(app.path().app_data_dir()?.join("databases")));
             let open = MenuItem::with_id(app, TRAY_OPEN, "Open passmgr", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, TRAY_QUIT, "Quit passmgr", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;

@@ -32,11 +32,12 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
 
 ## Security
 
-- The web content gets the session keychain commands and nothing else: `capabilities/main.json` grants
-  `allow-session-store` / `-load` / `-clear` (declared in `build.rs`, `AppManifest::commands`), no plugin is linked, no
-  `withGlobalTauri` (`@tauri-apps/api` `invoke` uses Tauri's internal bridge). `test/shell-config.test.mjs` pins the
-  list in the capability, `build.rs`, `generate_handler!` and the web's calls. A new command needs its own permission,
-  that test's list changed, and a Rust unit test.
+- The web content gets the session keychain and database commands and nothing else: `capabilities/main.json` grants
+  `allow-session-store` / `-load` / `-clear` and `allow-db-query` / `-exists` / `-close` / `-delete` (declared in
+  `build.rs`, `AppManifest::commands`), no plugin is linked, no `withGlobalTauri` (`@tauri-apps/api` `invoke` uses
+  Tauri's internal bridge). `test/shell-config.test.mjs` pins the list in the capability, `build.rs`,
+  `generate_handler!` and the web shell's keychain calls. A new command needs its own permission, that test's list
+  changed, and a Rust unit test.
 - CSP, COOP and `nosniff` mirror the `Caddyfile` (CSP pinned by `test/shell-config.test.mjs`), except that
   `img-src` adds `https://icons.duckduckgo.com`: `tauri://` has no `/icons/` route, so the web build fetches
   website icons from DuckDuckGo directly in the shell (`apps/web/src/lib/website-icons.ts`). COEP stays
@@ -52,6 +53,28 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
 the vault without the password; flow in `docs/architecture/auth.md` (Session modes), exposure in
 `docs/security/threat-model-inputs.md`. A load for another profile gets nothing, a clear for another profile leaves it.
 The logic runs on a `SecretSlot` trait, so the unit tests never touch the real keychain.
+
+## Databases
+
+`src/databases.rs`: the store's SQLite databases live on disk through the app (`rusqlite`, bundled SQLite), since
+sqlocal can only keep them in memory on `tauri://` (no `SharedArrayBuffer`). One connection per database name,
+file `<app data dir>/databases/<name>.db` (`~/Library/Application Support/com.bastipnt.passmgr.desktop/databases/`),
+directory 0700, files 0600 (SQLite gives `-wal` / `-shm` the same mode). WAL, `synchronous=FULL`, 5 s busy timeout.
+
+- Commands mirror the store's `SqlDriver` (`packages/store/src/driver.ts`): `db_query(name, sql, params, method)`,
+  `method` `run` | `all` | `values` | `get`, returns `{ rows }`: positional arrays, the first row or `null` for
+  `get`, `[]` for `run`. One statement per call. The database opens (and is created) on its first query.
+  `db_exists(name)` never opens or creates anything; `db_close(name)`; `db_delete(name)` closes it and removes the
+  file with its `-wal` / `-shm` / `-journal`.
+- Transactions are `BEGIN` / `COMMIT` / `ROLLBACK` statements on that one connection, so the JS driver serializes
+  every query per database, as `packages/store/src/drivers/native.ts` does. Every page load (each lock reloads)
+  rolls back and closes every connection (`on_page_load` in `src/main.rs`).
+- IPC values: JSON `null`, numbers, strings and booleans (bound as 0 / 1) as they are; a blob is
+  `{"$blob": "<base64>"}` and an integer outside the JS safe range `{"$bigint": "<decimal>"}`, both ways.
+- Confinement (the page gets general SQL): `name` is `pass-mgr-profiles` or `pass-mgr-<lowercase uuid>`, never a
+  path; only files in the databases directory are opened or deleted (the open refuses symlinks, no URI file names).
+  An authorizer denies `ATTACH` / `DETACH` and the attach limit is 0 (that also stops `VACUUM INTO`), extension
+  loading is off and `SQLITE_DBCONFIG_DEFENSIVE` on. The unit tests run on a temp directory.
 
 ## Window, tray and lock
 
