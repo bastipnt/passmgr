@@ -127,10 +127,13 @@ export function UnlockView({
   reply,
   send,
   onAppearance,
+  touchIdBlocked = false,
 }: {
   reply: PopupReply;
   send: Send;
   onAppearance: () => void;
+  /** The web app's code differs from its release: no Touch ID button (its rpId is that host). */
+  touchIdBlocked?: boolean;
 }) {
   const { profiles, activeProfileId } = reply.status;
   const [signingIn, setSigningIn] = useState(profiles.length === 0);
@@ -153,7 +156,8 @@ export function UnlockView({
           biometric={
             reply.status.biometric &&
             profile.profileId === activeProfileId &&
-            relyingParty() !== null
+            relyingParty() !== null &&
+            !touchIdBlocked
           }
         />
       ))}

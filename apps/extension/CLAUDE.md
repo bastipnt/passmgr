@@ -32,6 +32,9 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
   (`import.meta.env.VITE_WEB_ORIGIN`) and its origin a second `host_permissions` entry when it isn't the server's.
   Without it the build has no Touch ID. Dev builds need an https domain here: `localhost` is refused as an rpId.
   `VITE_BROWSER` tells the popup which browser it runs in.
+- With `EXTENSION_WEB_URL` set, the manifest also holds `RELEASE_ORIGINS` (GitHub's API and download hosts) as host
+  permissions, so the popup can verify the web app's served code (see Web app check). The release repo is
+  `RELEASE_REPO` in `shared/web-verify.ts`.
 - The manifest is generated, never hand-written: `scripts/manifest.ts` (`createManifest(browser, version)`), version
   from `package.json`. Entry paths live in `ENTRY`; the bundle test builds `scripts/fixtures/src/` (entries that
   share one module) and checks that every path the manifest names is in the zip.
@@ -92,7 +95,7 @@ see docs/architecture/auth.md, Web biometric unlock and device login).
 
 - **rpId.** The web app's host (`EXTENSION_WEB_URL`), held as a host permission (Chrome 122+, Firefox 150+): Firefox
   refuses the extension's own origin. Firefox doesn't grant host permissions at install in MV3, so the click asks
-  for it first (`permissions.request`, `popup/biometric.ts`).
+  for it first, together with `RELEASE_ORIGINS` (`permissions.request`, `popup/biometric.ts`).
 - **Where the prompt runs.** In the popup on Chrome. Firefox closes the popup when the prompt opens (bug 2026687),
   so there the popup opens itself as a small window (`popup/index.html#biometric:unlock:<profileId>` or
   `#biometric:enroll`, `BiometricWindow`), which prompts on a click and closes once done. Never in the offscreen
@@ -123,6 +126,18 @@ see docs/architecture/auth.md, Web biometric unlock and device login).
   drops it too: the host sees the open profile's password wrap change (`host/biometric.ts` `passwordWrapChanged`,
   taken in by the next login here); so does a rewrap of a wrap below the Argon2 floor. The credential stays in
   the OS's passkey store (iCloud Keychain): nothing in the extension can delete it.
+
+## Web app check
+
+`shared/web-verify.ts` `verifyWebApp(origin)`: fetches the web origin's `/` and `/sw.js`, hashes the decoded bytes
+and compares them with `passmgr-web.SHA256SUMS` of the newest two non-draft releases of `RELEASE_REPO`
+(only sums hosted on github.com). Result: `verified` (with the tag), `mismatch` or `unavailable` (nothing
+compared: no block, no warning, so it fails open: a 5xx, timeout or blocked GitHub fetch hides a swap). The popup
+(`popup/web-check.ts`) runs it on open only when `permissions.contains` says the web origin and
+`RELEASE_ORIGINS` are granted (Firefox MV3 grants none at install), and on a mismatch shows a warning and
+hides the Touch ID unlock button; `requireRelyingParty` asks for both sets of origins on the click, runs the
+check again and refuses the unlock and enroll on a mismatch. Background and host don't check. Design and limits:
+docs/security/web-served-code-trust.md (Extension check).
 
 ## Popup: search, copy, fill, TOTP and generator
 

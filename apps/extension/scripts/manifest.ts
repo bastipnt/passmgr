@@ -1,4 +1,5 @@
 import { ENTRY } from "../src/shared/entry.ts";
+import { RELEASE_ORIGINS } from "../src/shared/web-verify.ts";
 
 export { ENTRY };
 
@@ -33,7 +34,8 @@ export function webOrigin(webUrl: string | undefined): string | undefined {
 /**
  * The manifest.json for one browser; see apps/extension/CLAUDE.md for the MV3 differences.
  * `serverUrl`: the server's tRPC URL, whose origin the extension may fetch from. `webUrl`: the web
- * app's, whose host the biometric unlock prompts for (the browsers want it as a host permission).
+ * app's, whose host the biometric unlock prompts for (the browsers want it as a host permission);
+ * with one, the extension also checks the served code against the GitHub releases (RELEASE_ORIGINS).
  */
 export function createManifest(
   browser: Browser,
@@ -41,7 +43,8 @@ export function createManifest(
   serverUrl: string,
   webUrl?: string,
 ): Record<string, unknown> {
-  const origins = new Set([new URL(serverUrl).origin, webOrigin(webUrl)]);
+  const web = webOrigin(webUrl);
+  const origins = new Set([new URL(serverUrl).origin, web, ...(web ? RELEASE_ORIGINS : [])]);
   const common = {
     manifest_version: 3,
     name: "passmgr",

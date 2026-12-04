@@ -2,18 +2,22 @@ import { createPrfCredential, getPrfOutput, wipe } from "@repo/crypto";
 import { fromBase64, toBase64 } from "@repo/util";
 import { ENTRY } from "../shared/entry";
 import type { PopupReply } from "../shared/protocol";
+import { RELEASE_ORIGINS } from "../shared/web-verify";
 import type { Send } from "./Popup";
+import { checkWebApp } from "./web-check";
 
 /** What the popout window (Firefox) prompts for. */
 export type BiometricAction = { kind: "unlock"; profileId: string } | { kind: "enroll" };
 
-/**
- * The web app's host as the WebAuthn rpId, and its host permission: the browsers take a domain the
- * extension holds one for, not the extension's own origin. Null when the build names no web app.
- */
-export function relyingParty(): { rpId: string; origins: string[] } | null {
+/** The web app's host as rpId, plus the host permissions to ask for. Null without a web app. */
+export function relyingParty(): { rpId: string; origin: string; origins: string[] } | null {
   const origin = import.meta.env.VITE_WEB_ORIGIN;
-  return origin ? { rpId: new URL(origin).hostname, origins: [`${origin}/*`] } : null;
+  if (!origin) return null;
+  return {
+    rpId: new URL(origin).hostname,
+    origin,
+    origins: [origin, ...RELEASE_ORIGINS].map((o) => `${o}/*`),
+  };
 }
 
 /** Firefox closes the popup when the prompt opens (bug 2026687): there it runs in a window of its own. */
@@ -58,15 +62,15 @@ function takeBase64(prfOutput: ArrayBuffer): string {
   }
 }
 
-/**
- * Asks for the web app's host permission first, straight from the click: Firefox doesn't grant it
- * at install in MV3 and asks only from a user action. Throws when there is none.
- */
+/** Asks for the permissions first, from the click (Firefox grants none at install in MV3). Throws without them or on a release mismatch. */
 async function requireRelyingParty() {
   const party = relyingParty();
   if (!party) throw new Error("This build has no biometric unlock");
   if (!(await chrome.permissions.request({ origins: party.origins })))
-    throw new Error("The web app's host permission was refused");
+    throw new Error("The host permissions were refused");
+  // After the permission, which needs the click's user activation; an unreachable check doesn't block.
+  if ((await checkWebApp())?.status === "mismatch")
+    throw new Error("The web app does not match its release");
   return party;
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RELEASE_ORIGINS } from "../src/shared/web-verify.ts";
 import { createManifest, ENTRY } from "./manifest.ts";
 
 const SERVER = "https://pass.example.com/trpc";
@@ -75,10 +76,22 @@ describe("createManifest", () => {
     for (const browser of ["chrome", "firefox"] as const) {
       expect(
         createManifest(browser, "1.0.0", SERVER, "https://vault.example.com/app").host_permissions,
-      ).toEqual(["https://pass.example.com/*", "https://vault.example.com/*"]);
+      ).toContain("https://vault.example.com/*");
       expect(
         createManifest(browser, "1.0.0", SERVER, "https://pass.example.com/").host_permissions,
-      ).toEqual(["https://pass.example.com/*"]);
+      ).toEqual(["https://pass.example.com/*", ...RELEASE_ORIGINS.map((o) => `${o}/*`)]);
+    }
+  });
+
+  it("fetches the GitHub releases only when it checks a web app", () => {
+    for (const browser of ["chrome", "firefox"] as const) {
+      const withWeb = createManifest(browser, "1.0.0", SERVER, "https://vault.example.com");
+      expect(withWeb.host_permissions).toEqual(
+        expect.arrayContaining(RELEASE_ORIGINS.map((origin) => `${origin}/*`)),
+      );
+      expect(createManifest(browser, "1.0.0", SERVER).host_permissions).toEqual([
+        "https://pass.example.com/*",
+      ]);
     }
   });
 

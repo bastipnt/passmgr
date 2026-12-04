@@ -18,11 +18,16 @@ import type {
   SaveOfferView,
   VaultStatus,
 } from "../shared/protocol";
+import { RELEASE_ORIGINS, verifyWebApp } from "../shared/web-verify";
 import { SYNC_POLL_MS } from "./LoginsView";
 import { Popup } from "./Popup";
 import { askBackground } from "./vault-client";
 
 vi.mock("./vault-client", () => ({ askBackground: vi.fn() }));
+vi.mock("../shared/web-verify", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../shared/web-verify")>()),
+  verifyWebApp: vi.fn(async () => ({ status: "verified", tag: "v1" })),
+}));
 vi.mock("@repo/crypto", async (importOriginal) => {
   const crypto = await importOriginal<typeof import("@repo/crypto")>();
   return {
@@ -645,6 +650,7 @@ describe("Touch ID", () => {
   beforeEach(() => {
     vi.stubEnv("VITE_WEB_ORIGIN", WEB);
     vi.stubEnv("VITE_BROWSER", "chrome");
+    vi.mocked(verifyWebApp).mockResolvedValue({ status: "verified", tag: "v1" });
     prfOutput = new Uint8Array([9, 9, 9]);
     vi.mocked(getPrfOutput).mockReset();
     vi.mocked(createPrfCredential).mockReset();
@@ -672,7 +678,9 @@ describe("Touch ID", () => {
 
     await click(button("Unlock with Touch ID"));
 
-    expect(chrome.permissions.request).toHaveBeenCalledWith({ origins: [`${WEB}/*`] });
+    expect(chrome.permissions.request).toHaveBeenCalledWith({
+      origins: [WEB, ...RELEASE_ORIGINS].map((origin) => `${origin}/*`),
+    });
     expect(getPrfOutput).toHaveBeenCalledWith(
       { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" },
       { rpId: "vault.example.com" },
@@ -751,6 +759,52 @@ describe("Touch ID", () => {
     await click(button("Unlock with Touch ID"));
     expect(requests.at(-1)).toMatchObject({ secondFactorCode: "123456" });
     expect(window.close).toHaveBeenCalled();
+  });
+
+  it("warns and offers no Touch ID unlock when the web app differs from its release", async () => {
+    vi.mocked(verifyWebApp).mockResolvedValue({ status: "mismatch", message: "sw.js differs" });
+    status = { ...locked, biometric: true };
+    await render();
+
+    expect(container.textContent).toContain("does not match its published release");
+    expect(verifyWebApp).toHaveBeenCalledWith(WEB);
+    expect(() => button("Unlock with Touch ID")).toThrow();
+  });
+
+  it("refuses the Touch ID prompt in the popout window when the web app differs", async () => {
+    vi.mocked(verifyWebApp).mockResolvedValue({ status: "mismatch", message: "sw.js differs" });
+    window.location.hash = "#biometric:unlock:p1";
+    status = { ...locked, biometric: true };
+    await render();
+
+    await click(button("Unlock with Touch ID"));
+
+    expect(getPrfOutput).not.toHaveBeenCalled();
+    expect(steps).not.toContain("biometricUnlock");
+    expect(container.textContent).toContain("Touch ID didn't unlock");
+  });
+
+  it("doesn't check on open without the host permissions: only a click may ask for them", async () => {
+    vi.mocked(verifyWebApp).mockResolvedValue({ status: "mismatch", message: "sw.js differs" });
+    vi.mocked(verifyWebApp).mockClear();
+    permitted = false;
+    status = { ...locked, biometric: true };
+    await render();
+
+    expect(verifyWebApp).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("does not match");
+    expect(button("Unlock with Touch ID")).toBeDefined();
+  });
+
+  it("goes on when the web app can't be reached to check it", async () => {
+    vi.mocked(verifyWebApp).mockResolvedValue({ status: "unavailable", message: "offline" });
+    status = { ...locked, biometric: true };
+    await render();
+    expect(container.textContent).not.toContain("does not match");
+
+    await click(button("Unlock with Touch ID"));
+
+    expect(steps).toContain("biometricUnlock");
   });
 
   it("says so when Touch ID didn't unlock", async () => {
