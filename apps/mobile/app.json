@@ -10,7 +10,8 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.bastipnt.passmgr",
-      "appleTeamId": "PFU6ZCQ336"
+      "appleTeamId": "PFU6ZCQ336",
+      "associatedDomains": ["webcredentials:asaa.bastipnt.de", "applinks:asaa.bastipnt.de"]
     },
     "android": {
       "adaptiveIcon": {
