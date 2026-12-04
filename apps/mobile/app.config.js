@@ -8,7 +8,12 @@ module.exports = ({ config }) => {
   return {
     ...config,
     name: `${config.name} Dev`,
-    ios: { ...config.ios, bundleIdentifier: `${config.ios?.bundleIdentifier}.dev` },
+    ios: {
+      ...config.ios,
+      bundleIdentifier: `${config.ios?.bundleIdentifier}.dev`,
+      // Developer mode fetches apple-app-site-association straight from the host, past Apple's CDN cache.
+      associatedDomains: config.ios?.associatedDomains?.map((domain) => `${domain}?mode=developer`),
+    },
     android: { ...config.android, package: `${config.android?.package}.dev` },
   };
 };
