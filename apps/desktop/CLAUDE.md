@@ -23,7 +23,8 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
   (`docs/security/web-served-code-trust.md`, Closing the gap). Never point the window at a hosted URL (`devUrl` or a
   window `url`); `test/shell-config.test.mjs` fails on it.
 - `beforeDevCommand` / `beforeBuildCommand` build web with `VITE_DEMO_MODE=false` (its `.env.production` is the
-  demo). `VITE_SERVER_URL` passes through from the environment; local vaults need none. Syncing an account also needs
+  demo). `VITE_SERVER_URL` passes through from the environment and defaults to `/trpc`: without one the web app's tRPC
+  client throws at startup, local vaults included. Syncing an account also needs
   the server's `CORS_ORIGIN` to list `tauri://localhost` and the CSP's `connect-src` to allow the server.
 - Origin `tauri://localhost`: WebAuthn PRF can never work there (it needs the HTTPS rpId domain, PB-115), so the web
   app offers no biometric unlock in the shell (`apps/web/src/lib/desktop-shell.ts`, `biometricSupport`; Tauri sets

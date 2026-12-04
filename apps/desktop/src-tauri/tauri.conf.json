@@ -6,10 +6,10 @@
   "build": {
     "frontendDist": "../../web/dist",
     "beforeDevCommand": {
-      "script": "VITE_DEMO_MODE=false pnpm --filter web build",
+      "script": "VITE_DEMO_MODE=false VITE_SERVER_URL=${VITE_SERVER_URL:-/trpc} pnpm --filter web build",
       "wait": true
     },
-    "beforeBuildCommand": "VITE_DEMO_MODE=false pnpm --filter web build"
+    "beforeBuildCommand": "VITE_DEMO_MODE=false VITE_SERVER_URL=${VITE_SERVER_URL:-/trpc} pnpm --filter web build"
   },
   "app": {
     "withGlobalTauri": false,

@@ -65,6 +65,12 @@ test("the window loads the bundled web build, not a hosted site", () => {
   for (const window of conf.app.windows) assert.equal(window.url, undefined);
 });
 
+test("the web build always gets a server URL (the tRPC client throws without one)", () => {
+  for (const command of [conf.build.beforeDevCommand.script, conf.build.beforeBuildCommand]) {
+    assert.match(command, /VITE_SERVER_URL=\$\{VITE_SERVER_URL:-[^}]+\} /);
+  }
+});
+
 test("the CSP is the web app's (Caddyfile)", () => {
   const web = read("../../../Caddyfile").match(/Content-Security-Policy "([^"]+)"/)[1];
   assert.equal(conf.app.security.csp, web);
