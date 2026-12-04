@@ -58,6 +58,10 @@ newer one. Serving the manifest from the server host is not set up yet: point th
 
 The app bundle has no Apple code signature or notarization yet; the updater signature is what an installed app checks.
 
+The repository variable `DESKTOP_CHROME_EXTENSION_IDS` (comma-separated Chrome extension ids, the build's
+`PASSMGR_CHROME_EXTENSION_IDS`) lists the Chrome extensions the app's native messaging host lets connect; unset lets
+in none (`docs/architecture/native-messaging.md`).
+
 ## In the app
 
 - It checks at startup and every 6 hours. A newer signed build is downloaded, verified and swapped in for the installed

@@ -1,3 +1,7 @@
+#[path = "src/native_messaging/extension_ids.rs"]
+#[allow(dead_code, reason = "build.rs only checks the Chrome list")]
+mod extension_ids;
+
 fn main() {
     // An app command is callable from the web content only when a capability grants it (capabilities/main.json).
     let commands = &[
@@ -16,6 +20,13 @@ fn main() {
         std::env::var(name).is_ok_and(|value| !value.trim().is_empty())
     });
     assert!(set[0] == set[1], "set both {updater_env:?} or neither");
+    // Read by src/native_messaging/mod.rs with option_env!: a malformed id would lock that extension out.
+    println!("cargo:rerun-if-env-changed=PASSMGR_CHROME_EXTENSION_IDS");
+    println!("cargo:rerun-if-changed=src/native_messaging/extension_ids.rs");
+    let chrome_ids = std::env::var("PASSMGR_CHROME_EXTENSION_IDS").ok();
+    if let Err(e) = extension_ids::parse_chrome_ids(chrome_ids.as_deref()) {
+        panic!("PASSMGR_CHROME_EXTENSION_IDS: {e}");
+    }
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(commands)),

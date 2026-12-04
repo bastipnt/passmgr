@@ -103,6 +103,20 @@ window is hidden). Key handling, the manifest and the release job: `docs/ops/des
 - The unit tests run a check against a local manifest server with a throwaway key pair: a newer signed build is
   installed into a temp `passmgr.app`; a tampered, unsigned, other-key, unversioned or downgraded one is refused.
 
+## Native messaging host
+
+`src/bin/passmgr-native-host.rs` (logic in `src/native_messaging/`, the crate's lib, `src/lib.rs`): the browser
+extension's channel to the app; framing, messages, registration and the caller check:
+`docs/architecture/native-messaging.md`. Today it answers a ping; unlock through the app is PB-100.
+
+- A second binary in the crate (`default-run` keeps `cargo tauri dev` on the app); `cargo tauri build` builds
+  every bin and bundles it in `Contents/MacOS`. `register_native_host` in `src/main.rs` writes the Chrome and
+  Firefox host manifests at every start, pointing at the host next to the running app.
+- Firefox's id `passmgr@bastipnt` is built in (pinned against the extension's manifest by
+  `test/shell-config.test.mjs`); Chrome ids come from `PASSMGR_CHROME_EXTENSION_IDS` at build time (`build.rs`
+  refuses a malformed one). Without it no Chrome extension may connect and no Chrome manifest is written.
+- No capability involved: the web content never reaches the host, and the host runs outside the app's process.
+
 ## Window, tray and lock
 
 - Tray: Open (shows and focuses the window) and Quit (exits). Clicking the Dock icon also shows a hidden window.

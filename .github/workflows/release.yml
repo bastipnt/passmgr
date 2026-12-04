@@ -155,6 +155,8 @@ jobs:
     env:
       PASSMGR_UPDATER_ENDPOINT: ${{ vars.DESKTOP_UPDATER_ENDPOINT }}
       PASSMGR_UPDATER_PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
+      # The Chrome extensions the native messaging host lets in; unset lets in none (Firefox's id is built in).
+      PASSMGR_CHROME_EXTENSION_IDS: ${{ vars.DESKTOP_CHROME_EXTENSION_IDS }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

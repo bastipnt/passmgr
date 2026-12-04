@@ -4,6 +4,8 @@ version = "0.0.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 publish = false
+# cargo tauri dev runs the app; the native messaging host is the other binary (src/bin).
+default-run = "passmgr-desktop"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

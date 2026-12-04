@@ -97,6 +97,23 @@ test("the updater is the only plugin linked, its feed and key come from the buil
   }
 });
 
+test("the native messaging host lets in the extension's gecko id and the Chrome ids of the build env", () => {
+  const ids = read("../src-tauri/src/native_messaging/extension_ids.rs");
+  const gecko = read("../../extension/scripts/manifest.ts").match(/gecko: \{ id: "([^"]+)"/)[1];
+  assert.equal(ids.match(/pub const FIREFOX_EXTENSION_ID: &str = "([^"]+)";/)[1], gecko);
+  const mod = read("../src-tauri/src/native_messaging/mod.rs");
+  const env = [...mod.matchAll(/option_env!\(\s*"(\w+)"\s*\)/g)].map((match) => match[1]);
+  assert.deepEqual(env, ["PASSMGR_CHROME_EXTENSION_IDS"]);
+  const build = read("../src-tauri/build.rs");
+  assert.match(build, /env::var\("PASSMGR_CHROME_EXTENSION_IDS"\)/);
+  assert.match(build, /rerun-if-env-changed=PASSMGR_CHROME_EXTENSION_IDS"/);
+  const release = read("../../../.github/workflows/release.yml");
+  assert.match(release, /^\s+PASSMGR_CHROME_EXTENSION_IDS: /m, "release.yml does not set it");
+  // The bundler ships every src/bin target next to the app, where the app looks for the host.
+  const host = mod.match(/pub const HOST_BINARY: &str = "([^"]+)";/)[1];
+  assert.ok(readdirSync(new URL("../src-tauri/src/bin/", import.meta.url)).includes(`${host}.rs`));
+});
+
 test("the window loads the bundled web build, not a hosted site", () => {
   assert.equal(conf.build.frontendDist, "../../web/dist");
   assert.equal(conf.build.devUrl, undefined);

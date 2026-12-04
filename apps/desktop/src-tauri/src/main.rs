@@ -7,6 +7,8 @@ mod session_keychain;
 mod updates;
 
 use databases::{db_close, db_delete, db_exists, db_query, Databases};
+#[cfg(target_os = "macos")]
+use passmgr_desktop::native_messaging;
 use session_keychain::{session_clear, session_load, session_store, Keychain};
 use tauri::{
     menu::{Menu, MenuItem},
@@ -64,6 +66,27 @@ fn hide_and_lock(window: &WebviewWindow) {
     lock_vault(window.app_handle());
 }
 
+/// Every start rewrites the manifests, so they point at the host of the copy of the app that runs.
+#[cfg(target_os = "macos")]
+fn register_native_host(home: &std::path::Path) {
+    let host = match std::env::current_exe() {
+        Ok(exe) => exe.with_file_name(native_messaging::HOST_BINARY),
+        Err(e) => {
+            eprintln!("native messaging host not registered: {e}");
+            return;
+        }
+    };
+    // `cargo tauri dev` builds only the app.
+    if !host.is_file() {
+        eprintln!("native messaging host not registered: no {}", host.display());
+        return;
+    }
+    let chrome_ids = native_messaging::chrome_extension_ids();
+    if let Err(e) = native_messaging::manifests::register(home, &host, &chrome_ids) {
+        eprintln!("registering the native messaging host failed: {e}");
+    }
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -107,6 +130,7 @@ fn main() {
             {
                 let handle = app.handle().clone();
                 os_lock::on_screen_lock_or_sleep(move || lock_vault(&handle));
+                register_native_host(&app.path().home_dir()?);
             }
             updates::start(app.handle());
             Ok(())
