@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>passmgr tauri spike</title>
+    <style>
+      body { max-width: 52rem; margin: 2rem; font: 14px system-ui; }
+      button { margin: 0.25rem 0.25rem 0.25rem 0; }
+      pre { padding: 0.75rem; white-space: pre-wrap; background: #eee; }
+    </style>
+  </head>
+  <body>
+    <h1>passmgr Tauri spike (PB-115)</h1>
+    <h2>WebAuthn PRF</h2>
+    <button id="caps">Client capabilities</button>
+    <button id="enroll">Enroll and derive PRF</button>
+    <button id="unlock">Unlock (get PRF again)</button>
+    <h2>Keychain</h2>
+    <input id="secret" value="spike-secret-1" />
+    <button id="set">Write</button>
+    <button id="get">Read</button>
+    <button id="del">Delete</button>
+    <pre id="out"></pre>
+    <script src="./harness.js"></script>
+  </body>
+</html>

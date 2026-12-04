@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": { "csp": null },
+    "windows": [{ "height": 800, "title": "passmgr tauri spike", "width": 1000 }],
+    "withGlobalTauri": true
+  },
+  "build": { "frontendDist": "../harness" },
+  "bundle": { "active": false },
+  "identifier": "org.passmgr.spike.desktop",
+  "productName": "passmgr-spike",
+  "version": "0.0.0"
+}
