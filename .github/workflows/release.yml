@@ -144,6 +144,81 @@ jobs:
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
           gh release upload "$GITHUB_REF_NAME" passmgr-web.SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
 
+  # The macOS desktop app and its update manifest, attached to the release. The app updates itself from
+  # the manifest (apps/desktop/src-tauri/src/updates.rs); signing key and feed: docs/ops/desktop-releases.md.
+  desktop:
+    needs: [ci, e2e]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      PASSMGR_UPDATER_ENDPOINT: ${{ vars.DESKTOP_UPDATER_ENDPOINT }}
+      PASSMGR_UPDATER_PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      # A release without them would never update itself again.
+      - name: Updater feed and key are set
+        run: |
+          for name in PASSMGR_UPDATER_ENDPOINT PASSMGR_UPDATER_PUBKEY; do
+            if [ -z "${!name}" ]; then
+              echo "::error::${name} is empty: set the DESKTOP_UPDATER_* repository variables"
+              exit 1
+            fi
+          done
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: cargo install tauri-cli --version "^2" --locked
+
+      # The tag is the app's version (the updater only installs a newer one); the bundler signs the
+      # update package with the private key and checks it against the public key.
+      - name: Build and sign
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          config=$(jq -nc --arg version "${GITHUB_REF_NAME#v}" --arg pubkey "$PASSMGR_UPDATER_PUBKEY" \
+            '{version: $version, bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $pubkey}}}')
+          cargo tauri build --config "$config"
+
+      - name: Write latest.json
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          arch=$(uname -m | sed 's/^arm64$/aarch64/')
+          bundle=apps/desktop/src-tauri/target/release/bundle/macos
+          asset="passmgr_${version}_${arch}.app.tar.gz"
+          mkdir dist
+          cp "${bundle}/passmgr.app.tar.gz" "dist/${asset}"
+          cp "${bundle}/passmgr.app.tar.gz.sig" "dist/${asset}.sig"
+          jq -n \
+            --arg version "$version" \
+            --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg platform "darwin-${arch}" \
+            --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${asset}" \
+            --rawfile signature "dist/${asset}.sig" \
+            '{version: $version, pub_date: $pub_date, platforms: {($platform): {url: $url, signature: ($signature | rtrimstr("\n"))}}}' \
+            > dist/latest.json
+
+      # web-checksums may create the release at the same moment, hence the second view.
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            || gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null
+          gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+
   # After web-checksums, so a release's sums are published before the site serves it.
   deploy:
     needs: [build, web-checksums]

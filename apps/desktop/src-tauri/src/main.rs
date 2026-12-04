@@ -4,6 +4,7 @@
 mod os_lock;
 mod databases;
 mod session_keychain;
+mod updates;
 
 use databases::{db_close, db_delete, db_exists, db_query, Databases};
 use session_keychain::{session_clear, session_load, session_store, Keychain};
@@ -14,7 +15,7 @@ use tauri::{
     AppHandle, Manager, WebviewWindow, WindowEvent,
 };
 
-const MAIN_WINDOW: &str = "main";
+pub(crate) const MAIN_WINDOW: &str = "main";
 const TRAY_OPEN: &str = "open";
 const TRAY_QUIT: &str = "quit";
 
@@ -65,6 +66,7 @@ fn hide_and_lock(window: &WebviewWindow) {
 
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             session_store,
             session_load,
@@ -77,6 +79,7 @@ fn main() {
         .on_page_load(|webview, payload| {
             // A reload or navigation ends the page that held the connections (every lock reloads).
             if payload.event() == PageLoadEvent::Started {
+                updates::restart_if_pending(webview.app_handle());
                 if let Some(databases) = webview.try_state::<Databases>() {
                     databases.reset();
                 }
@@ -105,6 +108,7 @@ fn main() {
                 let handle = app.handle().clone();
                 os_lock::on_screen_lock_or_sleep(move || lock_vault(&handle));
             }
+            updates::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

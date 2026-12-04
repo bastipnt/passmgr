@@ -74,9 +74,27 @@ test("the store's IPC driver tags blobs and big integers as the shell does", () 
   }
 });
 
-test("no filesystem or shell plugin is linked", () => {
+test("the updater is the only plugin linked, its feed and key come from the build env", () => {
   const cargo = read("../src-tauri/Cargo.toml");
-  assert.doesNotMatch(cargo, /tauri-plugin-/);
+  assert.deepEqual(
+    [...cargo.matchAll(/^(tauri-plugin-[\w-]+)\s*=/gm)].map((match) => match[1]),
+    ["tauri-plugin-updater"],
+  );
+  // The web content never reaches the updater: the first test keeps its permissions out of the capability.
+  const updater = conf.plugins.updater;
+  assert.deepEqual(updater, { pubkey: "", requireSignedVersion: true });
+  const env = [...read("../src-tauri/src/updates.rs").matchAll(/option_env!\(\s*"(\w+)"\s*\)/g)]
+    .map((match) => match[1])
+    .sort();
+  assert.deepEqual(env, ["PASSMGR_UPDATER_ENDPOINT", "PASSMGR_UPDATER_PUBKEY"]);
+  assert.deepEqual(
+    quoted(read("../src-tauri/build.rs").match(/updater_env = \[([^\]]*)\]/)[1]),
+    env,
+  );
+  const release = read("../../../.github/workflows/release.yml");
+  for (const name of env) {
+    assert.match(release, new RegExp(`^\\s+${name}: `, "m"), `release.yml does not set ${name}`);
+  }
 });
 
 test("the window loads the bundled web build, not a hosted site", () => {

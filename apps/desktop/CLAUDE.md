@@ -9,7 +9,7 @@ Needs Rust and the Tauri CLI once: `cargo install tauri-cli --version "^2" --loc
 
 ```bash
 pnpm --filter desktop dev     # builds apps/web, opens the window (built-in server, http://127.0.0.1:1430)
-pnpm --filter desktop build   # builds apps/web, then src-tauri/target/release/bundle/macos/passmgr.app (unsigned)
+pnpm --filter desktop build   # builds apps/web, then src-tauri/target/release/bundle/macos/passmgr.app (unsigned, never updates)
 pnpm --filter desktop test    # config checks (node --test test/), run by pnpm test
 cd apps/desktop/src-tauri && cargo test   # Rust unit tests (needs apps/web/dist: run build first)
 ```
@@ -86,6 +86,22 @@ directory 0700, files 0600 (SQLite gives `-wal` / `-shm` the same mode). WAL, `s
   real IPC; timed during a full `pnpm test` run) the 1,000-record import took 4.3-6.6 s against 0.3-0.4 s direct
   (about 1.4 ms per call, mostly the yield), the read 8-13 ms against 5-9 ms. Tauri's real per-call latency is
   unmeasured (needs the running app): an import costs about 3,002 times it. Batch the import's statements if too slow.
+
+## Updates
+
+`src/updates.rs` (`tauri-plugin-updater`): checks at startup and every 6 hours, installs a newer build only when its
+signature matches the public key built into the app (and the signed version the announced one, `requireSignedVersion`),
+then restarts: right away at startup, else at the next lock (a page load after the lock reload, or at once when the
+window is hidden). Key handling, the manifest and the release job: `docs/ops/desktop-releases.md`.
+
+- The feed and key come from the build env, never from `tauri.conf.json` (its `plugins.updater.pubkey` stays empty):
+  `PASSMGR_UPDATER_ENDPOINT` (HTTPS URL of `latest.json`) and `PASSMGR_UPDATER_PUBKEY` (contents of the
+  `cargo tauri signer generate` `.pub` file). Without both the app never checks; `build.rs` refuses only one.
+- The private key is never in git: password manager and the GitHub secret `TAURI_SIGNING_PRIVATE_KEY`.
+- The updater runs in Rust only: no capability grants its commands to the web content. `test/shell-config.test.mjs`
+  pins the updater as the only plugin, its config, and the env names against `build.rs` and `release.yml`.
+- The unit tests run a check against a local manifest server with a throwaway key pair: a newer signed build is
+  installed into a temp `passmgr.app`; a tampered, unsigned, other-key, unversioned or downgraded one is refused.
 
 ## Window, tray and lock
 
