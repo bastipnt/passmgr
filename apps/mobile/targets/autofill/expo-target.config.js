@@ -6,7 +6,7 @@ module.exports = (config) => {
   return {
     type: "credentials-provider",
     name: "PassmgrAutofillExtension",
-    displayName: "Passmgr",
+    displayName: config.name,
     bundleIdentifier: ".autofill",
     deploymentTarget: "16.4",
     frameworks: ["AuthenticationServices", "LocalAuthentication", "SwiftUI"],
