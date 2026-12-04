@@ -14,6 +14,7 @@ import { ErrorBoundary } from "react-error-boundary";
 import { onSignedOutElsewhere, SecondFactorPromptRoot } from "@/features/auth";
 import { usePreferencesStore } from "@/hooks/use-preferences-store";
 import { useProfileStore } from "@/hooks/use-profile-store";
+import { biometricSupport } from "@/lib/desktop-shell";
 import { reportWebError } from "@/lib/error-report";
 import ErrorFallback from "./ErrorFallback";
 import Routes from "./routes";
@@ -39,7 +40,11 @@ function App() {
           <SessionProvider>
             <ShortcutProvider>
               <ClientProvider serverUrl={import.meta.env.VITE_SERVER_URL} deviceName={DEVICE_NAME}>
-                <StoreProvider profiles={profileStore} onSignedOut={onSignedOutElsewhere}>
+                <StoreProvider
+                  profiles={profileStore}
+                  onSignedOut={onSignedOutElsewhere}
+                  biometricSupport={biometricSupport}
+                >
                   <RecordsProvider>
                     <ClientErrorReporter />
                     <Toaster mobileOffset={{ bottom: PHONE_TOAST_BOTTOM }} />

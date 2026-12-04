@@ -1,0 +1,15 @@
+[package]
+name = "passmgr-desktop"
+version = "0.0.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+
+# Standalone: not part of a parent Cargo workspace.
+[workspace]

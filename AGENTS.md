@@ -30,6 +30,7 @@ pnpm db:up            # Start Postgres via Docker Compose
 pnpm --filter web dev          # Vite dev server
 pnpm --filter server dev       # Bun watch server
 pnpm --filter mobile start     # Expo dev server
+pnpm --filter desktop dev      # Tauri desktop app (macOS, needs Rust + tauri-cli)
 ```
 
 ### Testing
@@ -55,6 +56,7 @@ apps/
   mobile/    React Native + Expo, styled with Uniwind (Tailwind v4 for RN)
   server/    Fastify 5 + tRPC backend, runs with Bun
   extension/ Browser extension (Manifest V3, Chrome + Firefox), built with Vite
+  desktop/   macOS desktop app: Tauri 2 shell around the bundled web build, tray icon, lock on close
 packages/
   client/    Shared React hooks for auth (useLogin, useRegistration) + tRPC client setup
   crypto/    All cryptographic primitives (@noble/hashes, @noble/ciphers)
@@ -78,6 +80,7 @@ Nested `CLAUDE.md` files load when you work in their directory:
   stream (SSE), autofill, share extension, error handling
 - `apps/server/CLAUDE.md` — request signing, tRPC routers, ops routes, env vars
 - `apps/extension/CLAUDE.md` — MV3 build per browser, entry points, background lifetime, offscreen
+- `apps/desktop/CLAUDE.md` — Tauri shell, bundled web build, capabilities and CSP, tray, lock on close
 - `packages/store/CLAUDE.md` — on-device SQLite, migrations, transactions
 - `packages/db/CLAUDE.md` — Postgres dev reset, Drizzle beta
 - `packages/crypto/CLAUDE.md` — password KEK params, Argon2, wrap AADs

@@ -7,6 +7,7 @@ import {
 import { useContext } from "react";
 import { useIdleLock } from "@/hooks/use-idle-lock";
 import { useLockVault } from "@/hooks/use-lock-vault";
+import { useDesktopLock } from "@/lib/desktop-shell";
 import { SHORTCUTS } from "@/lib/shortcuts";
 
 function UnlockedVaultLock() {
@@ -14,6 +15,7 @@ function UnlockedVaultLock() {
   const [autoLockMinutes] = useChoicePreference(AUTO_LOCK_PREFERENCE);
 
   useIdleLock(autoLockMinutes, lockVault);
+  useDesktopLock(lockVault);
   useShortcut(SHORTCUTS.lockVault.key, lockVault, {
     description: SHORTCUTS.lockVault.description,
     allowInInput: true,
@@ -22,7 +24,8 @@ function UnlockedVaultLock() {
   return null;
 }
 
-/** Idle lock and the lock shortcut on every route while the vault is unlocked. */
+/** Idle lock, the lock shortcut and the desktop app's lock on close, on every route while the
+ * vault is unlocked. */
 export function VaultLock() {
   const { vaultUnlocked } = useContext(SessionContext);
   return vaultUnlocked ? <UnlockedVaultLock /> : null;

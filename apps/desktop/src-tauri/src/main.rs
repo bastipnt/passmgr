@@ -1,0 +1,111 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Manager, WebviewWindow, WindowEvent,
+};
+
+const MAIN_WINDOW: &str = "main";
+const TRAY_OPEN: &str = "open";
+const TRAY_QUIT: &str = "quit";
+
+/// `DESKTOP_LOCK_EVENT` in apps/web/src/lib/desktop-shell.ts (test/shell-config.test.mjs fails on drift).
+const LOCK_EVENT: &str = "passmgr:desktop-lock";
+
+#[derive(Debug, PartialEq, Eq)]
+enum TrayAction {
+    Open,
+    Quit,
+}
+
+fn tray_action(id: &str) -> Option<TrayAction> {
+    match id {
+        TRAY_OPEN => Some(TrayAction::Open),
+        TRAY_QUIT => Some(TrayAction::Quit),
+        _ => None,
+    }
+}
+
+fn lock_script() -> String {
+    format!("window.dispatchEvent(new Event({LOCK_EVENT:?}));")
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// The web app's own lock runs (it ends the server session and reloads, which drops the keys), so
+/// the window reopens on the unlock screen.
+fn hide_and_lock(window: &WebviewWindow) {
+    let _ = window.hide();
+    let _ = window.eval(lock_script());
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .setup(|app| {
+            let open = MenuItem::with_id(app, TRAY_OPEN, "Open passmgr", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, TRAY_QUIT, "Quit passmgr", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let mut tray = TrayIconBuilder::with_id("main")
+                .tooltip("passmgr")
+                .menu(&menu)
+                .show_menu_on_left_click(true)
+                .on_menu_event(|app, event| match tray_action(event.id().as_ref()) {
+                    Some(TrayAction::Open) => show_main(app),
+                    Some(TrayAction::Quit) => app.exit(0),
+                    None => {}
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != MAIN_WINDOW {
+                return;
+            }
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                if let Some(webview) = window.app_handle().get_webview_window(MAIN_WINDOW) {
+                    hide_and_lock(&webview);
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building the passmgr desktop app");
+
+    app.run(|_app, _event| {
+        // Clicking the Dock icon while the window is hidden.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = _event {
+            show_main(_app);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_menu_ids_map_to_actions() {
+        assert_eq!(tray_action(TRAY_OPEN), Some(TrayAction::Open));
+        assert_eq!(tray_action(TRAY_QUIT), Some(TrayAction::Quit));
+        assert_eq!(tray_action("other"), None);
+    }
+
+    #[test]
+    fn lock_script_dispatches_the_lock_event() {
+        assert_eq!(
+            lock_script(),
+            r#"window.dispatchEvent(new Event("passmgr:desktop-lock"));"#
+        );
+    }
+}

@@ -139,4 +139,5 @@ bytes. Compression is fine, because the hashes cover the decoded body.
    don't rest on trust in CI. Not verified yet; `VITE_SITE_URL` already changes `index.html`.
 4. **Signed, installed clients.** A desktop app or Isolated Web App installs signed code once
    instead of fetching it on every load. For high-value vaults the mobile app (store-signed) already
-   gives this.
+   gives this. The macOS desktop app (`apps/desktop`) bundles the web build and loads nothing from
+   the host; it is not signed yet.

@@ -1,0 +1,12 @@
+{
+  "name": "desktop",
+  "private": true,
+  "version": "0.0.0",
+  "description": "passmgr desktop app (Tauri, macOS): the bundled web app in a window, with a tray icon",
+  "type": "module",
+  "scripts": {
+    "dev": "cargo tauri dev",
+    "build": "cargo tauri build",
+    "test": "node --test test/*.test.mjs"
+  }
+}

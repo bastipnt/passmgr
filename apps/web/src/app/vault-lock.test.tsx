@@ -3,6 +3,7 @@ import { act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DESKTOP_LOCK_EVENT } from "@/lib/desktop-shell";
 import { renderWithProviders, screen } from "@/test/render";
 import Routes from "./routes";
 
@@ -87,6 +88,17 @@ describe("vault lock", () => {
       });
       expect(lockVault).not.toHaveBeenCalled();
     });
+  });
+
+  it("locks when the desktop shell closes its window", async () => {
+    renderApp(true);
+    await screen.findByText("settings page");
+
+    act(() => {
+      window.dispatchEvent(new Event(DESKTOP_LOCK_EVENT));
+    });
+
+    expect(lockVault).toHaveBeenCalledTimes(1);
   });
 
   it("the lock shortcut locks on a settings route", async () => {

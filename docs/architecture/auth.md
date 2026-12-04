@@ -52,6 +52,8 @@ the popup signs it with the unlock's prompt, and the host finishes it after the 
 its X25519 key and the session key never leave the host. Same rules as web (`passwordless`, two-factor, the
 credential's `SESSION_MAX_AGE_MS` since the last password login, renewed by `useLinkDeviceCredential` in the host);
 a code goes with the unlock as for a password unlock, none or a wrong one locks again.
+Desktop app (`apps/desktop`, origin `tauri://localhost`): no biometric unlock, password only (no rpId domain there;
+apps/desktop/CLAUDE.md).
 
 ## Registration and login
 

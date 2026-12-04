@@ -14,7 +14,7 @@
   },
   "homepage": "https://github.com/bastipnt/passmgr#readme",
   "scripts": {
-    "build": "turbo run build",
+    "build": "turbo run build --filter=!desktop",
     "dev": "scripts/with-dev-db.sh turbo run dev",
     "dev:host": "scripts/with-dev-db.sh turbo run dev:host",
     "db:up": "turbo run db:up",
