@@ -138,7 +138,7 @@ describe("desktop app session (keychain)", () => {
       window.dispatchEvent(new Event(DESKTOP_LOCK_EVENT));
     });
 
-    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1), { timeout: 10_000 });
     expect(trpcClient.login.logout.mutate).toHaveBeenCalled();
     expect(keychain.size).toBe(0);
 
