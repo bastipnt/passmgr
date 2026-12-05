@@ -24,6 +24,12 @@ test.describe("cross-origin isolation", () => {
     playwright,
     browserName,
   }, testInfo) => {
+    // Playwright's WebKit on Linux (the CI runner) has no OPFS even in a persistent profile: the
+    // vault stays in memory and the reload lands on the welcome page. macOS WebKit is Safari's engine.
+    test.skip(
+      browserName === "webkit" && process.platform !== "darwin",
+      "no OPFS in Playwright's Linux WebKit",
+    );
     // WebKit gives Playwright's ephemeral contexts no OPFS at all (getDirectory rejects), so the
     // vault would stay in memory: only a profile on disk is like a normal Safari window.
     const { baseURL, viewport, userAgent, deviceScaleFactor } = testInfo.project.use;

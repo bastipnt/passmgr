@@ -177,7 +177,8 @@ links stay `link`. Every context runs with reduced motion (`playwright.config.ts
 sidebar collapse transition or sync spin. Sheet, dialog and menu animations ignore it: let them settle before measuring.
 Only `cross-origin-isolation.e2e.ts` also runs in WebKit (`webkit` project; `pnpm --filter web e2e:install` installs
 it): Safari keeps vaults on disk only with COEP `require-corp`. Its vault test launches a persistent context: WebKit
-gives Playwright's ephemeral contexts no OPFS, so a vault there always stays in memory.
+gives Playwright's ephemeral contexts no OPFS, so a vault there always stays in memory. Linux WebKit (CI) has none
+even then, so that test is skipped there and only runs on macOS.
 
 ## Web served-code trust
 
