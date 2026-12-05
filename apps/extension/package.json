@@ -14,10 +14,10 @@
     "e2e": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.61.1",
+    "@playwright/test": "^1.65.1",
     "@repo/typescript-config": "workspace:*",
     "@tailwindcss/vite": "catalog:",
-    "@types/chrome": "^0.3.7",
+    "@types/chrome": "^0.3.8",
     "@types/jsdom": "^30.0.0",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
