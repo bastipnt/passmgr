@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAllowedOrigins, parseWebAuthnOrigins } from "./allowed-origins";
+import { DESKTOP_ORIGIN, parseAllowedOrigins, parseWebAuthnOrigins } from "./allowed-origins";
 
 describe("parseAllowedOrigins", () => {
   it("keeps exact origins from a comma-separated list", () => {
@@ -23,6 +23,14 @@ describe("parseAllowedOrigins", () => {
   it("falls back to the local dev origins outside production", () => {
     expect(parseAllowedOrigins(undefined, false)).toContain("http://localhost:5173");
     expect(parseAllowedOrigins(" ", false)).toContain("http://localhost:8080");
+    expect(parseAllowedOrigins(undefined, false)).toContain("http://127.0.0.1:1430");
+    expect(parseAllowedOrigins(undefined, false)).toContain(DESKTOP_ORIGIN);
+  });
+
+  it("allows the desktop app's origin", () => {
+    expect(parseAllowedOrigins("https://pass.example.com, TAURI://localhost/", true)).toEqual(
+      new Set(["https://pass.example.com", "tauri://localhost"]),
+    );
   });
 
   it("refuses to start in production without one", () => {
@@ -37,6 +45,8 @@ describe("parseAllowedOrigins", () => {
     "null",
     "file:///tmp",
     "https://*.example.com",
+    "tauri://evil.example",
+    "tauri://localhost/app",
   ])("refuses %s", (entry) => {
     expect(() => parseAllowedOrigins(entry, true)).toThrow(/not an origin/);
   });
@@ -54,6 +64,15 @@ describe("parseWebAuthnOrigins", () => {
         ["https://alt.example.org", "alt.example.org"],
       ]),
     );
+  });
+
+  it("leaves out the desktop app's origin: it has no rpId domain", () => {
+    const withDesktop = new Set([DESKTOP_ORIGIN, ...web]);
+    expect(parseWebAuthnOrigins(withDesktop, undefined, undefined).has(DESKTOP_ORIGIN)).toBe(false);
+    expect(parseWebAuthnOrigins(withDesktop, chrome, undefined).get(chrome)).toBe(
+      "pass.example.com",
+    );
+    expect(() => parseWebAuthnOrigins(withDesktop, chrome, "localhost")).toThrow(/EXTENSION_RP_ID/);
   });
 
   it("gives the extension origins the configured rpId, by default the first web origin's host", () => {

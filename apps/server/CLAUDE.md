@@ -117,7 +117,10 @@ validates the OPAQUE secrets, `PREFIX`, `TRUST_PROXY`, `CORS_ORIGIN` and `EXTENS
   (UI on :8025); prod: Stalwart or any SMTP relay, see `docs/ops/email.md`
 - `STORAGE_QUOTA_MB` — storage per vault owner (default 100), see `docs/architecture/vaults-and-sync.md`
 - `KEY_SET_RETENTION_DAYS` — days a closed key set is kept before the hourly purge deletes it (default 14, `0` = next run), see Password change in `docs/architecture/auth.md`
-- `CORS_ORIGIN` — exact web origins, comma-separated (`util/allowed-origins.ts`: CORS + the WebAuthn origin check); required in production, unset in dev = localhost 5173 / 4173 / 8080
+- `CORS_ORIGIN` — exact web origins, comma-separated (`util/allowed-origins.ts`: CORS + the WebAuthn origin check); required in production, unset in dev = localhost 5173 / 4173 / 8080,
+  `http://127.0.0.1:1430` and `tauri://localhost`. `tauri://localhost` (`DESKTOP_ORIGIN`) is the desktop app
+  (`apps/desktop`): the only non-HTTP origin allowed, CORS only, never a WebAuthn origin or the extension's rpId
+  host. List the web origin first: `invite create` and `EXTENSION_RP_ID` default to the first one
 - `EXTENSION_ORIGINS`, `EXTENSION_RP_ID` — the browser extension's origins (`chrome-extension://<id>`,
   `moz-extension://<sha256 of the gecko id, a–p>`, comma-separated) and the web app's host its WebAuthn prompt
   uses as rpId (default the first `CORS_ORIGIN`'s host, must be one of them): `webAuthnOrigins` in

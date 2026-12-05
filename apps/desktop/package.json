@@ -5,8 +5,8 @@
   "description": "passmgr desktop app (Tauri, macOS): the bundled web app in a window, with a tray icon",
   "type": "module",
   "scripts": {
-    "dev": "cargo tauri dev",
-    "build": "cargo tauri build",
+    "dev": "node scripts/tauri.mjs dev",
+    "build": "node scripts/tauri.mjs build",
     "test": "node --test test/*.test.mjs"
   }
 }

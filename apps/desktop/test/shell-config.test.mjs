@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { cspWithServer, serverConfig, serverOrigin } from "../scripts/server-origin.mjs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const conf = JSON.parse(read("../src-tauri/tauri.conf.json"));
@@ -137,6 +138,57 @@ test("the CSP is the web app's (Caddyfile), plus the icons host and the IPC sour
       .replace(/img-src ([^;]*);/, "img-src $1 https://icons.duckduckgo.com;")
       .replace(/connect-src ([^;]*);/, "connect-src $1 ipc: http://ipc.localhost;"),
   );
+});
+
+const directives = (csp) =>
+  new Map(
+    csp.split(";").map((directive) => {
+      const [name, ...sources] = directive.trim().split(/\s+/);
+      return [name, sources];
+    }),
+  );
+
+test("a build with a server adds its origin to connect-src and nothing else", () => {
+  const csp = conf.app.security.csp;
+  const merge = serverConfig(csp, "https://pass.example.com/trpc");
+  assert.deepEqual(Object.keys(merge), ["app"]);
+  assert.deepEqual(Object.keys(merge.app), ["security"]);
+  assert.deepEqual(Object.keys(merge.app.security), ["csp"]);
+  const base = directives(csp);
+  const withServer = directives(merge.app.security.csp);
+  assert.deepEqual([...withServer.keys()], [...base.keys()]);
+  for (const [name, sources] of base) {
+    const expected = name === "connect-src" ? [...sources, "https://pass.example.com"] : sources;
+    assert.deepEqual(withServer.get(name), expected, name);
+  }
+  assert.equal(serverConfig(csp, undefined), undefined);
+  assert.equal(serverConfig(csp, " "), undefined);
+  assert.equal(cspWithServer(csp, undefined), csp);
+});
+
+test("the server URL must be https (http only on this machine) and gives its origin", () => {
+  assert.equal(serverOrigin("https://Pass.Example.com:443/trpc"), "https://pass.example.com");
+  assert.equal(serverOrigin("http://localhost:3000/trpc"), "http://localhost:3000");
+  assert.equal(serverOrigin("http://127.0.0.1:3000/trpc"), "http://127.0.0.1:3000");
+  for (const url of [
+    "/trpc",
+    "http://pass.example.com/trpc",
+    "https://user:pw@pass.example.com/trpc",
+    "ws://pass.example.com",
+    "https://pass.example.com; script-src *",
+  ]) {
+    assert.throws(() => serverOrigin(url), /VITE_SERVER_URL/, url);
+  }
+});
+
+test("dev, build and the release build go through the wrapper that adds the server to the CSP", () => {
+  const pkg = JSON.parse(read("../package.json"));
+  assert.equal(pkg.scripts.dev, "node scripts/tauri.mjs dev");
+  assert.equal(pkg.scripts.build, "node scripts/tauri.mjs build");
+  const release = read("../../../.github/workflows/release.yml");
+  assert.doesNotMatch(release, /cargo tauri build/);
+  assert.match(release, /node scripts\/tauri\.mjs build /);
+  assert.match(release, /^\s+VITE_SERVER_URL: /m, "release.yml does not set VITE_SERVER_URL");
 });
 
 test("the shell sends the lock event the web app listens for", () => {

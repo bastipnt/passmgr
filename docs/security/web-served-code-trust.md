@@ -141,3 +141,5 @@ bytes. Compression is fine, because the hashes cover the decoded body.
    instead of fetching it on every load. For high-value vaults the mobile app (store-signed) already
    gives this. The macOS desktop app (`apps/desktop`) bundles the web build and loads nothing from
    the host; its updates are signed (`docs/ops/desktop-releases.md`), the bundle itself has no Apple signature yet.
+   It talks to the server only over tRPC: its CSP's `connect-src` adds the one server origin it was built for
+   (`apps/desktop/CLAUDE.md`), so the server can serve it data but never code.

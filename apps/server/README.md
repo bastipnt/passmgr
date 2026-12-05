@@ -50,7 +50,7 @@ secrets; Bun loads it. Details: `CLAUDE.md` in this directory.
 | `REDIS_HOST`          | Redis hostname                                                                                                              |
 | `REDIS_PORT`          | Redis port                                                                                                                  |
 | `REDIS_PASSWORD`      | Redis `requirepass`; empty = no auth. Required in production: Redis holds live session `authKey`s.                          |
-| `CORS_ORIGIN`         | Exact web origin(s), comma-separated: CORS and the WebAuthn origin check. Required in production; unset in dev = localhost 5173 / 4173 / 8080. |
+| `CORS_ORIGIN`         | Exact web origin(s), comma-separated: CORS and the WebAuthn origin check. Also `tauri://localhost`, the desktop app (CORS only). Required in production; unset in dev = localhost 5173 / 4173 / 8080, `http://127.0.0.1:1430` and `tauri://localhost`. |
 | `EXTENSION_ORIGINS`   | The browser extension's origins (`chrome-extension://<id>`, `moz-extension://<sha256 of the gecko id, a–p>`), comma-separated: its Touch ID device login (WebAuthn only, not CORS). Unset = none. |
 | `EXTENSION_RP_ID`     | The web app's host the extension prompts for (its `EXTENSION_WEB_URL`); default the first `CORS_ORIGIN`'s host, must be one of their hosts. |
 | `SERVER_DATA_KEY` | at least 32 bytes of random (`openssl rand -base64 32`); the server refuses to start otherwise. **Effectively the master key — rotating breaks email lookup.** Generate once, keep stable. |

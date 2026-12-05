@@ -51,12 +51,18 @@ newer one. Serving the manifest from the server host is not set up yet: point th
 
 `.github/workflows/release.yml`, job `desktop` (macOS runner), on every `v*` tag after CI and E2E:
 
-1. Fails unless both `DESKTOP_UPDATER_*` variables are set.
-2. `cargo tauri build` with the tag as the app version and `bundle.createUpdaterArtifacts` on: the bundler packs
-   `passmgr.app.tar.gz` and signs it with `TAURI_SIGNING_PRIVATE_KEY`.
+1. Fails unless both `DESKTOP_UPDATER_*` variables and `DESKTOP_SERVER_URL` are set.
+2. `node scripts/tauri.mjs build` (the wrapper adds the server origin to the CSP) with the tag as the app version and
+   `bundle.createUpdaterArtifacts` on: the bundler packs `passmgr.app.tar.gz` and signs it with
+   `TAURI_SIGNING_PRIVATE_KEY`.
 3. Writes `latest.json` and attaches the package, its `.sig` and `latest.json` to the GitHub release.
 
 The app bundle has no Apple code signature or notarization yet; the updater signature is what an installed app checks.
+
+The repository variable `DESKTOP_SERVER_URL` (the build's `VITE_SERVER_URL`, e.g. `https://pass.example.com/trpc`)
+is the server the app signs in and syncs with; the release fails without it. Its origin is the only server the app's
+CSP lets it reach (`apps/desktop/CLAUDE.md`, Web build), and that server's `CORS_ORIGIN` must list
+`tauri://localhost`.
 
 The repository variable `DESKTOP_CHROME_EXTENSION_IDS` (comma-separated Chrome extension ids, the build's
 `PASSMGR_CHROME_EXTENSION_IDS`) lists the Chrome extensions the app's native messaging host lets connect; unset lets

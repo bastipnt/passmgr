@@ -1,7 +1,16 @@
 import { serverEnv } from "../env";
 
-/** The Vite dev server, `vite preview` and the e2e web container. */
-const DEV_ORIGINS = ["http://localhost:5173", "http://localhost:4173", "http://localhost:8080"];
+/** The desktop app's bundled web build (Tauri on macOS); it has no rpId domain, so CORS only. */
+export const DESKTOP_ORIGIN = "tauri://localhost";
+
+/** The Vite dev server, `vite preview`, the e2e web container, `cargo tauri dev` and the desktop app. */
+const DEV_ORIGINS = [
+  "http://localhost:5173",
+  "http://localhost:4173",
+  "http://localhost:8080",
+  "http://127.0.0.1:1430",
+  DESKTOP_ORIGIN,
+];
 
 /**
  * Exact origins (scheme, host, port) the web app is served from: CORS and the
@@ -21,6 +30,7 @@ export function parseAllowedOrigins(value: string | undefined, production: boole
 }
 
 function toOrigin(entry: string): string {
+  if (entry.toLowerCase().replace(/\/$/, "") === DESKTOP_ORIGIN) return DESKTOP_ORIGIN;
   const url = URL.canParse(entry) ? new URL(entry) : undefined;
   if (
     !url ||
@@ -47,7 +57,11 @@ export function parseWebAuthnOrigins(
   extensionOrigins: string | undefined,
   extensionRpId: string | undefined,
 ): Map<string, string> {
-  const origins = new Map([...webOrigins].map((origin) => [origin, new URL(origin).hostname]));
+  const origins = new Map(
+    [...webOrigins]
+      .filter((origin) => origin !== DESKTOP_ORIGIN)
+      .map((origin) => [origin, new URL(origin).hostname]),
+  );
   const entries = extensionOrigins
     ?.split(",")
     .map((entry) => entry.trim())

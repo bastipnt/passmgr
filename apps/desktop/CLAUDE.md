@@ -24,8 +24,14 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
   window `url`); `test/shell-config.test.mjs` fails on it.
 - `beforeDevCommand` / `beforeBuildCommand` build web with `VITE_DEMO_MODE=false` (its `.env.production` is the
   demo). `VITE_SERVER_URL` passes through from the environment and defaults to `/trpc`: without one the web app's tRPC
-  client throws at startup, local vaults included. Syncing an account also needs
-  the server's `CORS_ORIGIN` to list `tauri://localhost` and the CSP's `connect-src` to allow the server.
+  client throws at startup, local vaults included; such a build has no account sync.
+- Sync with an account: build with `VITE_SERVER_URL` set to the server's tRPC URL (`https://pass.example.com/trpc`;
+  plain HTTP only to `localhost` / `127.0.0.1`, e.g. `VITE_SERVER_URL=http://localhost:3000/trpc pnpm --filter
+  desktop dev`). `dev` and `build` run `scripts/tauri.mjs`, which passes `cargo tauri` a `--config` that adds that
+  URL's origin to the CSP's `connect-src` (tRPC calls and the SSE record stream); the CSP is compiled into the app,
+  so the origin is fixed at build. The release sets it from the repository variable `DESKTOP_SERVER_URL`
+  (`docs/ops/desktop-releases.md`). The server's `CORS_ORIGIN` must list `tauri://localhost` (the production
+  compose does; `cargo tauri dev` is `http://127.0.0.1:1430`, both in the server's dev defaults).
 - Origin `tauri://localhost`: WebAuthn PRF can never work there (it needs the HTTPS rpId domain, PB-115), so the web
   app offers no biometric unlock in the shell (`apps/web/src/lib/desktop-shell.ts`, `biometricSupport`; Tauri sets
   `window.isTauri`) and registers no service worker. Password unlock only.
@@ -41,7 +47,9 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
 - CSP, COOP and `nosniff` mirror the `Caddyfile` (CSP pinned by `test/shell-config.test.mjs`), except that
   `connect-src` adds Tauri's IPC sources `ipc: http://ipc.localhost` (else `invoke` logs a CSP error and falls back
   to the slower postMessage bridge) and `img-src` adds `https://icons.duckduckgo.com`: `tauri://` has no `/icons/` route, so the web build fetches
-  website icons from DuckDuckGo directly in the shell (`apps/web/src/lib/website-icons.ts`). COEP stays
+  website icons from DuckDuckGo directly in the shell (`apps/web/src/lib/website-icons.ts`). A build with a server
+  adds its origin, and only it, to `connect-src` (`scripts/server-origin.mjs`; the test fails on any other change to
+  the CSP). COEP stays
   `credentialless` (the web sends `require-corp`): WebKit ignores it, and on `tauri://` it never exposes
   `SharedArrayBuffer` even when isolated, so the shell's vaults need their own storage fix either way. Tauri adds
   hashes to the CSP for its own scripts; `dangerousDisableAssetCspModification: ["style-src"]` keeps it off
