@@ -51,13 +51,51 @@ newer one. Serving the manifest from the server host is not set up yet: point th
 
 `.github/workflows/release.yml`, job `desktop` (macOS runner), on every `v*` tag after CI and E2E:
 
-1. Fails unless both `DESKTOP_UPDATER_*` variables and `DESKTOP_SERVER_URL` are set.
+1. Fails unless both `DESKTOP_UPDATER_*` variables, `DESKTOP_SERVER_URL` and the Apple signing inputs (below) are set.
 2. `node scripts/tauri.mjs build` (the wrapper adds the server origin to the CSP) with the tag as the app version and
    `bundle.createUpdaterArtifacts` on: the bundler packs `passmgr.app.tar.gz` and signs it with
-   `TAURI_SIGNING_PRIVATE_KEY`.
-3. Writes `latest.json` and attaches the package, its `.sig` and `latest.json` to the GitHub release.
+   `TAURI_SIGNING_PRIVATE_KEY`. With the Apple inputs set, the same step Developer ID signs the app and notarises it.
+3. Runs `apps/desktop/scripts/verify-signature.sh` on the app and on the app unpacked from `passmgr.app.tar.gz`, the
+   archive users receive (see Apple signing).
+4. Writes `latest.json` and attaches the package, its `.sig` and `latest.json` to the GitHub release.
 
-The app bundle has no Apple code signature or notarization yet; the updater signature is what an installed app checks.
+The updater signature (above) is separate from the Apple signature below: the first gates updates, the second makes
+macOS open the app without a Gatekeeper warning (and is a precondition for Touch ID / WebAuthn, PB-115).
+
+## Apple signing and notarisation
+
+Needs an Apple Developer Program membership and a **Developer ID Application** certificate (Xcode, or
+developer.apple.com under Certificates). Tauri signs the `.app` (and the native host binary inside it) with the
+hardened runtime and a secure timestamp, submits it with `notarytool` and staples the ticket. Nothing is in git;
+credentials come from the environment (CI) or your keychain (local):
+
+| Name | Kind | Holds |
+| --- | --- | --- |
+| `APPLE_CERTIFICATE` | secret | the certificate and key exported as `.p12`, base64 (`base64 -i cert.p12`) |
+| `APPLE_CERTIFICATE_PASSWORD` | secret | the `.p12` export password |
+| `APPLE_SIGNING_IDENTITY` | variable | e.g. `Developer ID Application: Name (TEAMID)` (`security find-identity -v`) |
+| `APPLE_ID` | secret | the Apple ID used for notarisation |
+| `APPLE_PASSWORD` | secret | an app-specific password for that Apple ID (appleid.apple.com), not the account password |
+| `APPLE_TEAM_ID` | variable | the 10-character team id |
+
+The `.p12` and the passwords also live in the password manager; delete the local `.p12` after uploading.
+
+**Local signed build** (manual; the certificate is in your login keychain, so leave `APPLE_CERTIFICATE` unset):
+
+```bash
+export APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" APPLE_ID=... APPLE_PASSWORD=... APPLE_TEAM_ID=...
+pnpm --filter desktop build
+apps/desktop/scripts/verify-signature.sh   # or pass another passmgr.app path
+```
+
+`verify-signature.sh` runs `codesign --verify --deep --strict`, checks the Developer ID authority, the hardened
+runtime flag and the timestamp, then `xcrun stapler validate` and `spctl --assess --type execute`. It exits non-zero
+on the first failure; the release job runs it on the built app and on a copy unpacked from the updater archive (the
+check holds whether or not Tauri packs the archive after stapling), so an unsigned or un-notarised build is never
+attached. Without the Apple inputs `pnpm --filter desktop build` still makes an unsigned app (dev use), which
+the script rejects. The `test/verify-signature.test.mjs` tests check that it refuses missing, unsigned and
+ad-hoc signed apps; the real
+Developer ID run needs the certificate and is manual.
 
 The repository variable `DESKTOP_SERVER_URL` (the build's `VITE_SERVER_URL`, e.g. `https://pass.example.com/trpc`)
 is the server the app signs in and syncs with; the release fails without it. Its origin is the only server the app's

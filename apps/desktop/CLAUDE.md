@@ -9,13 +9,23 @@ Needs Rust and the Tauri CLI once: `cargo install tauri-cli --version "^2" --loc
 
 ```bash
 pnpm --filter desktop dev     # builds apps/web, opens the window (built-in server, http://127.0.0.1:1430)
-pnpm --filter desktop build   # builds apps/web, then src-tauri/target/release/bundle/macos/passmgr.app (unsigned, never updates)
+pnpm --filter desktop build   # builds apps/web, then src-tauri/target/release/bundle/macos/passmgr.app (unsigned unless the APPLE_* env is set, never updates)
 pnpm --filter desktop test    # config checks (node --test test/), run by pnpm test
 cd apps/desktop/src-tauri && cargo test   # Rust unit tests (needs apps/web/dist: run build first)
 ```
 
 The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and macOS, so the `desktop` job in
 `.github/workflows/ci.yml` (macOS runner) builds it and runs `cargo test`.
+
+## Signing
+
+The release job Developer ID signs (hardened runtime) and notarises the app from the `APPLE_*` env that Tauri reads;
+`scripts/verify-signature.sh [app]` checks the result (`codesign --verify --deep --strict`, Developer ID authority,
+runtime flag, stapled ticket, `spctl --assess`) and runs in the release after the build, on the app and on the
+one unpacked from the updater `passmgr.app.tar.gz`. Certificates and passwords are never in git: GitHub secrets /
+your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The signed run itself is manual;
+`test/verify-signature.test.mjs` covers the refusal paths and pins the env in
+`release.yml`. The updater key is separate (Updates).
 
 ## Web build
 

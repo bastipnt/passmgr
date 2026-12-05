@@ -159,6 +159,14 @@ jobs:
       PASSMGR_CHROME_EXTENSION_IDS: ${{ vars.DESKTOP_CHROME_EXTENSION_IDS }}
       # The server the app signs in and syncs with (tRPC URL); scripts/tauri.mjs adds its origin to the CSP.
       VITE_SERVER_URL: ${{ vars.DESKTOP_SERVER_URL }}
+      # Developer ID signing and notarisation: Tauri imports the certificate into a temporary keychain,
+      # signs with the hardened runtime and notarises with notarytool (docs/ops/desktop-releases.md).
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -172,9 +180,10 @@ jobs:
       # A release without the updater ones would never update itself again, without a server never sync.
       - name: Updater feed, key and server are set
         run: |
-          for name in PASSMGR_UPDATER_ENDPOINT PASSMGR_UPDATER_PUBKEY VITE_SERVER_URL; do
+          for name in PASSMGR_UPDATER_ENDPOINT PASSMGR_UPDATER_PUBKEY VITE_SERVER_URL \
+            APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -z "${!name}" ]; then
-              echo "::error::${name} is empty: set the DESKTOP_UPDATER_* and DESKTOP_SERVER_URL repository variables"
+              echo "::error::${name} is empty: set the DESKTOP_* and APPLE_* repository variables and secrets"
               exit 1
             fi
           done
@@ -194,6 +203,15 @@ jobs:
           config=$(jq -nc --arg version "${GITHUB_REF_NAME#v}" --arg pubkey "$PASSMGR_UPDATER_PUBKEY" \
             '{version: $version, bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $pubkey}}}')
           node scripts/tauri.mjs build --config "$config"
+
+      # Fails the release unless the app is Developer ID signed (hardened runtime), notarised, stapled
+      # and accepted by Gatekeeper; the updater archive users download is unpacked and checked too.
+      - name: Verify signature and notarisation
+        run: |
+          apps/desktop/scripts/verify-signature.sh
+          unpacked=$(mktemp -d)
+          tar -xzf apps/desktop/src-tauri/target/release/bundle/macos/passmgr.app.tar.gz -C "$unpacked"
+          apps/desktop/scripts/verify-signature.sh "$unpacked/passmgr.app"
 
       - name: Write latest.json
         run: |
