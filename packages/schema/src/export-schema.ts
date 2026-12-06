@@ -79,7 +79,7 @@ export const exportEnvelopeSchema = z.object({
 export type ExportKdf = z.infer<typeof exportKdfSchema>;
 export type ExportEnvelope = z.infer<typeof exportEnvelopeSchema>;
 
-const exportMasterPassword = z.string().min(1, "Enter your passmgr password");
+const exportMasterPassword = z.string().min(1, "Enter your Lutrel password");
 
 /** The export dialog for a plain JSON / CSV export: the password (re-checked). */
 export const plainExportFormSchema = z.object({ masterPassword: exportMasterPassword });

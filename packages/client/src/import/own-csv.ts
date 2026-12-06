@@ -71,7 +71,7 @@ function keyValueEntries(
 const lines = (text: string) => text.split("\n").filter((line) => line.trim() !== "");
 
 export function importOwnCsv(rows: string[][]): ForeignImport {
-  const builder = new ForeignImportBuilder("passmgr");
+  const builder = new ForeignImportBuilder("lutrel");
 
   for (const raw of csvRecords(rows)) {
     const row = Object.fromEntries(

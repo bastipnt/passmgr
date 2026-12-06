@@ -192,7 +192,7 @@ describe("inline menu", () => {
   });
 
   it.each([
-    [{ state: "locked" } as MenuReply, "passmgr is locked"],
+    [{ state: "locked" } as MenuReply, "Lutrel is locked"],
     [{ state: "gone" } as MenuReply, "This menu expired"],
     [{ ...OPEN, logins: [] } as MenuReply, "No logins saved for mail.example.com."],
   ])("tells %o", async (reply, text) => {

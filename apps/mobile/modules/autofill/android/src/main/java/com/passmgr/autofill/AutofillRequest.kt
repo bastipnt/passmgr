@@ -35,7 +35,7 @@ data class AutofillRequest(
   }
 
   /**
-   * Asks "Save to Passmgr?" once the form is sent: a password (with its username, if any), or
+   * Asks "Save to Lutrel?" once the form is sent: a password (with its username, if any), or
    * a username alone on a multi-step form's first screen, kept until the password screen.
    */
   fun saveInfo(): SaveInfo? {

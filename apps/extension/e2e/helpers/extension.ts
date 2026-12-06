@@ -88,7 +88,7 @@ export const test = base.extend<{ page: Page }, { extension: Extension }>({
 
 /** The extension's iframe (inline menu or save prompt) in a page or frame. */
 export const extensionFrame = (parent: Page | FrameLocator): FrameLocator =>
-  parent.frameLocator('iframe[title="passmgr"]');
+  parent.frameLocator('iframe[title="Lutrel"]');
 
 /** The menu and the prompt count a click only once shown for `MIN_VISIBLE_MS`: wait for that. */
 export async function waitUntilClickable(target: Locator) {

@@ -2,7 +2,7 @@
   "name": "extension",
   "private": true,
   "version": "0.0.1",
-  "description": "passmgr browser extension (Manifest V3, Chrome and Firefox)",
+  "description": "Lutrel browser extension (Manifest V3, Chrome and Firefox)",
   "type": "module",
   "scripts": {
     "build": "node --env-file-if-exists=.env scripts/build.ts",

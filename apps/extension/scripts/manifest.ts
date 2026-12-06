@@ -47,7 +47,7 @@ export function createManifest(
   const origins = new Set([new URL(serverUrl).origin, web, ...(web ? RELEASE_ORIGINS : [])]);
   const common = {
     manifest_version: 3,
-    name: "passmgr",
+    name: "Lutrel",
     version,
     description: "Zero-knowledge password manager",
     action: { default_popup: ENTRY.popup },

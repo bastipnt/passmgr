@@ -44,7 +44,7 @@ type UnlockCardProps = {
   onRemove: () => void;
 };
 
-/** "Unlock passmgr": the last used vault, opened with biometrics or its password. */
+/** "Unlock Lutrel": the last used vault, opened with biometrics or its password. */
 export default function UnlockCard({
   email,
   name,
@@ -66,7 +66,7 @@ export default function UnlockCard({
 
   return (
     <Card variant="glass" flatOnPhone>
-      <AuthCardHeader title="Unlock passmgr" />
+      <AuthCardHeader title="Unlock Lutrel" />
 
       <CardContent className="flex flex-col gap-6">
         {/* On a phone the vault sits at the same height with or without the note. */}

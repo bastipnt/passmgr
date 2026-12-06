@@ -32,7 +32,7 @@ import java.util.UUID
  * unlock: the vault keys only exist in the app's JS session.
  *
  * Opened from the fill list (profiles passed in, the prompt already passed) or from "Save to
- * Passmgr?" with what was typed (asks for biometrics first, to list the profiles).
+ * Lutrel?" with what was typed (asks for biometrics first, to list the profiles).
  */
 class AutofillCreateActivity : FragmentActivity() {
   private data class ProfileOption(val id: String, val label: String, val generator: GeneratorOptions)
@@ -232,7 +232,7 @@ class AutofillCreateActivity : FragmentActivity() {
       }.build()
     }
 
-    /** "Save to Passmgr?" accepted: the same form, with what was typed. */
+    /** "Save to Lutrel?" accepted: the same form, with what was typed. */
     fun saveIntent(context: Context, request: AutofillRequest): PendingIntent {
       val saved = JSONObject()
         .put("webDomain", request.webDomain.orEmpty())

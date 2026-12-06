@@ -23,7 +23,7 @@ const FILL_FAILED: Record<Exclude<MenuFillOutcome, "filled" | "confirm">, string
 };
 
 const GONE = "This menu expired. Click the field again.";
-const LOCKED = "passmgr is locked. Unlock it from the toolbar button, then click the field again.";
+const LOCKED = "Lutrel is locked. Unlock it from the toolbar button, then click the field again.";
 
 /** Why a fill of `login` in this frame needs the user's confirm. */
 function mismatch(login: MenuItem, page: MenuPage): string {

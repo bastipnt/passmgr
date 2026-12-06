@@ -62,7 +62,7 @@ export default function AccountLoginPage() {
     <>
       <PageMeta
         title="Log in"
-        description="Log in to your passmgr account. Zero-knowledge OPAQUE login — your password never leaves this device."
+        description="Log in to your Lutrel account. Zero-knowledge OPAQUE login — your password never leaves this device."
         canonicalPath={authPaths.accountLogin}
       />
       <div className="flex w-full flex-col gap-4 sm:col-span-full sm:mx-auto sm:max-w-md">
@@ -73,7 +73,7 @@ export default function AccountLoginPage() {
             description={
               secondFactor.request
                 ? undefined
-                : "Use the email and password of your passmgr account to bring your vault to this device."
+                : "Use the email and password of your Lutrel account to bring your vault to this device."
             }
           />
           <CardContent className="flex flex-col gap-6">

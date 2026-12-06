@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Passmgr",
+    "name": "Lutrel",
     "slug": "passmgr",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -56,7 +56,7 @@
         "expo-secure-store",
         {
           "configureAndroidBackup": false,
-          "faceIDPermission": "Allow Passmgr to unlock your vault with Face ID."
+          "faceIDPermission": "Allow Lutrel to unlock your vault with Face ID."
         }
       ],
       "./plugins/with-android-backup",

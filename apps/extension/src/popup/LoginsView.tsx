@@ -313,7 +313,7 @@ export function LoginsView({
       <PendingLogin send={send} />
       {needsAccess && page && (
         <div role="alert" className="flex items-center justify-between gap-2 text-sm">
-          <p>passmgr isn't allowed on {page.host}.</p>
+          <p>Lutrel isn't allowed on {page.host}.</p>
           <Button type="button" size="sm" onClick={allowAccess}>
             Allow on this site
           </Button>

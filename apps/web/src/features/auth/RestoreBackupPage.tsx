@@ -200,8 +200,8 @@ export default function RestoreBackupPage() {
               title="Restore or import"
               description={
                 hasVaults
-                  ? "Open a passmgr backup or another password manager's export. It becomes a new vault on this device, next to the ones already here."
-                  : "Open a passmgr backup or another password manager's export. It becomes a new vault on this device."
+                  ? "Open a Lutrel backup or another password manager's export. It becomes a new vault on this device, next to the ones already here."
+                  : "Open a Lutrel backup or another password manager's export. It becomes a new vault on this device."
               }
             />
             <CardContent className="flex flex-col gap-5">
@@ -212,7 +212,7 @@ export default function RestoreBackupPage() {
                 label="Backup or export file"
                 icon={<FileUpIcon />}
                 title="Choose a file"
-                hint="or drop it here · passmgr backup, CSV, JSON, 1PUX, KeePass"
+                hint="or drop it here · Lutrel backup, CSV, JSON, 1PUX, KeePass"
                 className={cn(file && "hidden")}
               />
               {file && (

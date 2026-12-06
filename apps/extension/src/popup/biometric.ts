@@ -112,7 +112,7 @@ export async function enrollWithBiometric(
 ): Promise<PopupReply | undefined> {
   const { rpId } = await requireRelyingParty();
   const { credentialId, prfSalt, prfOutput, devicePublicKey } = await createPrfCredential({
-    rpName: "passmgr",
+    rpName: "Lutrel",
     userName,
     rpId,
   });

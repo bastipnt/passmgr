@@ -25,7 +25,7 @@ import { useStartDemo } from "./use-start-demo";
 
 /**
  * Unlock a profile on this device (ADR 0001 D2): the last used one opens as
- * "Unlock passmgr"; "Switch" opens a sheet with every profile on the device
+ * "Unlock Lutrel"; "Switch" opens a sheet with every profile on the device
  * (`SwitchVaultSheet`), open by itself while none can be unlocked.
  */
 export default function LoginPage() {
@@ -87,7 +87,7 @@ export default function LoginPage() {
 
   const privateWindowNote = persistent === false && (
     <PrivateWindowNote>
-      This browser doesn&apos;t let passmgr store vaults (private window?). A vault created here is
+      This browser doesn&apos;t let Lutrel store vaults (private window?). A vault created here is
       gone once you lock, reload or close the tab.
     </PrivateWindowNote>
   );
@@ -96,7 +96,7 @@ export default function LoginPage() {
     <>
       <PageMeta
         title="Unlock"
-        description="Unlock your passmgr vault. Your password never leaves this device."
+        description="Unlock your Lutrel vault. Your password never leaves this device."
         canonicalPath={authPaths.unlock}
       />
       <div className="flex w-full flex-col gap-4 sm:col-span-full sm:mx-auto sm:max-w-md">

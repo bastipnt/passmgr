@@ -12,7 +12,7 @@ import android.service.autofill.SaveCallback
 import android.service.autofill.SaveRequest
 
 /**
- * Offers one "Autofill with Passmgr" row on login and sign-up fields; the logins themselves
+ * Offers one "Autofill with Lutrel" row on login and sign-up fields; the logins themselves
  * (and "Create login") only appear after `AutofillAuthActivity`'s biometric prompt opened them.
  * A sent form's new login is offered to save (`AutofillCreateActivity`).
  */

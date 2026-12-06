@@ -7,7 +7,7 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
 ## Build
 
 `pnpm --filter extension build` runs `scripts/build.ts`: per browser it writes the unpacked extension to
-`dist/<browser>/` and packs it as `dist/passmgr-<browser>.zip`. Load `dist/chrome` via chrome://extensions
+`dist/<browser>/` and packs it as `dist/lutrel-<browser>.zip`. Load `dist/chrome` via chrome://extensions
 ("Load unpacked") or `dist/firefox/manifest.json` via about:debugging ("Load Temporary Add-on").
 
 - `pnpm --filter extension dev:browser [chrome|firefox]` (`scripts/dev.ts`, default chrome): builds that browser into

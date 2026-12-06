@@ -15,9 +15,9 @@ use security_framework::passwords::{
 use crate::biometric_keychain::{Stored, TouchIdStore};
 
 const SERVICE: &str = "com.lutrel.pass.desktop.touch-id";
-/// macOS shows it as "passmgr is trying to <PROMPT>."
+/// macOS shows it as "Lutrel is trying to <PROMPT>."
 const PROMPT: &str = "unlock your vault";
-const LABEL: &str = "passmgr Touch ID unlock";
+const LABEL: &str = "Lutrel Touch ID unlock";
 // OSStatus codes (SecBase.h).
 const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;

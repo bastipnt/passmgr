@@ -44,7 +44,7 @@ export function extensionFrame(
   // Chrome's dynamic URL (use_dynamic_url) is refused under a page's COEP unless the frame is credentialless.
   iframe.setAttribute("credentialless", "");
   iframe.src = `${pageUrl}#${encodeURIComponent(token)}`;
-  iframe.title = "passmgr";
+  iframe.title = "Lutrel";
   for (const [name, value] of Object.entries({ ...FRAME_STYLE, ...style }))
     iframe.style.setProperty(name, value, "important");
   return iframe;

@@ -22,7 +22,7 @@ function BrandMark({ className, ...props }: React.ComponentProps<"span">) {
   );
 }
 
-/** Brand mark plus the "passmgr" wordmark. */
+/** Brand mark plus the "Lutrel" wordmark. */
 function BrandLockup({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
@@ -31,7 +31,7 @@ function BrandLockup({ className, ...props }: React.ComponentProps<"span">) {
       {...props}
     >
       <BrandMark />
-      <span className="font-bold font-display text-xl tracking-[-0.02em]">passmgr</span>
+      <span className="font-bold font-display text-xl tracking-[-0.02em]">Lutrel</span>
     </span>
   );
 }

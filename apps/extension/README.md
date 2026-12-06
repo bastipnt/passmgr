@@ -8,7 +8,7 @@ Browser extension for [passmgr](../../README.md): Manifest V3, Chrome and Firefo
 
 ```bash
 pnpm --filter extension dev:browser          # Chrome; `dev:browser firefox` for Firefox
-pnpm --filter extension build                # dist/<browser>/ and dist/passmgr-<browser>.zip
+pnpm --filter extension build                # dist/<browser>/ and dist/lutrel-<browser>.zip
 ```
 
 `dev:browser` builds into `dist/dev/`, opens the browser with its own profile (`.dev-profile/`) and reloads the

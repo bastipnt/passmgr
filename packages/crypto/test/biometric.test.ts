@@ -34,7 +34,7 @@ const fakeAuthenticatorState = {
 };
 
 const HOST = "vault.example.com";
-const ENROLL = { rpName: "passmgr", userName: "alice@example.com" };
+const ENROLL = { rpName: "Lutrel", userName: "alice@example.com" };
 const SPKI = new Uint8Array(91).fill(4);
 
 function prfFor(credentialId: Uint8Array, prfSalt: Uint8Array): ArrayBuffer {
@@ -246,7 +246,7 @@ describe("enrollBiometric / authenticateBiometric", () => {
   it("names the relying party and the account, pinned to this host", async () => {
     const material = await enroll(new Uint8Array(32).fill(1));
     expect(fakeAuthenticatorState.lastCreate).toMatchObject({
-      rp: { id: HOST, name: "passmgr" },
+      rp: { id: HOST, name: "Lutrel" },
       user: { name: "alice@example.com", displayName: "alice@example.com" },
     });
 

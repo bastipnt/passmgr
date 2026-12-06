@@ -144,7 +144,7 @@ export function UnlockView({
   return (
     <main className="flex flex-col gap-3 p-3">
       <header className="flex items-center justify-between gap-2">
-        <h1 className="font-bold font-display text-xl">passmgr</h1>
+        <h1 className="font-bold font-display text-xl">Lutrel</h1>
         <IconButton label="Appearance" icon={<PaletteIcon />} onClick={onAppearance} />
       </header>
       {ordered.map((profile, index) => (

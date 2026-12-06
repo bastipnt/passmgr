@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use super::extension_ids::FIREFOX_EXTENSION_ID;
 use super::HOST_NAME;
 
-const DESCRIPTION: &str = "passmgr desktop app";
+const DESCRIPTION: &str = "Lutrel desktop app";
 
 /// The per-user manifest directories on macOS, relative to the home directory.
 pub const CHROME_DIR: &str = "Library/Application Support/Google/Chrome/NativeMessagingHosts";
@@ -84,7 +84,7 @@ mod tests {
             read(home.path(), FIREFOX_DIR),
             Some(json!({
                 "name": "com.bastipnt.passmgr",
-                "description": "passmgr desktop app",
+                "description": "Lutrel desktop app",
                 "path": HOST,
                 "type": "stdio",
                 "allowed_extensions": ["passmgr@bastipnt"],
@@ -94,7 +94,7 @@ mod tests {
             read(home.path(), CHROME_DIR),
             Some(json!({
                 "name": "com.bastipnt.passmgr",
-                "description": "passmgr desktop app",
+                "description": "Lutrel desktop app",
                 "path": HOST,
                 "type": "stdio",
                 "allowed_origins": [format!("chrome-extension://{CHROME_ID}/")],

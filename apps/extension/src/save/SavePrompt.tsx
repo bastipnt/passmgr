@@ -14,7 +14,7 @@ import { browserVisibility, useVisibleClick, type VisibilityDeps } from "../shar
 
 type Send = (request: SaveRequest) => Promise<SaveReply | undefined>;
 
-const LOCKED = "passmgr locked meanwhile. Unlock it from the toolbar button to save this login.";
+const LOCKED = "Lutrel locked meanwhile. Unlock it from the toolbar button to save this login.";
 const FAILED = "Couldn't save the login. Try again from the toolbar button.";
 const HIDDEN = "This prompt was covered or hidden. Make sure nothing covers it, then click again.";
 

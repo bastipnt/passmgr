@@ -868,7 +868,7 @@ describe("Touch ID", () => {
     await click(button("Set up Touch ID"));
 
     expect(createPrfCredential).toHaveBeenCalledWith({
-      rpName: "passmgr",
+      rpName: "Lutrel",
       userName: "Me",
       rpId: "vault.example.com",
     });

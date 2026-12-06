@@ -69,7 +69,7 @@ test("shows the inline menu whole inside a small cross-origin frame", async ({ p
   const frame = page.frame({ name: "login" });
   if (!frame) throw new Error("login frame not found");
   const outside = await frame.evaluate(() => {
-    const menu = document.querySelector('iframe[title="passmgr"]');
+    const menu = document.querySelector('iframe[title="Lutrel"]');
     if (!menu) return "no menu";
     const { top, left, bottom, right } = menu.getBoundingClientRect();
     const fits = top >= 0 && left >= 0 && bottom <= innerHeight && right <= innerWidth;
@@ -90,7 +90,7 @@ test("offers a login captured while locked in the popup after the unlock", async
   await signIn(page, "bob", "bobs-password-3");
   await expect.poll(() => extension.badge()).toBe("1");
   // Locked: no in-page prompt.
-  await expect(page.locator('iframe[title="passmgr"]')).toHaveCount(0);
+  await expect(page.locator('iframe[title="Lutrel"]')).toHaveCount(0);
 
   await popup.reload();
   await popup.getByLabel("Password").fill(extension.password);

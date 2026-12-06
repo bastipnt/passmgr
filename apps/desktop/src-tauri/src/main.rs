@@ -166,11 +166,11 @@ fn main() {
         .setup(|app| {
             app.manage(QuitGate::default());
             app.manage(Databases::new(app.path().app_data_dir()?.join("databases")));
-            let open = MenuItem::with_id(app, TRAY_OPEN, "Open passmgr", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, TRAY_QUIT, "Quit passmgr", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, TRAY_OPEN, "Open Lutrel", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, TRAY_QUIT, "Quit Lutrel", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
             let mut tray = TrayIconBuilder::with_id("main")
-                .tooltip("passmgr")
+                .tooltip("Lutrel")
                 .menu(&menu)
                 .show_menu_on_left_click(true)
                 .on_menu_event(|app, event| match tray_action(event.id().as_ref()) {
@@ -203,7 +203,7 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("error while building the passmgr desktop app");
+        .expect("error while building the Lutrel desktop app");
 
     app.run(|_app, _event| {
         // Cmd+Q: wait for the web app's clipboard clear. `code` is set when we exit ourselves.

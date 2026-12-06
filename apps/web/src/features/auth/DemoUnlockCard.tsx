@@ -34,7 +34,7 @@ export default function DemoUnlockCard({ name, hue, onSwitch, demo }: DemoUnlock
 
   return (
     <Card variant="glass" flatOnPhone>
-      <AuthCardHeader title="Unlock passmgr" />
+      <AuthCardHeader title="Unlock Lutrel" />
       <CardContent className="flex flex-col gap-6">
         <StoredAccountRow
           name={name}

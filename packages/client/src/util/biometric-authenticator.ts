@@ -36,8 +36,7 @@ export class BiometricGoneError extends Error {
 
 const webAuthn: BiometricAuthenticator = {
   deviceLogin: true,
-  enroll: (accountKey, { userName }) =>
-    enrollBiometric(accountKey, { rpName: "passmgr", userName }),
+  enroll: (accountKey, { userName }) => enrollBiometric(accountKey, { rpName: "Lutrel", userName }),
   authenticate: (material, { challenge }) => authenticateBiometric(material, challenge),
   forget: async () => undefined,
 };

@@ -97,7 +97,7 @@ export default function LoginScreen() {
             <HeroLine>but you.</HeroLine>
           </View>
           <Text className="text-[16px] text-muted-foreground leading-6">
-            passmgr encrypts your vault on this device before anything leaves it. The server never
+            Lutrel encrypts your vault on this device before anything leaves it. The server never
             learns your password — not even once.
           </Text>
           <View className="flex-row flex-wrap gap-2">

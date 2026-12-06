@@ -99,7 +99,7 @@ export default function WelcomePage() {
     <>
       <PageMeta
         title="Welcome"
-        description="Start a passmgr vault on this device, or log in to your account. Zero-knowledge, end-to-end encrypted."
+        description="Start a Lutrel vault on this device, or log in to your account. Zero-knowledge, end-to-end encrypted."
         canonicalPath={authPaths.welcome}
       />
       <div className="flex flex-col justify-center gap-8 sm:items-center lg:grid lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-16 lg:py-12">
@@ -111,7 +111,7 @@ export default function WelcomePage() {
               <span className="block">all the rest.</span>
             </>
           }
-          lead="passmgr encrypts your vault on this device before anything leaves it. Start without an account and turn on sync whenever you want."
+          lead="Lutrel encrypts your vault on this device before anything leaves it. Start without an account and turn on sync whenever you want."
         >
           <div className="max-sm:hidden">
             <HeroChips items={CHIPS} />
@@ -120,10 +120,10 @@ export default function WelcomePage() {
 
         <Card variant="glass" className="sm:max-w-md" flatOnPhone>
           <CardHeader>
-            <CardTitle className="max-sm:sr-only">Welcome to passmgr</CardTitle>
+            <CardTitle className="max-sm:sr-only">Welcome to Lutrel</CardTitle>
             <CardDescription>
               {demoMode
-                ? "Explore passmgr with example data. Everything stays in this browser."
+                ? "Explore Lutrel with example data. Everything stays in this browser."
                 : "New here, or bringing an existing account?"}
             </CardDescription>
           </CardHeader>

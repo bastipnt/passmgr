@@ -59,7 +59,7 @@ export function BrandLockup({ className, size = 36 }: BrandLockupProps) {
     <View className={cn("flex-row items-center gap-3", className)}>
       <BrandMark size={size} />
       <Text className="font-display-bold text-[20px] text-foreground tracking-[-0.4px]">
-        passmgr
+        Lutrel
       </Text>
     </View>
   );

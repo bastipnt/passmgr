@@ -73,7 +73,7 @@ describe("demo mode", () => {
 
   it("seven taps on the welcome bring the normal app back in this browser", async () => {
     renderAt(authPaths.welcome, <WelcomePage />);
-    const card = screen.getByText(/Explore passmgr/);
+    const card = screen.getByText(/Explore Lutrel/);
     for (let i = 0; i < 7; i++) fireEvent.pointerDown(card);
 
     await waitFor(() =>

@@ -142,14 +142,14 @@ export async function defaultBuildOptions(): Promise<BuildOptions> {
   };
 }
 
-/** Builds the unpacked extension into distDir/<browser> and packs it as distDir/passmgr-<browser>.zip. */
+/** Builds the unpacked extension into distDir/<browser> and packs it as distDir/lutrel-<browser>.zip. */
 export async function buildExtension(
   browser: Browser,
   distDir: string,
   options: BuildOptions,
 ): Promise<{ outDir: string; zipPath: string }> {
   const outDir = path.join(distDir, browser);
-  const zipPath = path.join(distDir, `passmgr-${browser}.zip`);
+  const zipPath = path.join(distDir, `lutrel-${browser}.zip`);
   const { version, serverUrl, webUrl, src = SRC } = options;
   const manifest = createManifest(browser, version, serverUrl, webUrl);
 

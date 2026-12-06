@@ -127,7 +127,7 @@ export default function CreateVaultPage() {
     <>
       <PageMeta
         title="Create a vault"
-        description="Create a passmgr vault. Encrypted on your device; sync it across devices whenever you want."
+        description="Create a Lutrel vault. Encrypted on your device; sync it across devices whenever you want."
         canonicalPath={authPaths.create}
       />
       <RecoveryKeyDialog

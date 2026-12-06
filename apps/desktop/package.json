@@ -2,7 +2,7 @@
   "name": "desktop",
   "private": true,
   "version": "0.0.0",
-  "description": "passmgr desktop app (Tauri, macOS): the bundled web app in a window, with a tray icon",
+  "description": "Lutrel desktop app (Tauri, macOS): the bundled web app in a window, with a tray icon",
   "type": "module",
   "scripts": {
     "dev": "node scripts/tauri.mjs dev",

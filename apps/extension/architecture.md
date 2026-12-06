@@ -33,7 +33,7 @@ apps/extension/
   scripts/           build tooling (not shipped)
   e2e/               Playwright suite against the built Chrome extension (CLAUDE.md, E2E tests)
   src/               the extension itself
-  dist/              build output (git-ignored): dist/<browser>/ and passmgr-<browser>.zip
+  dist/              build output (git-ignored): dist/<browser>/ and lutrel-<browser>.zip
   .dev-profile/      persistent browser profile for dev:browser (git-ignored)
 ```
 

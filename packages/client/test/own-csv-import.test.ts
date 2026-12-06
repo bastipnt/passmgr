@@ -98,7 +98,7 @@ describe("import from the app's own CSV export", () => {
 
   it("round-trips every record type as new records in one vault", () => {
     const { data, source, report, vaultId } = importCsv(records);
-    expect(source).toBe("passmgr");
+    expect(source).toBe("lutrel");
     expect(report.skipped).toEqual([]);
     expect(data.vaults).toHaveLength(1);
     expect(data.records).toHaveLength(records.length);

@@ -109,7 +109,7 @@ export function BiometricView({
       void openPromptWindow({ kind: "enroll" });
       return;
     }
-    void run(() => enrollWithBiometric(send, activeLabel(status) ?? "passmgr"), enrolled);
+    void run(() => enrollWithBiometric(send, activeLabel(status) ?? "Lutrel"), enrolled);
   }
   return (
     <main className="flex flex-col gap-3 p-3">
@@ -168,7 +168,7 @@ export function BiometricWindow({
   });
   async function start() {
     const done = enroll
-      ? await run(() => enrollWithBiometric(send, activeLabel(status) ?? "passmgr"), enrolled)
+      ? await run(() => enrollWithBiometric(send, activeLabel(status) ?? "Lutrel"), enrolled)
       : await run(
           () => unlockWithBiometric(send, action.profileId, code.trim() || undefined),
           unlocked,
@@ -177,9 +177,9 @@ export function BiometricWindow({
   }
   return (
     <main className="flex flex-col gap-3 p-3">
-      <h1 className="font-bold font-display text-lg">passmgr</h1>
+      <h1 className="font-bold font-display text-lg">Lutrel</h1>
       {enroll && !status.unlocked ? (
-        <p className="text-sm">Unlock passmgr first, then set up Touch ID.</p>
+        <p className="text-sm">Unlock Lutrel first, then set up Touch ID.</p>
       ) : (
         <>
           {codeError && (
