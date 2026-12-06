@@ -10,7 +10,7 @@
 import path from "node:path";
 import { chromium } from "@playwright/test";
 
-const url = process.argv[2] ?? "https://passmgr.bastipnt.de";
+const url = process.argv[2] ?? "https://pass.lutrel.com";
 const out = path.resolve(import.meta.dirname, "../../../docs/images");
 
 const browser = await chromium.launch();

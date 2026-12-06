@@ -1,6 +1,6 @@
 # @repo/web
 
-Web client for [passmgr](../../README.md). React 19 + Vite + Tailwind v4. Public demo: [passmgr.bastipnt.de](https://passmgr.bastipnt.de).
+Web client for [passmgr](../../README.md). React 19 + Vite + Tailwind v4. Public demo: [pass.lutrel.com](https://pass.lutrel.com).
 
 ## Stack
 

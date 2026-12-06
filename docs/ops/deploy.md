@@ -117,7 +117,9 @@ All variables go in `.env.production` (root of the repo). `.env.production.examp
 | Variable | Description |
 |---|---|
 | `GHCR_OWNER` | GitHub user or org (lowercase) that owns the `passmgr-web` / `passmgr-server` images on GHCR. |
-| `PUBLIC_HOSTNAME` | Public hostname, e.g. `pass.example.com`. The host Caddy routes it to the web container. |
+| `PUBLIC_HOSTNAME` | Public hostname of the app, e.g. `pass.example.com`. The host Caddy routes it to the web container. |
+| `LANDING_HOSTNAMES` | Hostnames of the landing page (`apps/landing`), comma-separated, e.g. `example.com, www.example.com`. Served by the web container on `:8081`, with the app's security headers. |
+| `LEGACY_HOSTNAMES` | Former hostnames of the app, comma-separated: a 301 to `https://$PUBLIC_HOSTNAME` with the same path. Local vaults and passkeys of the old origin stay behind. |
 | `POSTGRES_PASSWORD` | Password of the owner role `passmgr` (migrations). |
 | `POSTGRES_APP_PASSWORD` | Password of `passmgr_app`, the server's data-only role (created by the migrate step). |
 | `REDIS_PASSWORD` | Redis `requirepass`. Redis holds live session keys. No quotes or backslashes. |
@@ -154,13 +156,15 @@ Don't put these in `.env.production`: `DATABASE_URL` (built from the passwords a
 Internet
    │
    ▼
-[host Caddy / TLS]  ── caddy_network ──►  [web: Caddy :8080]
+[host Caddy / TLS]  ── caddy_network ──►  [web: Caddy :8080]  ($PUBLIC_HOSTNAME)
                                              ├── /trpc/*  ──► [server :3000] ◄──► [postgres] + [redis]
                                              └── /*       ──► static web files (SPA)
+                    ── caddy_network ──►  [web: Caddy :8081]  ($LANDING_HOSTNAMES): landing page
+                    $LEGACY_HOSTNAMES ──► 301 to https://$PUBLIC_HOSTNAME
 [monitoring] ── passmgr_metrics_network ──►  [server :3001]  /health, /metrics
 ```
 
-- **web** (Caddy) serves the pre-built React app and proxies `/trpc/*` to the server.
+- **web** (Caddy) serves the pre-built React app and proxies `/trpc/*` to the server, and the landing page on `:8081`.
 - **server** (Bun + Fastify + tRPC) handles the API on `:3000`; `/health` and `/metrics` are on `:3001` only.
 - **migrate** is a one-shot run of the server image (`profiles: [migrate]`).
 - **postgres** stores accounts, key sets, vaults and every record version (`postgres_data` volume).

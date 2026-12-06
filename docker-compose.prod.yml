@@ -16,11 +16,18 @@ services:
     # CI deploys by digest (infra/deploy/remote-deploy.sh); the tag only names it.
     image: ghcr.io/${GHCR_OWNER}/passmgr-web:${IMAGE_TAG:-latest}${WEB_DIGEST:+@${WEB_DIGEST}}
     # The host Caddy (caddy-docker-proxy) terminates TLS and proxies here over
-    # caddy_network; no host port is published.
+    # caddy_network; no host port is published. The app on 8080, the landing page on 8081.
     labels:
-      caddy: ${PUBLIC_HOSTNAME:?PUBLIC_HOSTNAME is required}
-      caddy.reverse_proxy: "{{upstreams 8080}}"
-      caddy.header.Strict-Transport-Security: "max-age=31536000"
+      caddy_0: ${PUBLIC_HOSTNAME:?PUBLIC_HOSTNAME is required}
+      caddy_0.reverse_proxy: "{{upstreams 8080}}"
+      caddy_0.header.Strict-Transport-Security: "max-age=31536000"
+      caddy_1: ${LANDING_HOSTNAMES:?LANDING_HOSTNAMES is required}
+      caddy_1.reverse_proxy: "{{upstreams 8081}}"
+      caddy_1.header.Strict-Transport-Security: "max-age=31536000"
+      # Former hosts of the app: their origin's local vaults and passkeys stay behind (no migration).
+      caddy_2: ${LEGACY_HOSTNAMES:?LEGACY_HOSTNAMES is required}
+      caddy_2.redir: "https://${PUBLIC_HOSTNAME}{uri} permanent"
+      caddy_2.header.Strict-Transport-Security: "max-age=31536000"
     networks:
       - caddy_network
       - passmgr_network

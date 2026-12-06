@@ -22,7 +22,8 @@ The service worker installs a version only when every file matches its hash. One
 whole install, and the old version stays active.
 
 `SHA256SUMS` is produced by GitHub CI from the released image. It is published on the GitHub release
-(`passmgr-web.SHA256SUMS`), not on the web host.
+(`passmgr-web.SHA256SUMS`), not on the web host. The landing page (`apps/landing`, on its own hostnames)
+ships in the same image but is not in it: it runs no code and never sees a password or a key.
 
 ## Checking a deployment
 

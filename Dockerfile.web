@@ -67,10 +67,12 @@ RUN apk add --no-cache libcap && setcap -r /usr/bin/caddy && apk del libcap && \
 
 # Copy built static files
 COPY --from=build /app/apps/web/dist /srv
+# The landing page, served on :8081 (Caddyfile)
+COPY apps/landing /landing
 
 # Copy Caddyfile
 COPY Caddyfile /etc/caddy/Caddyfile
 
 USER caddy
 
-EXPOSE 8080
+EXPOSE 8080 8081

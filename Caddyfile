@@ -6,7 +6,9 @@
 	}
 }
 
-:8080 {
+# The landing page sends the app's headers too: one set to keep strict, and the served-code
+# check (apps/web/scripts/verify-deployment.ts) reads the one CSP here.
+(security_headers) {
 	header {
 		# sqlocal (OPFS) requires cross-origin-isolation in browsers. require-corp: WebKit has no
 		# credentialless, so Safari would keep every vault in memory.
@@ -22,6 +24,10 @@
 		Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
 		-Server
 	}
+}
+
+:8080 {
+	import security_headers
 
 	# Opt-in website icons: DuckDuckGo sends no CORP header, so require-corp blocks it cross-origin.
 	# Only /ip3/<host>.ico of that one host, nothing of the client's (apps/web/src/lib/icon-proxy.ts).
@@ -84,4 +90,13 @@
 			precompressed br gzip
 		}
 	}
+}
+
+# The landing page (apps/landing), for the landing hostnames (docker-compose.prod.yml).
+:8081 {
+	import security_headers
+	header Cache-Control no-cache
+	encode zstd gzip
+	root * /landing
+	file_server
 }
