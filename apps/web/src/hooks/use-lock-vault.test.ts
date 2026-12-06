@@ -140,6 +140,27 @@ describe("useLockVault", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("still reloads within the timeout when the keychain clear never settles", async () => {
+    vi.useFakeTimers();
+    try {
+      signedIn(false);
+      const clear = vi.fn(() => new Promise<void>(() => undefined));
+      setLoginBundleStorage({ save: vi.fn(), load: vi.fn(), clear });
+      const { result } = renderHook(() => useLockVault());
+
+      const locking = act(() => result.current());
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(reload).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await locking;
+
+      expect(clear).toHaveBeenCalledWith("profile-alice");
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("ignores a second lock while the first is in flight", async () => {
     signedIn(true);
     logout.mockResolvedValue({ ok: true });

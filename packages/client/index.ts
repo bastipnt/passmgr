@@ -130,7 +130,7 @@ export * from "./src/util/biometric-authenticator";
 export * from "./src/util/decrypt-record";
 export * from "./src/util/device-name";
 export * from "./src/util/encrypt-record";
-export { endServerSession } from "./src/util/end-server-session";
+export { END_SERVER_SESSION_TIMEOUT_MS, endServerSession } from "./src/util/end-server-session";
 export { generateAuthHeaders } from "./src/util/headers";
 export { timed } from "./src/util/perf";
 export * from "./src/util/profile-label";
