@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>passmgr: coming soon</title>
+    <meta name="description" content="An offline-first password manager built on OPAQUE. Coming soon." />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:title" content="passmgr: coming soon" />
+    <meta property="og:description" content="An offline-first password manager built on OPAQUE." />
+    <meta property="og:image" content="/og-image.png" />
+    <style>
+      :root {
+        --bg: #fff;
+        --fg: #111;
+        --muted: #666;
+        color-scheme: light dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111;
+          --fg: #f4f4f4;
+          --muted: #999;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 1.5rem;
+        background: var(--bg);
+        color: var(--fg);
+        font: 1rem/1.5 system-ui, sans-serif;
+        text-align: center;
+      }
+      main { max-width: 28rem; }
+      img { width: 4rem; height: 4rem; }
+      h1 { margin: 1rem 0 0.25rem; font-size: 2.5rem; letter-spacing: -0.02em; }
+      p { margin: 0 0 1.5rem; color: var(--muted); }
+      .soon { text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.8rem; }
+      a.button {
+        display: inline-block;
+        padding: 0.7rem 1.25rem;
+        border-radius: 0.5rem;
+        background: var(--fg);
+        color: var(--bg);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a.button:hover, a.button:focus-visible { opacity: 0.85; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/favicon.svg" alt="" />
+      <h1>passmgr</h1>
+      <p class="soon">Coming soon</p>
+      <p>An offline-first password manager. Your password never leaves your device.</p>
+      <a class="button" href="https://passmgr.bastipnt.de">Try the demo</a>
+    </main>
+  </body>
+</html>

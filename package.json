@@ -16,6 +16,7 @@
   "scripts": {
     "build": "turbo run build --filter=!desktop",
     "dev": "scripts/with-dev-db.sh turbo run dev",
+    "landing": "bunx serve apps/landing",
     "dev:host": "scripts/with-dev-db.sh turbo run dev:host",
     "db:up": "turbo run db:up",
     "setup:env": "bun apps/server/scripts/setup-env.ts",
