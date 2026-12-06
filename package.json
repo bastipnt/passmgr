@@ -7,12 +7,12 @@
   "author": "Basti <bastipnt@posteo.org>",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bastipnt/passmgr.git"
+    "url": "https://github.com/lutrel/lutrel.git"
   },
   "bugs": {
-    "url": "https://github.com/bastipnt/passmgr/issues"
+    "url": "https://github.com/lutrel/lutrel/issues"
   },
-  "homepage": "https://github.com/bastipnt/passmgr#readme",
+  "homepage": "https://github.com/lutrel/lutrel#readme",
   "scripts": {
     "build": "turbo run build --filter=!desktop",
     "dev": "scripts/with-dev-db.sh turbo run dev",
