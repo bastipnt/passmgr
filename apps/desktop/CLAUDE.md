@@ -50,7 +50,7 @@ your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The sig
 
 - The web content gets the session keychain, Touch ID and database commands and nothing else: `capabilities/main.json`
   grants `allow-session-store` / `-load` / `-clear`, `allow-biometric-available` / `-enroll` / `-unlock` / `-remove`
-  and `allow-db-query` / `-exists` / `-close` / `-delete` (declared in
+  and `allow-db-query` / `-exists` / `-close` / `-delete` and `allow-app-quit` (declared in
   `build.rs`, `AppManifest::commands`), no plugin is linked, no `withGlobalTauri` (`@tauri-apps/api` `invoke` uses
   Tauri's internal bridge). `test/shell-config.test.mjs` pins the list in the capability, `build.rs`,
   `generate_handler!`, the web shell's keychain and Touch ID calls and the store's IPC driver's database calls. A new
@@ -167,5 +167,8 @@ extension's channel to the app; framing, messages, registration and the caller c
   (`DESKTOP_LOCK_EVENT`, drift fails the config test), the web app runs its own lock (`VaultLock`, `useLockVault`:
   wipes the keys, ends the server session, clears a pending clipboard copy, drops the keychain session last, so nothing
   writes it back before the reload would restore it, reloads), so the window shows the unlock screen.
-- Quit ends the process: the keys in memory go with it, but the keychain session stays (the next start opens
-  unlocked), and a copied secret waiting for its auto-clear stays in the clipboard.
+- Quit (tray or Cmd+Q, `RunEvent::ExitRequested`) does not exit at once: `request_quit` dispatches
+  `passmgr:desktop-quit` (`DESKTOP_QUIT_EVENT`, drift fails the config test). The web app (`useDesktopQuit`, mounted in
+  `VaultLock`, locked or not) runs `flushClipboardClear` (clears a copied secret only while the clipboard still holds
+  it) and calls `app_quit`; the shell exits by itself after 2 s if the page never answers. The keys in memory go
+  with the process, but the keychain session stays (the next start opens unlocked).

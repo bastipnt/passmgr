@@ -20,7 +20,13 @@ const TOUCH_ID_COMMANDS = [
   "biometric_unlock",
 ];
 const DATABASE_COMMANDS = ["db_close", "db_delete", "db_exists", "db_query"];
-const COMMANDS = [...DATABASE_COMMANDS, ...KEYCHAIN_COMMANDS, ...TOUCH_ID_COMMANDS].sort();
+const QUIT_COMMANDS = ["app_quit"];
+const COMMANDS = [
+  ...DATABASE_COMMANDS,
+  ...KEYCHAIN_COMMANDS,
+  ...QUIT_COMMANDS,
+  ...TOUCH_ID_COMMANDS,
+].sort();
 const quoted = (list) => [...list.matchAll(/"(\w+)"/g)].map((match) => match[1]).sort();
 
 test("the web content gets the keychain, Touch ID and database commands and nothing else", () => {
@@ -60,7 +66,7 @@ test("the shell declares and handles exactly the granted commands, the web shell
   const web = read("../../web/src/lib/desktop-shell.ts");
   assert.deepEqual(
     [...new Set([...web.matchAll(/invoke(?:<[^>]+>)?\("(\w+)"/g)].map((match) => match[1]))].sort(),
-    [...KEYCHAIN_COMMANDS, ...TOUCH_ID_COMMANDS].sort(),
+    [...KEYCHAIN_COMMANDS, ...QUIT_COMMANDS, ...TOUCH_ID_COMMANDS].sort(),
   );
   const driver = read("../../../packages/store/src/drivers/ipc.ts");
   assert.deepEqual(
@@ -195,6 +201,14 @@ test("dev, build and the release build go through the wrapper that adds the serv
   assert.doesNotMatch(release, /cargo tauri build/);
   assert.match(release, /node scripts\/tauri\.mjs build /);
   assert.match(release, /^\s+VITE_SERVER_URL: /m, "release.yml does not set VITE_SERVER_URL");
+});
+
+test("the shell sends the quit event the web app listens for", () => {
+  const rust = read("../src-tauri/src/main.rs").match(/const QUIT_EVENT: &str = "([^"]+)";/)[1];
+  const web = read("../../web/src/lib/desktop-shell.ts").match(
+    /export const DESKTOP_QUIT_EVENT = "([^"]+)";/,
+  )[1];
+  assert.equal(rust, web);
 });
 
 test("the shell sends the lock event the web app listens for", () => {

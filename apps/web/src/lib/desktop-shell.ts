@@ -1,6 +1,7 @@
 import {
   type BiometricAuthenticator,
   BiometricGoneError,
+  flushClipboardClear,
   setBiometricAuthenticator,
 } from "@repo/client";
 import { isPrfSupported, unwrapAccountKeyWithPrf, wipe, wrapAccountKeyWithPrf } from "@repo/crypto";
@@ -12,6 +13,9 @@ import { useEffect } from "react";
 
 /** Sent by the desktop app (`apps/desktop`) when its window closes to the tray: see apps/desktop/CLAUDE.md. */
 export const DESKTOP_LOCK_EVENT = "passmgr:desktop-lock";
+
+/** Sent when the app is asked to quit (tray, Cmd+Q): the page clears a copied secret, then calls `app_quit`. */
+export const DESKTOP_QUIT_EVENT = "passmgr:desktop-quit";
 
 /** Tauri marks its webview with `window.isTauri`. */
 export function isDesktopShell(): boolean {
@@ -80,6 +84,15 @@ export function installDesktopShell() {
   if (!isDesktopShell()) return;
   setLoginBundleStorage(desktopLoginBundleStorage);
   setBiometricAuthenticator(desktopTouchId);
+}
+
+/** Runs the pending clipboard clear before the app exits; the shell exits by itself if this never answers. */
+export function useDesktopQuit() {
+  useEffect(() => {
+    const onQuit = () => void flushClipboardClear().finally(() => invoke("app_quit"));
+    window.addEventListener(DESKTOP_QUIT_EVENT, onQuit);
+    return () => window.removeEventListener(DESKTOP_QUIT_EVENT, onQuit);
+  }, []);
 }
 
 export function useDesktopLock(lock: () => unknown) {

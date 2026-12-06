@@ -7,7 +7,7 @@ import {
 import { useContext } from "react";
 import { useIdleLock } from "@/hooks/use-idle-lock";
 import { useLockVault } from "@/hooks/use-lock-vault";
-import { useDesktopLock } from "@/lib/desktop-shell";
+import { useDesktopLock, useDesktopQuit } from "@/lib/desktop-shell";
 import { SHORTCUTS } from "@/lib/shortcuts";
 
 function UnlockedVaultLock() {
@@ -25,8 +25,9 @@ function UnlockedVaultLock() {
 }
 
 /** Idle lock, the lock shortcut and the desktop app's lock on close, on every route while the
- * vault is unlocked. */
+ * vault is unlocked; the desktop quit's clipboard clear also while it is locked. */
 export function VaultLock() {
+  useDesktopQuit();
   const { vaultUnlocked } = useContext(SessionContext);
   return vaultUnlocked ? <UnlockedVaultLock /> : null;
 }

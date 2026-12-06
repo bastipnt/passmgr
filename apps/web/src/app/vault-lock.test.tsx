@@ -3,11 +3,24 @@ import { act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DESKTOP_LOCK_EVENT } from "@/lib/desktop-shell";
+import { DESKTOP_LOCK_EVENT, DESKTOP_QUIT_EVENT } from "@/lib/desktop-shell";
 import { renderWithProviders, screen } from "@/test/render";
 import Routes from "./routes";
 
 const lockVault = vi.hoisted(() => vi.fn(async () => undefined));
+const quit = vi.hoisted(() => ({ order: [] as string[] }));
+vi.mock("@repo/client", async (importActual) => ({
+  ...(await importActual<object>()),
+  flushClipboardClear: async () => {
+    await Promise.resolve();
+    quit.order.push("flush");
+  },
+}));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (command: string) => {
+    quit.order.push(command);
+  }),
+}));
 vi.mock("@/hooks/use-lock-vault", () => ({ useLockVault: () => lockVault }));
 
 vi.mock("@/features/settings", () => ({ default: () => <p>settings page</p> }));
@@ -99,6 +112,19 @@ describe("vault lock", () => {
     });
 
     expect(lockVault).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears a pending copy, then quits, when the desktop shell asks to quit", async () => {
+    quit.order.length = 0;
+    renderApp(true);
+    await screen.findByText("settings page");
+
+    act(() => {
+      window.dispatchEvent(new Event(DESKTOP_QUIT_EVENT));
+    });
+
+    await vi.waitFor(() => expect(quit.order).toEqual(["flush", "app_quit"]));
+    expect(lockVault).not.toHaveBeenCalled();
   });
 
   it("the lock shortcut locks on a settings route", async () => {

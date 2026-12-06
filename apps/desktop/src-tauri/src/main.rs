@@ -16,6 +16,8 @@ use databases::{db_close, db_delete, db_exists, db_query, Databases};
 #[cfg(target_os = "macos")]
 use passmgr_desktop::native_messaging;
 use session_keychain::{session_clear, session_load, session_store, Keychain};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
@@ -29,6 +31,23 @@ const TRAY_QUIT: &str = "quit";
 
 /// `DESKTOP_LOCK_EVENT` in apps/web/src/lib/desktop-shell.ts (test/shell-config.test.mjs fails on drift).
 const LOCK_EVENT: &str = "passmgr:desktop-lock";
+
+/** `DESKTOP_QUIT_EVENT` in apps/web/src/lib/desktop-shell.ts (test/shell-config.test.mjs fails on drift). */
+const QUIT_EVENT: &str = "passmgr:desktop-quit";
+
+/** The page flushes the clipboard clear (1 s bound) and calls `app_quit`; this is for a page that never answers. */
+const QUIT_GRACE: Duration = Duration::from_secs(2);
+
+/// Set once a quit is under way, so a second Quit or Cmd+Q does not start another one.
+#[derive(Default)]
+struct QuitGate(AtomicBool);
+
+impl QuitGate {
+    /// True for the first caller only.
+    fn begin(&self) -> bool {
+        !self.0.swap(true, Ordering::SeqCst)
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum TrayAction {
@@ -46,6 +65,31 @@ fn tray_action(id: &str) -> Option<TrayAction> {
 
 fn lock_script() -> String {
     format!("window.dispatchEvent(new Event({LOCK_EVENT:?}));")
+}
+
+fn quit_script() -> String {
+    format!("window.dispatchEvent(new Event({QUIT_EVENT:?}));")
+}
+
+/// Exits after the web app has cleared a copied secret still waiting in the clipboard (it calls `app_quit`),
+/// or after the grace period when it does not.
+fn request_quit(app: &AppHandle) {
+    if !app.state::<QuitGate>().begin() {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.eval(quit_script());
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(QUIT_GRACE);
+        app.exit(0);
+    });
+}
+
+#[tauri::command]
+fn app_quit(app: AppHandle) {
+    app.exit(0);
 }
 
 fn show_main(app: &AppHandle) {
@@ -107,7 +151,8 @@ fn main() {
             db_query,
             db_exists,
             db_close,
-            db_delete
+            db_delete,
+            app_quit
         ])
         .on_page_load(|webview, payload| {
             // A reload or navigation ends the page that held the connections (every lock reloads).
@@ -119,6 +164,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            app.manage(QuitGate::default());
             app.manage(Databases::new(app.path().app_data_dir()?.join("databases")));
             let open = MenuItem::with_id(app, TRAY_OPEN, "Open passmgr", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, TRAY_QUIT, "Quit passmgr", true, None::<&str>)?;
@@ -129,7 +175,7 @@ fn main() {
                 .show_menu_on_left_click(true)
                 .on_menu_event(|app, event| match tray_action(event.id().as_ref()) {
                     Some(TrayAction::Open) => show_main(app),
-                    Some(TrayAction::Quit) => app.exit(0),
+                    Some(TrayAction::Quit) => request_quit(app),
                     None => {}
                 });
             if let Some(icon) = app.default_window_icon() {
@@ -160,6 +206,11 @@ fn main() {
         .expect("error while building the passmgr desktop app");
 
     app.run(|_app, _event| {
+        // Cmd+Q: wait for the web app's clipboard clear. `code` is set when we exit ourselves.
+        if let tauri::RunEvent::ExitRequested { api, code: None, .. } = &_event {
+            api.prevent_exit();
+            request_quit(_app);
+        }
         // Clicking the Dock icon while the window is hidden.
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Reopen { .. } = _event {
@@ -177,6 +228,21 @@ mod tests {
         assert_eq!(tray_action(TRAY_OPEN), Some(TrayAction::Open));
         assert_eq!(tray_action(TRAY_QUIT), Some(TrayAction::Quit));
         assert_eq!(tray_action("other"), None);
+    }
+
+    #[test]
+    fn quit_script_dispatches_the_quit_event() {
+        assert_eq!(
+            quit_script(),
+            r#"window.dispatchEvent(new Event("passmgr:desktop-quit"));"#
+        );
+    }
+
+    #[test]
+    fn only_the_first_quit_request_starts_a_quit() {
+        let gate = QuitGate::default();
+        assert!(gate.begin());
+        assert!(!gate.begin());
     }
 
     #[test]

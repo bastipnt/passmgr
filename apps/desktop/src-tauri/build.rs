@@ -16,6 +16,7 @@ fn main() {
         "db_exists",
         "db_close",
         "db_delete",
+        "app_quit",
     ];
     // Read by src/updates.rs with option_env!: a build with only one of them could never update.
     let updater_env = ["PASSMGR_UPDATER_ENDPOINT", "PASSMGR_UPDATER_PUBKEY"];
