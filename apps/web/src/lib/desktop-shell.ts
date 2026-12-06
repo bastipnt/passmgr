@@ -1,6 +1,12 @@
-import { isPrfSupported } from "@repo/crypto";
+import {
+  type BiometricAuthenticator,
+  BiometricGoneError,
+  setBiometricAuthenticator,
+} from "@repo/client";
+import { isPrfSupported, unwrapAccountKeyWithPrf, wipe, wrapAccountKeyWithPrf } from "@repo/crypto";
 import { type LoginBundleStorage, type OpenDatabase, setLoginBundleStorage } from "@repo/store";
 import { createIpcDriver } from "@repo/store/drivers/ipc";
+import { fromBase64, toBase64 } from "@repo/util";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 
@@ -13,9 +19,16 @@ export function isDesktopShell(): boolean {
 }
 
 /** WebAuthn PRF needs the HTTPS rpId domain, which the desktop app's `tauri://localhost` never
- * is (PB-115 spike): there the password is the only unlock. */
+ * is (PB-115 spike): there Touch ID unlocks through the app's keychain instead. */
 export function biometricSupport(): Promise<boolean> {
-  return isDesktopShell() ? Promise.resolve(false) : isPrfSupported();
+  return isDesktopShell()
+    ? invoke<boolean>("biometric_available").catch(() => false)
+    : isPrfSupported();
+}
+
+/** What the unlock offers: "Unlock with Touch ID" in the desktop app. */
+export function biometricName(): string {
+  return isDesktopShell() ? "Touch ID" : "biometrics";
 }
 
 /** The desktop app's OS keychain, through the only commands its capability grants (apps/desktop/CLAUDE.md). */
@@ -25,13 +38,48 @@ export const desktopLoginBundleStorage: LoginBundleStorage = {
   clear: (profileId) => invoke("session_clear", { profileId }),
 };
 
+/** Stored as the enrollment's credential id: there is no WebAuthn credential behind it. */
+export const DESKTOP_TOUCH_ID_CREDENTIAL = "desktop-touch-id";
+
+/**
+ * Touch ID in the desktop app (apps/desktop/CLAUDE.md, Touch ID): a random secret per profile in a
+ * keychain item only Touch ID opens wraps the account key, as a PRF output does on the web. The
+ * wrapped key stays in the profile database, so neither half opens anything alone.
+ */
+export const desktopTouchId: BiometricAuthenticator = {
+  deviceLogin: false,
+  async enroll(accountKey, { profileId }) {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    try {
+      await invoke("biometric_enroll", { profileId, secret: toBase64(secret) });
+    } catch (e) {
+      wipe(secret);
+      throw e;
+    }
+    const material = await wrapAccountKeyWithPrf(accountKey, {
+      credentialId: DESKTOP_TOUCH_ID_CREDENTIAL,
+      prfSalt: "",
+      prfOutput: secret,
+    });
+    return { material };
+  },
+  async authenticate(material, { profileId }) {
+    const secret = await invoke<string | null>("biometric_unlock", { profileId });
+    if (secret === null) throw new BiometricGoneError();
+    return { accountKey: await unwrapAccountKeyWithPrf(material, fromBase64(secret)) };
+  },
+  forget: (profileId) => invoke("biometric_remove", { profileId }),
+};
+
 /** The desktop app's native SQLite files (apps/desktop/CLAUDE.md, Databases): sqlocal could only keep
  * them in memory on `tauri://`, which has no `SharedArrayBuffer`. */
 export const openDesktopDatabase: OpenDatabase = (name) => createIpcDriver(name, invoke);
 
 /** Before the first render: the session restore reads it on start. */
 export function installDesktopShell() {
-  if (isDesktopShell()) setLoginBundleStorage(desktopLoginBundleStorage);
+  if (!isDesktopShell()) return;
+  setLoginBundleStorage(desktopLoginBundleStorage);
+  setBiometricAuthenticator(desktopTouchId);
 }
 
 export function useDesktopLock(lock: () => unknown) {

@@ -51,7 +51,7 @@ struct Stored {
     bundle: String,
 }
 
-fn check_profile_id(profile_id: &str) -> Result<(), String> {
+pub(crate) fn check_profile_id(profile_id: &str) -> Result<(), String> {
     let valid = !profile_id.is_empty()
         && profile_id.len() <= MAX_PROFILE_ID_LEN
         && profile_id

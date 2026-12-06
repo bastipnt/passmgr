@@ -2,10 +2,16 @@
 
 #[cfg(target_os = "macos")]
 mod os_lock;
+mod biometric_keychain;
 mod databases;
 mod session_keychain;
+#[cfg(target_os = "macos")]
+mod touch_id;
 mod updates;
 
+use biometric_keychain::{
+    biometric_available, biometric_enroll, biometric_remove, biometric_unlock,
+};
 use databases::{db_close, db_delete, db_exists, db_query, Databases};
 #[cfg(target_os = "macos")]
 use passmgr_desktop::native_messaging;
@@ -94,6 +100,10 @@ fn main() {
             session_store,
             session_load,
             session_clear,
+            biometric_available,
+            biometric_enroll,
+            biometric_unlock,
+            biometric_remove,
             db_query,
             db_exists,
             db_close,

@@ -1,4 +1,4 @@
-import { authenticateBiometric, deriveOpaquePassword, normalizeEmail, wipe } from "@repo/crypto";
+import { deriveOpaquePassword, normalizeEmail, wipe } from "@repo/crypto";
 import type { AccountKeyMaterial, VaultUnlockInfo } from "@repo/schema";
 import { secretsStore } from "@repo/store";
 import { logError } from "@repo/util";
@@ -9,6 +9,7 @@ import type { SecondFactorPrompt } from "../login";
 import { useSecondFactorPrompt } from "../providers/SecondFactorPromptProvider";
 import { SessionContext } from "../providers/SessionProvider";
 import { type ActiveProfile, useStore } from "../providers/StoreProvider";
+import { BiometricGoneError, biometricAuthenticator } from "../util/biometric-authenticator";
 import { derivePasswordKek, unwrapAccountKeyWithPassword } from "../util/derive-password-kek";
 import { endServerSession } from "../util/end-server-session";
 import { persistSession } from "../util/persist-session";
@@ -244,9 +245,9 @@ export function useUnlock() {
 
   /**
    * Unlock the active profile with the account key behind the platform
-   * authenticator (web, WebAuthn PRF). A linked profile's prompt also signs a
-   * device login (`hasDeviceLogin`), which attaches server auth afterwards;
-   * without the server the vault opens `offline`.
+   * authenticator (web: WebAuthn PRF, desktop app: Touch ID). A linked profile's WebAuthn prompt also
+   * signs a device login (`hasDeviceLogin`), which attaches server auth afterwards; without the server
+   * the vault opens `offline`. An enrollment the OS dropped is forgotten (`BiometricGoneError`).
    */
   async function biometricUnlock() {
     const active = store.current();
@@ -258,11 +259,18 @@ export function useUnlock() {
       profile.mode === "linked" && hasDeviceLogin(biometricKeyMaterial) && !networkOffline
         ? await deviceLogin.take(biometricKeyMaterial.credentialId)
         : undefined;
-    let unlocked: Awaited<ReturnType<typeof authenticateBiometric>>;
+    const { profileId } = active.entry;
+    let unlocked: Awaited<ReturnType<ReturnType<typeof biometricAuthenticator>["authenticate"]>>;
     try {
-      unlocked = await authenticateBiometric(biometricKeyMaterial, login?.challenge);
+      unlocked = await biometricAuthenticator().authenticate(biometricKeyMaterial, {
+        profileId,
+        challenge: login?.challenge,
+      });
     } catch (e) {
       login?.discard();
+      // Offered again after the next password unlock.
+      if (e instanceof BiometricGoneError)
+        await store.forgetQuickUnlock(profileId, { keepSession: true });
       throw e;
     }
     const { accountKey, assertion } = unlocked;

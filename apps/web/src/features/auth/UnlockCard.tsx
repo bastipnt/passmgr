@@ -13,6 +13,7 @@ import { ArrowRightIcon, LockIcon, TrashIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import z from "zod";
 import { authPaths } from "@/app/route-paths";
+import { biometricName } from "@/lib/desktop-shell";
 import AuthCardHeader from "./AuthCardHeader";
 import AuthTextLink from "./AuthTextLink";
 import { BiometricUnlockButton } from "./BiometricUnlockButton";
@@ -96,7 +97,7 @@ export default function UnlockCard({
                 setPasswordOpen(true);
               }}
             >
-              {biometricFailed ? "Try biometrics again" : "Unlock with biometrics"}
+              {biometricFailed ? `Try ${biometricName()} again` : `Unlock with ${biometricName()}`}
             </BiometricUnlockButton>
           )}
           {biometricFailed && (

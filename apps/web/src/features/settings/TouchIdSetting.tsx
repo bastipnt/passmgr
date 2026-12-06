@@ -1,0 +1,65 @@
+import { logError, useEnrollBiometric, useStore } from "@repo/client";
+import { toast } from "@repo/ui";
+import { useEffect, useState } from "react";
+import { biometricSupport, isDesktopShell } from "@/lib/desktop-shell";
+import { SettingsGroup } from "./SettingsGroup";
+import { SettingsRow, SettingsSwitch } from "./SettingsRow";
+
+const HINT = "Open the vault with your fingerprint. Changing your fingerprints turns it off.";
+
+/** Desktop app only: browsers offer biometric unlock right after an unlock (`BiometricEnrollPage`). */
+export function TouchIdSetting() {
+  return isDesktopShell() ? <TouchIdRow /> : null;
+}
+
+function TouchIdRow() {
+  const store = useStore();
+  const { enroll } = useEnrollBiometric();
+  const [available, setAvailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const enrolled = store.biometricKeyMaterial !== null;
+
+  useEffect(() => {
+    let current = true;
+    void biometricSupport().then((supported) => {
+      if (current) setAvailable(supported);
+    });
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  // Enrolled but unavailable (lid closed): still shown, so it can be turned off.
+  if (!(available || enrolled)) return null;
+
+  async function onChange(on: boolean) {
+    setBusy(true);
+    try {
+      if (on) await enroll();
+      else await store.forgetQuickUnlock(undefined, { keepSession: true });
+      // Off stays off: the unlock no longer offers it.
+      store.setBiometricDismissed(!on);
+    } catch (e) {
+      logError("Changing Touch ID unlock failed", e);
+      toast.error(on ? "Setting up Touch ID didn't work" : "Turning off Touch ID didn't work");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SettingsGroup label="Unlock">
+      <SettingsRow
+        label="Unlock with Touch ID"
+        hint={HINT}
+        control={
+          <SettingsSwitch
+            checked={enrolled}
+            disabled={busy || (!enrolled && !available)}
+            onCheckedChange={(on) => void onChange(on)}
+          />
+        }
+      />
+    </SettingsGroup>
+  );
+}

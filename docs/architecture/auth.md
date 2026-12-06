@@ -52,8 +52,24 @@ the popup signs it with the unlock's prompt, and the host finishes it after the 
 its X25519 key and the session key never leave the host. Same rules as web (`passwordless`, two-factor, the
 credential's `SESSION_MAX_AGE_MS` since the last password login, renewed by `useLinkDeviceCredential` in the host);
 a code goes with the unlock as for a password unlock, none or a wrong one locks again.
-Desktop app (`apps/desktop`, origin `tauri://localhost`): no biometric unlock, password only (no rpId domain there;
-apps/desktop/CLAUDE.md).
+Desktop app (`apps/desktop`, origin `tauri://localhost`): no WebAuthn (no rpId domain there), Touch ID instead (below).
+
+### Desktop Touch ID unlock
+
+The same enrollment and unlock UI (`BiometricEnrollPage` after an unlock, Settings → Security "Unlock with Touch ID",
+the unlock card's "Unlock with Touch ID") on another `BiometricAuthenticator` (`@repo/client`
+`setBiometricAuthenticator`, installed by `installDesktopShell`: `desktopTouchId` in `apps/web/src/lib/desktop-shell.ts`).
+Enrolling makes a random 32-byte secret, hands it to the app's keychain (`biometric_enroll`: an item only Touch ID
+opens, `kSecAccessControlBiometryCurrentSet`, apps/desktop/CLAUDE.md, Touch ID) and stores the account key wrapped with
+it as the PRF output would be (`wrapAccountKeyWithPrf`; credential id `desktop-touch-id`, no PRF salt) in the
+profile database. Unlocking reads the secret behind the Touch ID prompt (`biometric_unlock`) and unwraps. It never
+logs in (`deviceLogin: false`): no device credential, no server step in enrollment, so a linked profile enrolls
+offline and `biometricComplete` needs no `biometricDeviceLogin`; after a Touch ID unlock a linked profile is `offline`
+until it signs in again with the password (`useReconnect`), as after a mobile session expiry. An item the OS dropped
+(the enrolled fingerprints changed) comes back `null`: `BiometricGoneError`, `useUnlock` forgets the enrollment
+(`forgetQuickUnlock`, offered again after the next password unlock) and the card falls back to the password; a
+cancelled or failed prompt keeps it. `forgetQuickUnlock` (Settings off, password change, recovery) and profile
+removal also delete the keychain item (`BiometricAuthenticator.forget`).
 
 ## Registration and login
 

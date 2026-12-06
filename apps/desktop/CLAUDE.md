@@ -43,17 +43,18 @@ your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The sig
   (`docs/ops/desktop-releases.md`). The server's `CORS_ORIGIN` must list `tauri://localhost` (the production
   compose does; `cargo tauri dev` is `http://127.0.0.1:1430`, both in the server's dev defaults).
 - Origin `tauri://localhost`: WebAuthn PRF can never work there (it needs the HTTPS rpId domain, PB-115), so the web
-  app offers no biometric unlock in the shell (`apps/web/src/lib/desktop-shell.ts`, `biometricSupport`; Tauri sets
-  `window.isTauri`) and registers no service worker. Password unlock only.
+  app unlocks with Touch ID through the app's keychain instead (Touch ID below; `apps/web/src/lib/desktop-shell.ts`,
+  `biometricSupport`; Tauri sets `window.isTauri`) and registers no service worker.
 
 ## Security
 
-- The web content gets the session keychain and database commands and nothing else: `capabilities/main.json` grants
-  `allow-session-store` / `-load` / `-clear` and `allow-db-query` / `-exists` / `-close` / `-delete` (declared in
+- The web content gets the session keychain, Touch ID and database commands and nothing else: `capabilities/main.json`
+  grants `allow-session-store` / `-load` / `-clear`, `allow-biometric-available` / `-enroll` / `-unlock` / `-remove`
+  and `allow-db-query` / `-exists` / `-close` / `-delete` (declared in
   `build.rs`, `AppManifest::commands`), no plugin is linked, no `withGlobalTauri` (`@tauri-apps/api` `invoke` uses
   Tauri's internal bridge). `test/shell-config.test.mjs` pins the list in the capability, `build.rs`,
-  `generate_handler!`, the web shell's keychain calls and the store's IPC driver's database calls. A new command
-  needs its own permission, that test's list changed, and a Rust unit test.
+  `generate_handler!`, the web shell's keychain and Touch ID calls and the store's IPC driver's database calls. A new
+  command needs its own permission, that test's list changed, and a Rust unit test.
 - CSP, COOP and `nosniff` mirror the `Caddyfile` (CSP pinned by `test/shell-config.test.mjs`), except that
   `connect-src` adds Tauri's IPC sources `ipc: http://ipc.localhost` (else `invoke` logs a CSP error and falls back
   to the slower postMessage bridge) and `img-src` adds `https://icons.duckduckgo.com`: `tauri://` has no `/icons/` route, so the web build fetches
@@ -72,6 +73,28 @@ your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The sig
 the vault without the password; flow in `docs/architecture/auth.md` (Session modes), exposure in
 `docs/security/threat-model-inputs.md`. A load for another profile gets nothing, a clear for another profile leaves it.
 The logic runs on a `SecretSlot` trait, so the unit tests never touch the real keychain.
+
+## Touch ID
+
+`src/biometric_keychain.rs` (logic, on a `TouchIdStore` trait so the unit tests never touch the keychain) and
+`src/touch_id.rs` (macOS): per profile, a 32-byte random secret in a data protection keychain item (service
+`com.bastipnt.passmgr.desktop.touch-id`, account = profile id) with `kSecAccessControlBiometryCurrentSet` and
+`WhenPasscodeSetThisDeviceOnly`. The web app makes the secret, wraps the account key with it like a PRF output and
+keeps the wrap in the profile database (`desktopTouchId` in `apps/web/src/lib/desktop-shell.ts`, flow in
+`docs/architecture/auth.md`, Desktop Touch ID unlock); neither half opens anything alone.
+
+- Commands: `biometric_available()` (LocalAuthentication can use Touch ID and the app may use the data protection
+  keychain), `biometric_enroll(profileId, secret)` (base64 of 32 bytes; replaces the item),
+  `biometric_unlock(profileId)` (the Touch ID prompt; the secret, or `null` when the item is gone, for example
+  invalidated by a change of the enrolled fingerprints, then also deleted; a cancelled or failed prompt is an error
+  and keeps it),
+  `biometric_remove(profileId)`. Enroll and unlock are async commands: a sync one runs on the main thread.
+- Signing: macOS opens the data protection keychain only to an app whose application identifier its embedded
+  provisioning profile allows. `scripts/tauri.mjs` signs with `scripts/touch-id-signing.mjs`'s entitlements
+  (`com.apple.application-identifier`, `keychain-access-groups`: `<APPLE_TEAM_ID>.com.bastipnt.passmgr.desktop`)
+  and embeds the profile when `PASSMGR_PROVISIONING_PROFILE` (its path) is set; the release decodes it from the
+  secret `APPLE_PROVISIONING_PROFILE` (`docs/ops/desktop-releases.md`). Without it (dev, unsigned builds)
+  `biometric_available` is false and the app is password only.
 
 ## Databases
 

@@ -1,12 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The bundled web app may only keep its session in the OS keychain and run SQL on its own databases: no filesystem, shell or window access",
+  "description": "The bundled web app may only keep its session in the OS keychain, unlock with Touch ID and run SQL on its own databases: no filesystem, shell or window access",
   "windows": ["main"],
   "permissions": [
     "allow-session-store",
     "allow-session-load",
     "allow-session-clear",
+    "allow-biometric-available",
+    "allow-biometric-enroll",
+    "allow-biometric-unlock",
+    "allow-biometric-remove",
     "allow-db-query",
     "allow-db-exists",
     "allow-db-close",

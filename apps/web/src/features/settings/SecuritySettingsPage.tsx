@@ -14,6 +14,7 @@ import { SettingsChoiceRow } from "./SettingsChoiceRow";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsPage } from "./SettingsPage";
 import { SettingsRow, SettingsSwitch } from "./SettingsRow";
+import { TouchIdSetting } from "./TouchIdSetting";
 
 const LOCK_HINT = "Locking clears every key from memory. Unsaved edits are lost.";
 const CLIPBOARD_HINT =
@@ -80,6 +81,7 @@ export default function SecuritySettingsPage() {
       <SettingsGroup label="Locking" footnote={isMobile ? LOCK_HINT : undefined}>
         <ChoiceSetting label="Lock when idle" hint={LOCK_HINT} preference={AUTO_LOCK_PREFERENCE} />
       </SettingsGroup>
+      <TouchIdSetting />
       <SettingsGroup
         label="Secrets on screen"
         footnote={

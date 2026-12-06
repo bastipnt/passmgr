@@ -189,8 +189,9 @@ with `integrity`, all or nothing), then `SHA256SUMS` of `dist`. `release.yml` at
 (files, SPA fallback routes, CSP / COOP / COEP), hourly and after each deploy (`.github/workflows/web-served-code.yml`;
 its exit codes tell mismatch, unreachable and error apart, `EXIT_CODES`, pinned by its test).
 What it does and doesn't protect against: `docs/security/web-served-code-trust.md`.
-The desktop app bundles this build (apps/desktop/CLAUDE.md): `lib/desktop-shell.ts` turns off biometric unlock and the
-service worker there, locks on `DESKTOP_LOCK_EVENT` (`VaultLock`) and keeps the session in the OS keychain
+The desktop app bundles this build (apps/desktop/CLAUDE.md): `lib/desktop-shell.ts` swaps WebAuthn for Touch ID
+(`desktopTouchId`, Settings → Security `TouchIdSetting`) and turns off the service worker there, locks on
+`DESKTOP_LOCK_EVENT` (`VaultLock`) and keeps the session in the OS keychain
 (`installDesktopShell`, restored by `app/SessionRestore.tsx`; `useLockVault` drops it).
 
 Updates (`src/register-sw.ts`): navigations are served cache-first, so a release found during a visit installs in the

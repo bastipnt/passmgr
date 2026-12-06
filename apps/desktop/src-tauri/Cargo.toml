@@ -21,6 +21,8 @@ tauri-plugin-updater = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
+core-foundation = "0.10"
+objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
   "std",
@@ -30,6 +32,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSOperation",
   "NSString",
 ] }
+# OSX_10_15: the data protection keychain, the only one that takes a biometric access control.
+security-framework = { version = "3", features = ["OSX_10_15"] }
 
 # Standalone: not part of a parent Cargo workspace.
 [workspace]

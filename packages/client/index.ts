@@ -126,6 +126,7 @@ export * from "./src/records/wifi";
 export type { SyncStatus } from "./src/sync-manager";
 export * from "./src/sync-summary";
 export * from "./src/util/account-event-label";
+export * from "./src/util/biometric-authenticator";
 export * from "./src/util/decrypt-record";
 export * from "./src/util/device-name";
 export * from "./src/util/encrypt-record";

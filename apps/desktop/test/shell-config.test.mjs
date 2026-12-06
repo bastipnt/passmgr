@@ -10,14 +10,20 @@ const capabilities = readdirSync(capabilityDir)
   .filter((name) => name.endsWith(".json"))
   .map((name) => JSON.parse(readFileSync(new URL(name, capabilityDir), "utf8")));
 
-// The only Tauri API the web content may reach: its session in the keychain and SQL on its own databases.
-// A new one is a security review.
+// The only Tauri API the web content may reach: its session in the keychain, its Touch ID item and SQL on its
+// own databases. A new one is a security review.
 const KEYCHAIN_COMMANDS = ["session_clear", "session_load", "session_store"];
+const TOUCH_ID_COMMANDS = [
+  "biometric_available",
+  "biometric_enroll",
+  "biometric_remove",
+  "biometric_unlock",
+];
 const DATABASE_COMMANDS = ["db_close", "db_delete", "db_exists", "db_query"];
-const COMMANDS = [...DATABASE_COMMANDS, ...KEYCHAIN_COMMANDS].sort();
+const COMMANDS = [...DATABASE_COMMANDS, ...KEYCHAIN_COMMANDS, ...TOUCH_ID_COMMANDS].sort();
 const quoted = (list) => [...list.matchAll(/"(\w+)"/g)].map((match) => match[1]).sort();
 
-test("the web content gets the keychain and database commands and nothing else", () => {
+test("the web content gets the keychain, Touch ID and database commands and nothing else", () => {
   assert.deepEqual(
     capabilities.map((capability) => capability.identifier),
     conf.app.security.capabilities,
@@ -54,7 +60,7 @@ test("the shell declares and handles exactly the granted commands, the web shell
   const web = read("../../web/src/lib/desktop-shell.ts");
   assert.deepEqual(
     [...new Set([...web.matchAll(/invoke(?:<[^>]+>)?\("(\w+)"/g)].map((match) => match[1]))].sort(),
-    KEYCHAIN_COMMANDS,
+    [...KEYCHAIN_COMMANDS, ...TOUCH_ID_COMMANDS].sort(),
   );
   const driver = read("../../../packages/store/src/drivers/ipc.ts");
   assert.deepEqual(

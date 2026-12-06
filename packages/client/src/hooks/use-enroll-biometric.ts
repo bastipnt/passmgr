@@ -1,13 +1,14 @@
-import { type BiometricKeyMaterial, enrollBiometric, wipe } from "@repo/crypto";
+import { type BiometricKeyMaterial, type EnrolledBiometric, wipe } from "@repo/crypto";
 import { secretsStore } from "@repo/store";
 import { canEnrollBiometric, requireActive, useStore } from "../providers/StoreProvider";
+import { biometricAuthenticator } from "../util/biometric-authenticator";
 import { profileLabel } from "../util/profile-label";
 import { useTRPCClient } from "../util/trpc";
 import { useConnectServer } from "./use-connect-server";
 
 /**
- * Enroll the biometric unlock of the active profile (web, WebAuthn PRF). A
- * linked profile registers the credential with the server, which needs a
+ * Enroll the biometric unlock of the active profile (web: WebAuthn PRF, desktop app: Touch ID). A
+ * linked profile registers a WebAuthn credential with the server, which needs a
  * fresh password login: enrollment follows the unlock. Throws when it fails.
  */
 export function useEnrollBiometric() {
@@ -18,14 +19,15 @@ export function useEnrollBiometric() {
   async function enroll() {
     const active = requireActive(store);
     if (!canEnrollBiometric(active.profile)) throw new Error("Biometric enrollment unavailable");
-    const linked = active.profile?.mode === "linked";
+    const authenticator = biometricAuthenticator();
+    const linked = active.profile?.mode === "linked" && authenticator.deviceLogin;
     if (linked) await ensureOnline();
 
     const accountKey = secretsStore.exportAccountKey();
-    let enrolled: Awaited<ReturnType<typeof enrollBiometric>>;
+    let enrolled: EnrolledBiometric;
     try {
-      enrolled = await enrollBiometric(accountKey, {
-        rpName: "passmgr",
+      enrolled = await authenticator.enroll(accountKey, {
+        profileId: active.entry.profileId,
         userName: profileLabel(active.entry),
       });
     } finally {

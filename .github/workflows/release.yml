@@ -167,6 +167,8 @@ jobs:
       APPLE_ID: ${{ secrets.APPLE_ID }}
       APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      # Developer ID provisioning profile (base64) for the app's identifier: Touch ID needs its entitlements.
+      APPLE_PROVISIONING_PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -191,6 +193,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: cargo install tauri-cli --version "^2" --locked
+
+      # Without the profile the app ships without Touch ID (scripts/touch-id-signing.mjs).
+      - name: Provisioning profile
+        if: env.APPLE_PROVISIONING_PROFILE != ''
+        run: |
+          profile="$RUNNER_TEMP/passmgr.provisionprofile"
+          printf '%s' "$APPLE_PROVISIONING_PROFILE" | base64 --decode > "$profile"
+          echo "PASSMGR_PROVISIONING_PROFILE=$profile" >> "$GITHUB_ENV"
 
       # The tag is the app's version (the updater only installs a newer one); the bundler signs the
       # update package with the private key and checks it against the public key.
