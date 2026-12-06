@@ -195,11 +195,11 @@ mod tests {
             Some(Caller::Chrome(CHROME_ID.into()))
         );
         assert_eq!(
-            caller(&args(&["/path/com.bastipnt.passmgr.json", "passmgr@bastipnt"])),
-            Some(Caller::Firefox("passmgr@bastipnt".into()))
+            caller(&args(&["/path/com.lutrel.pass.json", "lutrel@lutrel.com"])),
+            Some(Caller::Firefox("lutrel@lutrel.com".into()))
         );
         assert_eq!(caller(&[]), None);
-        assert_eq!(caller(&args(&["passmgr@bastipnt"])), None);
+        assert_eq!(caller(&args(&["lutrel@lutrel.com"])), None);
         assert_eq!(caller(&args(&[&format!("chrome-extension://{CHROME_ID}")])), None);
         assert_eq!(caller(&args(&[&format!("chrome-extension://{CHROME_ID}/x/")])), None);
         assert_eq!(caller(&args(&["chrome-extension:///"])), None);
@@ -210,14 +210,14 @@ mod tests {
         assert!(allowed(&Caller::Chrome(CHROME_ID.into()), &chrome_ids()));
         assert!(!allowed(&Caller::Chrome("pppppppppppppppppppppppppppppppp".into()), &chrome_ids()));
         assert!(!allowed(&Caller::Chrome(CHROME_ID.into()), &[]));
-        assert!(allowed(&Caller::Firefox("passmgr@bastipnt".into()), &[]));
+        assert!(allowed(&Caller::Firefox("lutrel@lutrel.com".into()), &[]));
         assert!(!allowed(&Caller::Firefox("other@example.com".into()), &chrome_ids()));
     }
 
     #[test]
     fn answers_a_ping_from_an_allowed_extension() {
         let chrome = format!("chrome-extension://{CHROME_ID}/");
-        for caller in [args(&[&chrome]), args(&["/manifest.json", "passmgr@bastipnt"])] {
+        for caller in [args(&[&chrome]), args(&["/manifest.json", "lutrel@lutrel.com"])] {
             let (result, output) = serve(&caller, frames(&[r#"{"type":"ping","id":7}"#]));
             result.unwrap();
             assert_eq!(read_all(&output), [json!({ "type": "pong", "protocol": 1, "id": 7 })]);
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn answers_every_request_in_order_until_the_port_closes() {
-        let firefox = args(&["/manifest.json", "passmgr@bastipnt"]);
+        let firefox = args(&["/manifest.json", "lutrel@lutrel.com"]);
         let input = frames(&[
             r#"{"type":"ping","id":"a"}"#,
             r#"{"type":"unlock","id":"b"}"#,
@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn a_framing_error_ends_the_connection_after_the_answers_so_far() {
-        let firefox = args(&["/manifest.json", "passmgr@bastipnt"]);
+        let firefox = args(&["/manifest.json", "lutrel@lutrel.com"]);
         let mut input = frames(&[r#"{"type":"ping"}"#]);
         input.extend_from_slice(&((MAX_MESSAGE + 1) as u32).to_ne_bytes());
         input.extend_from_slice(&frames(&[r#"{"type":"ping"}"#]));

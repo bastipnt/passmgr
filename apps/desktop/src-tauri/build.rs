@@ -19,18 +19,18 @@ fn main() {
         "app_quit",
     ];
     // Read by src/updates.rs with option_env!: a build with only one of them could never update.
-    let updater_env = ["PASSMGR_UPDATER_ENDPOINT", "PASSMGR_UPDATER_PUBKEY"];
+    let updater_env = ["LUTREL_UPDATER_ENDPOINT", "LUTREL_UPDATER_PUBKEY"];
     let set = updater_env.map(|name| {
         println!("cargo:rerun-if-env-changed={name}");
         std::env::var(name).is_ok_and(|value| !value.trim().is_empty())
     });
     assert!(set[0] == set[1], "set both {updater_env:?} or neither");
     // Read by src/native_messaging/mod.rs with option_env!: a malformed id would lock that extension out.
-    println!("cargo:rerun-if-env-changed=PASSMGR_CHROME_EXTENSION_IDS");
+    println!("cargo:rerun-if-env-changed=LUTREL_CHROME_EXTENSION_IDS");
     println!("cargo:rerun-if-changed=src/native_messaging/extension_ids.rs");
-    let chrome_ids = std::env::var("PASSMGR_CHROME_EXTENSION_IDS").ok();
+    let chrome_ids = std::env::var("LUTREL_CHROME_EXTENSION_IDS").ok();
     if let Err(e) = extension_ids::parse_chrome_ids(chrome_ids.as_deref()) {
-        panic!("PASSMGR_CHROME_EXTENSION_IDS: {e}");
+        panic!("LUTREL_CHROME_EXTENSION_IDS: {e}");
     }
     tauri_build::try_build(
         tauri_build::Attributes::new()

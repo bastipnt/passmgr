@@ -68,11 +68,11 @@ enum AutofillVault {
   }
 
   private static func keychainGroup() throws -> String {
-    try infoString("PassmgrKeychainGroup")
+    try infoString("LutrelKeychainGroup")
   }
 
   private static func defaults() throws -> UserDefaults {
-    guard let defaults = UserDefaults(suiteName: try infoString("PassmgrAppGroup"))
+    guard let defaults = UserDefaults(suiteName: try infoString("LutrelAppGroup"))
     else { throw AutofillVaultError.notConfigured }
     return defaults
   }
@@ -80,7 +80,7 @@ enum AutofillVault {
   private static func directory() throws -> URL {
     guard
       let container = FileManager.default.containerURL(
-        forSecurityApplicationGroupIdentifier: try infoString("PassmgrAppGroup"))
+        forSecurityApplicationGroupIdentifier: try infoString("LutrelAppGroup"))
     else { throw AutofillVaultError.notConfigured }
     var dir = container.appendingPathComponent("Library/Application Support/Autofill", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

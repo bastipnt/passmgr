@@ -1,4 +1,4 @@
-package com.passmgr.share
+package com.lutrel.pass.share
 
 import android.app.Activity
 import android.content.Intent
@@ -12,7 +12,7 @@ class ShareActivity : Activity() {
       ?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
     if (text != null) {
       val link = Uri.Builder()
-        .scheme("passmgr")
+        .scheme("lutrel")
         .authority("share")
         .appendQueryParameter("text", text.take(2048))
         .build()

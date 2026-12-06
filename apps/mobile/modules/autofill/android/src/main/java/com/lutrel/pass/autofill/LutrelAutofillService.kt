@@ -1,4 +1,4 @@
-package com.passmgr.autofill
+package com.lutrel.pass.autofill
 
 import android.app.PendingIntent
 import android.content.Intent
@@ -16,7 +16,7 @@ import android.service.autofill.SaveRequest
  * (and "Create login") only appear after `AutofillAuthActivity`'s biometric prompt opened them.
  * A sent form's new login is offered to save (`AutofillCreateActivity`).
  */
-class PassmgrAutofillService : AutofillService() {
+class LutrelAutofillService : AutofillService() {
   override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
     val structure = request.fillContexts.last().structure
     val parsed = AutofillRequest.parse(structure)
@@ -35,7 +35,7 @@ class PassmgrAutofillService : AutofillService() {
       .setAuthentication(
         parsed.fieldIds.toTypedArray(),
         intent.intentSender,
-        autofillPresentation(this, getString(R.string.passmgr_autofill_unlock), null),
+        autofillPresentation(this, getString(R.string.lutrel_autofill_unlock), null),
       )
       .apply { parsed.saveInfo()?.let(::setSaveInfo) }
       .build()

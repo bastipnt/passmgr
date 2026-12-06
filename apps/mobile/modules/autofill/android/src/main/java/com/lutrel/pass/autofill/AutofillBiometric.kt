@@ -1,4 +1,4 @@
-package com.passmgr.autofill
+package com.lutrel.pass.autofill
 
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt

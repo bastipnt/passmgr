@@ -134,7 +134,7 @@ All variables go in `.env.production` (root of the repo). `.env.production.examp
 | `WEB_DIGEST`, `SERVER_DIGEST` | — | Pin the images by `sha256:…` digest (CI does). |
 | `POSTGRES_DB` | `passmgr` | Database name. |
 | `CORS_ORIGIN` | `https://$PUBLIC_HOSTNAME,tauri://localhost` | Exact web origin(s), comma-separated (CORS + WebAuthn origin check), web origin first. `tauri://localhost` is the desktop app (CORS only); drop it to keep desktop apps from syncing. |
-| `EXTENSION_ORIGINS` | — | The browser extension's origins, comma-separated, for its Touch ID device login (WebAuthn only, not CORS): `chrome-extension://<store id>`; Firefox `moz-extension://cmimjkfffmhjhcdbdalpicnklofnepjohmnjecfkflijpaiilihbenabhaehpnki` (the SHA-256 of the gecko id `passmgr@bastipnt`, each nibble as `a`–`p`). |
+| `EXTENSION_ORIGINS` | — | The browser extension's origins, comma-separated, for its Touch ID device login (WebAuthn only, not CORS): `chrome-extension://<store id>`; Firefox `moz-extension://niiigicjkicplfhejmcpaehhaagkogaicoinjealpndkelfpjnilhnbjbegecekj` (the SHA-256 of the gecko id `lutrel@lutrel.com`, each nibble as `a`–`p`). |
 | `EXTENSION_RP_ID` | the first `CORS_ORIGIN`'s host | The web app's host the extension build prompts for (its `EXTENSION_WEB_URL`); must be the host of a `CORS_ORIGIN`. |
 | `REGISTRATION_DISABLED` | `true` | `true` requires an invite (`admin.ts invite create`, see [Admin CLI](#admin-cli)). |
 | `TRUST_PROXY` | `loopback,uniquelocal` | IPs/CIDRs or proxy-addr names of the proxies in front of the server. Never a hop count. |

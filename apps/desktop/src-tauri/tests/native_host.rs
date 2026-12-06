@@ -5,7 +5,7 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
 
-const HOST: &str = env!("CARGO_BIN_EXE_passmgr-native-host");
+const HOST: &str = env!("CARGO_BIN_EXE_lutrel-native-host");
 
 fn frame(body: &str) -> Vec<u8> {
     [&(body.len() as u32).to_ne_bytes()[..], body.as_bytes()].concat()
@@ -38,7 +38,7 @@ fn messages(mut stdout: &[u8]) -> Vec<Value> {
 #[test]
 fn answers_a_ping_from_the_firefox_extension() {
     let output = launch(
-        &["/Library/Mozilla/com.bastipnt.passmgr.json", "passmgr@bastipnt"],
+        &["/Library/Mozilla/com.lutrel.pass.json", "lutrel@lutrel.com"],
         &[frame(r#"{"type":"ping","id":1}"#), frame(r#"{"type":"ping","id":2}"#)].concat(),
     );
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -55,7 +55,7 @@ fn answers_a_ping_from_the_firefox_extension() {
 fn refuses_other_extensions_without_answering() {
     let ping = frame(r#"{"type":"ping"}"#);
     for args in [
-        &["/Library/Mozilla/com.bastipnt.passmgr.json", "other@example.com"][..],
+        &["/Library/Mozilla/com.lutrel.pass.json", "other@example.com"][..],
         &["chrome-extension://pppppppppppppppppppppppppppppppp/"][..],
         &[][..],
     ] {

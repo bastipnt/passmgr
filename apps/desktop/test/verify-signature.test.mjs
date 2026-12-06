@@ -65,12 +65,12 @@ test("release.yml signs, notarises and verifies the desktop build", () => {
   assert.match(release, /scripts\/verify-signature\.sh/);
   assert.match(
     release,
-    /tar -xzf [^\n]*passmgr\.app\.tar\.gz/,
+    /tar -xzf [^\n]*Lutrel\.app\.tar\.gz/,
     "the updater archive is not unpacked",
   );
   assert.match(
     release,
-    /verify-signature\.sh "\$unpacked\/passmgr\.app"/,
+    /verify-signature\.sh "\$unpacked\/Lutrel\.app"/,
     "the unpacked app is not verified",
   );
 });

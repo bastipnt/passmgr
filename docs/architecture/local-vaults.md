@@ -10,7 +10,7 @@ keyring as registration) → `Vault.createLocalVault` stores a `local` profile, 
 recovery wrap + verifier (the verifier on local profiles only) and the personal vault atomically, in a new profile
 database next to any others (optional display name). Unlock is password-only (`unlockLocal`), Argon2 rekey happens on the device.
 Where the databases live: web in OPFS (sqlocal, `createWebDriver`); the desktop app (`apps/desktop`) in SQLite
-files of the app, `~/Library/Application Support/com.bastipnt.passmgr.desktop/databases/<name>.db`, through its
+files of the app, `~/Library/Application Support/com.lutrel.pass.desktop/databases/<name>.db`, through its
 `db_*` commands (`@repo/store` `createIpcDriver`, picked by `apps/web` `useProfileStore` when `isDesktopShell`),
 so a vault survives a lock, a quit and a reload there (sqlocal could only keep it in memory on `tauri://`).
 Durability (ADR 0001 D12): web asks `navigator.storage.persist()` on create (`StorageSettings` shows it);

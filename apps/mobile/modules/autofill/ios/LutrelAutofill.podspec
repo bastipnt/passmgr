@@ -1,5 +1,5 @@
 Pod::Spec.new do |s|
-  s.name           = 'PassmgrAutofill'
+  s.name           = 'LutrelAutofill'
   s.version        = '1.0.0'
   s.summary        = 'Hands the vault logins to the iOS credential provider extension'
   s.author         = ''

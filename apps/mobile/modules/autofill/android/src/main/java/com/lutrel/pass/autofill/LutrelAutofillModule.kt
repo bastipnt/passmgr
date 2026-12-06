@@ -1,4 +1,4 @@
-package com.passmgr.autofill
+package com.lutrel.pass.autofill
 
 import android.content.Intent
 import android.net.Uri
@@ -13,11 +13,11 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONArray
 
-class PassmgrAutofillModule : Module() {
+class LutrelAutofillModule : Module() {
   private val context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   override fun definition() = ModuleDefinition {
-    Name("PassmgrAutofill")
+    Name("LutrelAutofill")
 
     AsyncFunction("isEnabled") {
       Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -54,7 +54,7 @@ class PassmgrAutofillModule : Module() {
       }
       promptAutofillBiometric(
         activity,
-        context.getString(R.string.passmgr_autofill_import_prompt),
+        context.getString(R.string.lutrel_autofill_import_prompt),
         null,
         onSuccess = {
           try {

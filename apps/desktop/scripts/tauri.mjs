@@ -11,9 +11,9 @@ const conf = JSON.parse(
 );
 const merge = serverConfig(conf.app.security.csp, process.env.VITE_SERVER_URL);
 const targetDir = new URL("../src-tauri/target/", import.meta.url);
-const entitlementsPath = fileURLToPath(new URL("passmgr.entitlements", targetDir));
+const entitlementsPath = fileURLToPath(new URL("lutrel.entitlements", targetDir));
 const signing = touchIdSigningConfig(
-  { teamId: process.env.APPLE_TEAM_ID, profile: process.env.PASSMGR_PROVISIONING_PROFILE },
+  { teamId: process.env.APPLE_TEAM_ID, profile: process.env.LUTREL_PROVISIONING_PROFILE },
   entitlementsPath,
 );
 if (signing) {

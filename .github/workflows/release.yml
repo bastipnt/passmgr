@@ -153,10 +153,10 @@ jobs:
     permissions:
       contents: write
     env:
-      PASSMGR_UPDATER_ENDPOINT: ${{ vars.DESKTOP_UPDATER_ENDPOINT }}
-      PASSMGR_UPDATER_PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
+      LUTREL_UPDATER_ENDPOINT: ${{ vars.DESKTOP_UPDATER_ENDPOINT }}
+      LUTREL_UPDATER_PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
       # The Chrome extensions the native messaging host lets in; unset lets in none (Firefox's id is built in).
-      PASSMGR_CHROME_EXTENSION_IDS: ${{ vars.DESKTOP_CHROME_EXTENSION_IDS }}
+      LUTREL_CHROME_EXTENSION_IDS: ${{ vars.DESKTOP_CHROME_EXTENSION_IDS }}
       # The server the app signs in and syncs with (tRPC URL); scripts/tauri.mjs adds its origin to the CSP.
       VITE_SERVER_URL: ${{ vars.DESKTOP_SERVER_URL }}
       # Developer ID signing and notarisation: Tauri imports the certificate into a temporary keychain,
@@ -182,7 +182,7 @@ jobs:
       # A release without the updater ones would never update itself again, without a server never sync.
       - name: Updater feed, key and server are set
         run: |
-          for name in PASSMGR_UPDATER_ENDPOINT PASSMGR_UPDATER_PUBKEY VITE_SERVER_URL \
+          for name in LUTREL_UPDATER_ENDPOINT LUTREL_UPDATER_PUBKEY VITE_SERVER_URL \
             APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -z "${!name}" ]; then
               echo "::error::${name} is empty: set the DESKTOP_* and APPLE_* repository variables and secrets"
@@ -198,9 +198,9 @@ jobs:
       - name: Provisioning profile
         if: env.APPLE_PROVISIONING_PROFILE != ''
         run: |
-          profile="$RUNNER_TEMP/passmgr.provisionprofile"
+          profile="$RUNNER_TEMP/lutrel.provisionprofile"
           printf '%s' "$APPLE_PROVISIONING_PROFILE" | base64 --decode > "$profile"
-          echo "PASSMGR_PROVISIONING_PROFILE=$profile" >> "$GITHUB_ENV"
+          echo "LUTREL_PROVISIONING_PROFILE=$profile" >> "$GITHUB_ENV"
 
       # The tag is the app's version (the updater only installs a newer one); the bundler signs the
       # update package with the private key and checks it against the public key.
@@ -210,7 +210,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          config=$(jq -nc --arg version "${GITHUB_REF_NAME#v}" --arg pubkey "$PASSMGR_UPDATER_PUBKEY" \
+          config=$(jq -nc --arg version "${GITHUB_REF_NAME#v}" --arg pubkey "$LUTREL_UPDATER_PUBKEY" \
             '{version: $version, bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $pubkey}}}')
           node scripts/tauri.mjs build --config "$config"
 
@@ -220,18 +220,18 @@ jobs:
         run: |
           apps/desktop/scripts/verify-signature.sh
           unpacked=$(mktemp -d)
-          tar -xzf apps/desktop/src-tauri/target/release/bundle/macos/passmgr.app.tar.gz -C "$unpacked"
-          apps/desktop/scripts/verify-signature.sh "$unpacked/passmgr.app"
+          tar -xzf apps/desktop/src-tauri/target/release/bundle/macos/Lutrel.app.tar.gz -C "$unpacked"
+          apps/desktop/scripts/verify-signature.sh "$unpacked/Lutrel.app"
 
       - name: Write latest.json
         run: |
           version="${GITHUB_REF_NAME#v}"
           arch=$(uname -m | sed 's/^arm64$/aarch64/')
           bundle=apps/desktop/src-tauri/target/release/bundle/macos
-          asset="passmgr_${version}_${arch}.app.tar.gz"
+          asset="lutrel_${version}_${arch}.app.tar.gz"
           mkdir dist
-          cp "${bundle}/passmgr.app.tar.gz" "dist/${asset}"
-          cp "${bundle}/passmgr.app.tar.gz.sig" "dist/${asset}.sig"
+          cp "${bundle}/Lutrel.app.tar.gz" "dist/${asset}"
+          cp "${bundle}/Lutrel.app.tar.gz.sig" "dist/${asset}.sig"
           jq -n \
             --arg version "$version" \
             --arg pub_date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \

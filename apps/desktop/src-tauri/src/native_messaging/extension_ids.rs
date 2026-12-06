@@ -2,7 +2,7 @@
 //! build with a malformed Chrome list.
 
 /// The extension's gecko id (apps/extension/scripts/manifest.ts, test/shell-config.test.mjs fails on drift).
-pub const FIREFOX_EXTENSION_ID: &str = "passmgr@bastipnt";
+pub const FIREFOX_EXTENSION_ID: &str = "lutrel@lutrel.com";
 
 /// A comma-separated list of Chrome extension ids; unset or empty allows none.
 pub fn parse_chrome_ids(list: Option<&str>) -> Result<Vec<String>, String> {

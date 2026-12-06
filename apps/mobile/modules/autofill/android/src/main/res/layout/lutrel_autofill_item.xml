@@ -6,12 +6,12 @@
   android:paddingHorizontal="16dp"
   android:paddingVertical="10dp">
   <TextView
-    android:id="@+id/passmgr_autofill_title"
+    android:id="@+id/lutrel_autofill_title"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:textAppearance="?android:attr/textAppearanceListItem" />
   <TextView
-    android:id="@+id/passmgr_autofill_subtitle"
+    android:id="@+id/lutrel_autofill_subtitle"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:textAppearance="?android:attr/textAppearanceListItemSecondary" />

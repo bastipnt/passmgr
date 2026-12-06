@@ -25,13 +25,13 @@ export function touchIdEntitlements(teamId, identifier) {
 
 /**
  * The `--config` merge that signs with those entitlements and embeds the profile, or undefined without a
- * profile (`PASSMGR_PROVISIONING_PROFILE`): such a build has no Touch ID. The entitlements need the profile,
+ * profile (`LUTREL_PROVISIONING_PROFILE`): such a build has no Touch ID. The entitlements need the profile,
  * else macOS refuses to launch the app.
  */
 export function touchIdSigningConfig({ teamId, profile }, entitlementsPath) {
   if (!profile?.trim()) return undefined;
   if (!TEAM_ID.test(teamId ?? ""))
-    throw new Error("PASSMGR_PROVISIONING_PROFILE needs APPLE_TEAM_ID (the 10-character team id)");
+    throw new Error("LUTREL_PROVISIONING_PROFILE needs APPLE_TEAM_ID (the 10-character team id)");
   return {
     bundle: {
       macOS: {

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "passmgr",
+  "productName": "Lutrel",
   "version": "0.0.0",
-  "identifier": "com.bastipnt.passmgr.desktop",
+  "identifier": "com.lutrel.pass.desktop",
   "build": {
     "frontendDist": "../../web/dist",
     "beforeDevCommand": {

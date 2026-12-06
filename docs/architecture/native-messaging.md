@@ -3,17 +3,17 @@
 The browser extension reaches the macOS desktop app through a native messaging host: a small binary the browser
 starts for each port (`runtime.connectNative`) and talks to over stdin / stdout. This is the channel for unlocking
 the extension through the desktop app (PB-100); today the host answers a ping and nothing else. Code:
-`apps/desktop/src-tauri/src/native_messaging/` and `src/bin/passmgr-native-host.rs`.
+`apps/desktop/src-tauri/src/native_messaging/` and `src/bin/lutrel-native-host.rs`.
 
 ## Host and registration
 
-- Host name `com.bastipnt.passmgr` (the name the extension connects to), executable `passmgr-native-host`, bundled
-  next to the app's own in `passmgr.app/Contents/MacOS/` (the bundler ships every `src/bin` target).
+- Host name `com.lutrel.pass` (the name the extension connects to), executable `lutrel-native-host`, bundled
+  next to the app's own in `Lutrel.app/Contents/MacOS/` (the bundler ships every `src/bin` target).
 - The app writes the host manifests at every start, so they point at the copy of the app that runs (after a move or
   an update too):
-  - Firefox: `~/Library/Application Support/Mozilla/NativeMessagingHosts/com.bastipnt.passmgr.json`,
-    `allowed_extensions` `["passmgr@bastipnt"]` (the extension's gecko id).
-  - Chrome: `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.bastipnt.passmgr.json`,
+  - Firefox: `~/Library/Application Support/Mozilla/NativeMessagingHosts/com.lutrel.pass.json`,
+    `allowed_extensions` `["lutrel@lutrel.com"]` (the extension's gecko id).
+  - Chrome: `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.lutrel.pass.json`,
     `allowed_origins` `chrome-extension://<id>/` for each id of the build. Without ids it writes no Chrome manifest
     and removes one an earlier build wrote.
 - Safari has no native messaging host: its extension runs inside an app extension (PB-99).
@@ -22,7 +22,7 @@ the extension through the desktop app (PB-100); today the host answers a ping an
 
 ## Who may connect
 
-- The Chrome extension ids are fixed at build time: `PASSMGR_CHROME_EXTENSION_IDS`, comma-separated (32 letters
+- The Chrome extension ids are fixed at build time: `LUTREL_CHROME_EXTENSION_IDS`, comma-separated (32 letters
   `a`–`p` each, the id chrome://extensions shows). Unset or empty allows no Chrome extension. The release job sets it
   from the repository variable `DESKTOP_CHROME_EXTENSION_IDS`; `build.rs` refuses a malformed id. The Firefox id is
   built in.

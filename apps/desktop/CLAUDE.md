@@ -9,7 +9,7 @@ Needs Rust and the Tauri CLI once: `cargo install tauri-cli --version "^2" --loc
 
 ```bash
 pnpm --filter desktop dev     # builds apps/web, opens the window (built-in server, http://127.0.0.1:1430)
-pnpm --filter desktop build   # builds apps/web, then src-tauri/target/release/bundle/macos/passmgr.app (unsigned unless the APPLE_* env is set, never updates)
+pnpm --filter desktop build   # builds apps/web, then src-tauri/target/release/bundle/macos/Lutrel.app (unsigned unless the APPLE_* env is set, never updates)
 pnpm --filter desktop test    # config checks (node --test test/), run by pnpm test
 cd apps/desktop/src-tauri && cargo test   # Rust unit tests (needs apps/web/dist: run build first)
 ```
@@ -22,7 +22,7 @@ The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and mac
 The release job Developer ID signs (hardened runtime) and notarises the app from the `APPLE_*` env that Tauri reads;
 `scripts/verify-signature.sh [app]` checks the result (`codesign --verify --deep --strict`, Developer ID authority,
 runtime flag, stapled ticket, `spctl --assess`) and runs in the release after the build, on the app and on the
-one unpacked from the updater `passmgr.app.tar.gz`. Certificates and passwords are never in git: GitHub secrets /
+one unpacked from the updater `Lutrel.app.tar.gz`. Certificates and passwords are never in git: GitHub secrets /
 your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The signed run itself is manual;
 `test/verify-signature.test.mjs` covers the refusal paths and pins the env in
 `release.yml`. The updater key is separate (Updates).
@@ -91,8 +91,8 @@ keeps the wrap in the profile database (`desktopTouchId` in `apps/web/src/lib/de
   `biometric_remove(profileId)`. Enroll and unlock are async commands: a sync one runs on the main thread.
 - Signing: macOS opens the data protection keychain only to an app whose application identifier its embedded
   provisioning profile allows. `scripts/tauri.mjs` signs with `scripts/touch-id-signing.mjs`'s entitlements
-  (`com.apple.application-identifier`, `keychain-access-groups`: `<APPLE_TEAM_ID>.com.bastipnt.passmgr.desktop`)
-  and embeds the profile when `PASSMGR_PROVISIONING_PROFILE` (its path) is set; the release decodes it from the
+  (`com.apple.application-identifier`, `keychain-access-groups`: `<APPLE_TEAM_ID>.com.lutrel.pass.desktop`)
+  and embeds the profile when `LUTREL_PROVISIONING_PROFILE` (its path) is set; the release decodes it from the
   secret `APPLE_PROVISIONING_PROFILE` (`docs/ops/desktop-releases.md`). Without it (dev, unsigned builds)
   `biometric_available` is false and the app is password only.
 
@@ -100,7 +100,7 @@ keeps the wrap in the profile database (`desktopTouchId` in `apps/web/src/lib/de
 
 `src/databases.rs`: the store's SQLite databases live on disk through the app (`rusqlite`, bundled SQLite), since
 sqlocal can only keep them in memory on `tauri://` (no `SharedArrayBuffer`). One connection per database name,
-file `<app data dir>/databases/<name>.db` (`~/Library/Application Support/com.bastipnt.passmgr.desktop/databases/`),
+file `<app data dir>/databases/<name>.db` (`~/Library/Application Support/com.lutrel.pass.desktop/databases/`),
 directory 0700, files 0600 (SQLite gives `-wal` / `-shm` the same mode). WAL, `synchronous=FULL`, 5 s busy timeout.
 
 - Commands mirror the store's `SqlDriver` (`packages/store/src/driver.ts`): `db_query(name, sql, params, method)`,
@@ -136,25 +136,25 @@ then restarts: right away at startup, else at the next lock (a page load after t
 window is hidden). Key handling, the manifest and the release job: `docs/ops/desktop-releases.md`.
 
 - The feed and key come from the build env, never from `tauri.conf.json` (its `plugins.updater.pubkey` stays empty):
-  `PASSMGR_UPDATER_ENDPOINT` (HTTPS URL of `latest.json`) and `PASSMGR_UPDATER_PUBKEY` (contents of the
+  `LUTREL_UPDATER_ENDPOINT` (HTTPS URL of `latest.json`) and `LUTREL_UPDATER_PUBKEY` (contents of the
   `cargo tauri signer generate` `.pub` file). Without both the app never checks; `build.rs` refuses only one.
 - The private key is never in git: password manager and the GitHub secret `TAURI_SIGNING_PRIVATE_KEY`.
 - The updater runs in Rust only: no capability grants its commands to the web content. `test/shell-config.test.mjs`
   pins the updater as the only plugin, its config, and the env names against `build.rs` and `release.yml`.
 - The unit tests run a check against a local manifest server with a throwaway key pair: a newer signed build is
-  installed into a temp `passmgr.app`; a tampered, unsigned, other-key, unversioned or downgraded one is refused.
+  installed into a temp `Lutrel.app`; a tampered, unsigned, other-key, unversioned or downgraded one is refused.
 
 ## Native messaging host
 
-`src/bin/passmgr-native-host.rs` (logic in `src/native_messaging/`, the crate's lib, `src/lib.rs`): the browser
+`src/bin/lutrel-native-host.rs` (logic in `src/native_messaging/`, the crate's lib, `src/lib.rs`): the browser
 extension's channel to the app; framing, messages, registration and the caller check:
 `docs/architecture/native-messaging.md`. Today it answers a ping; unlock through the app is PB-100.
 
 - A second binary in the crate (`default-run` keeps `cargo tauri dev` on the app); `cargo tauri build` builds
   every bin and bundles it in `Contents/MacOS`. `register_native_host` in `src/main.rs` writes the Chrome and
   Firefox host manifests at every start, pointing at the host next to the running app.
-- Firefox's id `passmgr@bastipnt` is built in (pinned against the extension's manifest by
-  `test/shell-config.test.mjs`); Chrome ids come from `PASSMGR_CHROME_EXTENSION_IDS` at build time (`build.rs`
+- Firefox's id `lutrel@lutrel.com` is built in (pinned against the extension's manifest by
+  `test/shell-config.test.mjs`); Chrome ids come from `LUTREL_CHROME_EXTENSION_IDS` at build time (`build.rs`
   refuses a malformed one). Without it no Chrome extension may connect and no Chrome manifest is written.
 - No capability involved: the web content never reaches the host, and the host runs outside the app's process.
 

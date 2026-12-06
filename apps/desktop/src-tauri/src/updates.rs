@@ -22,8 +22,8 @@ impl Feed {
     /// without them (dev, CI) never updates; build.rs refuses one without the other.
     fn from_build_env() -> Result<Option<Self>, String> {
         Self::parse(
-            option_env!("PASSMGR_UPDATER_ENDPOINT"),
-            option_env!("PASSMGR_UPDATER_PUBKEY"),
+            option_env!("LUTREL_UPDATER_ENDPOINT"),
+            option_env!("LUTREL_UPDATER_PUBKEY"),
         )
     }
 
@@ -33,10 +33,10 @@ impl Feed {
             (Some(endpoint), Some(pubkey)) => Ok(Some(Self {
                 endpoint: endpoint
                     .parse()
-                    .map_err(|e| format!("PASSMGR_UPDATER_ENDPOINT is not a URL: {e}"))?,
+                    .map_err(|e| format!("LUTREL_UPDATER_ENDPOINT is not a URL: {e}"))?,
                 pubkey: pubkey.to_owned(),
             })),
-            _ => Err("PASSMGR_UPDATER_ENDPOINT and PASSMGR_UPDATER_PUBKEY are set together".into()),
+            _ => Err("LUTREL_UPDATER_ENDPOINT and LUTREL_UPDATER_PUBKEY are set together".into()),
         }
     }
 
@@ -215,7 +215,7 @@ mod tests {
 
         /// The trusted comment `cargo tauri build` writes, which carries the signed version.
         fn sign(&self, package: &[u8], version: &str) -> String {
-            let comment = format!("timestamp:0\tfile:passmgr.app.tar.gz\tversion:{version}");
+            let comment = format!("timestamp:0\tfile:Lutrel.app.tar.gz\tversion:{version}");
             self.sign_with_comment(package, &comment)
         }
 
@@ -226,7 +226,7 @@ mod tests {
         }
     }
 
-    /// An updater package as the bundler makes it: `passmgr.app/...` in a tar.gz.
+    /// An updater package as the bundler makes it: `Lutrel.app/...` in a tar.gz.
     fn package(binary: &[u8]) -> Vec<u8> {
         let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(
             Vec::new(),
@@ -237,7 +237,7 @@ mod tests {
         header.set_mode(0o755);
         header.set_cksum();
         archive
-            .append_data(&mut header, "passmgr.app/Contents/MacOS/passmgr", binary)
+            .append_data(&mut header, "Lutrel.app/Contents/MacOS/Lutrel", binary)
             .unwrap();
         archive.into_inner().unwrap().finish().unwrap()
     }
@@ -263,7 +263,7 @@ mod tests {
     impl InstalledApp {
         fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
-            let executable = dir.path().join("passmgr.app/Contents/MacOS/passmgr");
+            let executable = dir.path().join("Lutrel.app/Contents/MacOS/Lutrel");
             fs::create_dir_all(executable.parent().unwrap()).unwrap();
             fs::write(&executable, INSTALLED).unwrap();
             Self { _dir: dir, executable }
@@ -299,8 +299,8 @@ mod tests {
         version: &str,
         signature: &str,
     ) -> tauri_plugin_updater::Result<Option<String>> {
-        let package_base = serve(vec![("/passmgr.app.tar.gz".into(), package)]);
-        let package_url = package_base.join("passmgr.app.tar.gz").unwrap();
+        let package_base = serve(vec![("/Lutrel.app.tar.gz".into(), package)]);
+        let package_url = package_base.join("Lutrel.app.tar.gz").unwrap();
         let manifest = manifest(version, &package_url, signature);
         let feed_base = serve(vec![("/latest.json".into(), manifest)]);
         let feed = Feed::parse(
@@ -375,7 +375,7 @@ mod tests {
         let key = Signer::new();
         let installed = InstalledApp::new();
         let package = package(NEWER);
-        let signature = key.sign_with_comment(&package, "timestamp:0\tfile:passmgr.app.tar.gz");
+        let signature = key.sign_with_comment(&package, "timestamp:0\tfile:Lutrel.app.tar.gz");
         let result = update(&key, &installed, package, "1.1.0", &signature);
         assert!(result.is_err());
         assert_eq!(installed.binary(), INSTALLED);

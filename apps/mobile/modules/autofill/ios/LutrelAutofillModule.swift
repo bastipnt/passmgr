@@ -2,9 +2,9 @@ import AuthenticationServices
 import ExpoModulesCore
 import LocalAuthentication
 
-public class PassmgrAutofillModule: Module {
+public class LutrelAutofillModule: Module {
   public func definition() -> ModuleDefinition {
-    Name("PassmgrAutofill")
+    Name("LutrelAutofill")
 
     AsyncFunction("isEnabled") { () async -> Bool in
       await ASCredentialIdentityStore.shared.state().isEnabled

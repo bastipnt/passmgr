@@ -5,7 +5,7 @@ module.exports = (config) => {
   const { appGroup, keychainGroup } = autofillGroups(config.ios.bundleIdentifier);
   return {
     type: "credentials-provider",
-    name: "PassmgrAutofillExtension",
+    name: "LutrelAutofillExtension",
     displayName: config.name,
     bundleIdentifier: ".autofill",
     deploymentTarget: "16.4",

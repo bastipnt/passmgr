@@ -1,15 +1,15 @@
 {
   "expo": {
     "name": "Lutrel",
-    "slug": "passmgr",
+    "slug": "lutrel",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "passmgr",
+    "scheme": "lutrel",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.bastipnt.passmgr",
+      "bundleIdentifier": "com.lutrel.pass",
       "appleTeamId": "PFU6ZCQ336",
       "associatedDomains": ["webcredentials:aasa.bastipnt.de", "applinks:aasa.bastipnt.de"]
     },
@@ -21,7 +21,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.bastipnt.passmgr"
+      "package": "com.lutrel.pass"
     },
     "web": {
       "output": "static",

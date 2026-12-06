@@ -1,4 +1,4 @@
-package com.passmgr.autofill
+package com.lutrel.pass.autofill
 
 import android.app.Activity
 import android.app.assist.AssistStructure
@@ -15,9 +15,9 @@ import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 
 fun autofillPresentation(context: Context, title: String, subtitle: String?) =
-  RemoteViews(context.packageName, R.layout.passmgr_autofill_item).apply {
-    setTextViewText(R.id.passmgr_autofill_title, title)
-    setTextViewText(R.id.passmgr_autofill_subtitle, subtitle.orEmpty())
+  RemoteViews(context.packageName, R.layout.lutrel_autofill_item).apply {
+    setTextViewText(R.id.lutrel_autofill_title, title)
+    setTextViewText(R.id.lutrel_autofill_subtitle, subtitle.orEmpty())
   }
 
 fun Activity.assistStructure(): AssistStructure? =
@@ -43,8 +43,8 @@ class AutofillAuthActivity : FragmentActivity() {
     val request = AutofillRequest.parse(structure)
     promptAutofillBiometric(
       this,
-      getString(R.string.passmgr_autofill_prompt),
-      getString(R.string.passmgr_autofill_prompt_target, request.target(this)),
+      getString(R.string.lutrel_autofill_prompt),
+      getString(R.string.lutrel_autofill_prompt_target, request.target(this)),
       onSuccess = { fill(request) },
       onCancel = ::finishCancelled,
     )
@@ -55,7 +55,7 @@ class AutofillAuthActivity : FragmentActivity() {
       AutofillVault.readAll(this)
     } catch (e: AutofillKeyInvalidatedException) {
       AutofillVault.removeAll(this)
-      Toast.makeText(this, R.string.passmgr_autofill_setup_again, Toast.LENGTH_LONG).show()
+      Toast.makeText(this, R.string.lutrel_autofill_setup_again, Toast.LENGTH_LONG).show()
       finishCancelled()
       return
     } catch (e: Exception) {

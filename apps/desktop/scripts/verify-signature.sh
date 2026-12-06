@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Checks that a built passmgr.app is Developer ID signed with the hardened runtime, notarised and stapled, and that
-# Gatekeeper accepts it. Usage: verify-signature.sh [path/to/passmgr.app]. Docs: docs/ops/desktop-releases.md (Apple signing).
+# Checks that a built Lutrel.app is Developer ID signed with the hardened runtime, notarised and stapled, and that
+# Gatekeeper accepts it. Usage: verify-signature.sh [path/to/Lutrel.app]. Docs: docs/ops/desktop-releases.md (Apple signing).
 set -euo pipefail
 
-app="${1:-$(cd "$(dirname "$0")/.." && pwd)/src-tauri/target/release/bundle/macos/passmgr.app}"
+app="${1:-$(cd "$(dirname "$0")/.." && pwd)/src-tauri/target/release/bundle/macos/Lutrel.app}"
 
 fail() {
   echo "verify-signature: $*" >&2

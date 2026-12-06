@@ -4,7 +4,7 @@
 use std::io;
 use std::process::ExitCode;
 
-use passmgr_desktop::native_messaging::{chrome_extension_ids, host};
+use lutrel_desktop::native_messaging::{chrome_extension_ids, host};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args_os()
@@ -15,7 +15,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             // stdout carries only frames; the browser logs stderr.
-            eprintln!("passmgr-native-host: {e}");
+            eprintln!("lutrel-native-host: {e}");
             ExitCode::FAILURE
         }
     }

@@ -34,10 +34,10 @@ extension on every change.
    # Setting CORS_ORIGIN replaces the localhost defaults, so list them too.
    CORS_ORIGIN=http://localhost:5173,http://localhost:4173,http://localhost:8080,https://dev.passmgr.local
    EXTENSION_RP_ID=dev.passmgr.local
-   EXTENSION_ORIGINS=chrome-extension://<id>,moz-extension://cmimjkfffmhjhcdbdalpicnklofnepjohmnjecfkflijpaiilihbenabhaehpnki
+   EXTENSION_ORIGINS=chrome-extension://<id>,moz-extension://niiigicjkicplfhejmcpaehhaagkogaicoinjealpndkelfpjnilhnbjbegecekj
    ```
 
-   The Firefox origin is fixed (SHA-256 of the gecko id `passmgr@bastipnt`, each nibble as `a`–`p`). Chrome's id
+   The Firefox origin is fixed (SHA-256 of the gecko id `lutrel@lutrel.com`, each nibble as `a`–`p`). Chrome's id
    of an unpacked extension depends on its folder, so `dist/dev/chrome` and `dist/chrome` differ: read it from
    chrome://extensions in the dev profile, or compute it from the repo root:
 

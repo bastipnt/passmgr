@@ -86,7 +86,7 @@ export function createManifest(
     background: { scripts: [ENTRY.background], type: "module" },
     permissions: PERMISSIONS,
     browser_specific_settings: {
-      gecko: { id: "passmgr@bastipnt", strict_min_version: "128.0" },
+      gecko: { id: "lutrel@lutrel.com", strict_min_version: "128.0" },
     },
   };
 }

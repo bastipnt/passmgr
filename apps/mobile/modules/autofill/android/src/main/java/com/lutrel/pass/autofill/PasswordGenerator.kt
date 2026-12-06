@@ -1,4 +1,4 @@
-package com.passmgr.autofill
+package com.lutrel.pass.autofill
 
 import org.json.JSONObject
 import java.security.SecureRandom

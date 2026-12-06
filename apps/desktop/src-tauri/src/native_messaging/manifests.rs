@@ -68,11 +68,11 @@ fn write_manifest(dir: &Path, manifest: &Value) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    const HOST: &str = "/Applications/passmgr.app/Contents/MacOS/passmgr-native-host";
+    const HOST: &str = "/Applications/Lutrel.app/Contents/MacOS/lutrel-native-host";
     const CHROME_ID: &str = "abcdefghijklmnopabcdefghijklmnop";
 
     fn read(home: &Path, dir: &str) -> Option<Value> {
-        let text = fs::read_to_string(home.join(dir).join("com.bastipnt.passmgr.json")).ok()?;
+        let text = fs::read_to_string(home.join(dir).join("com.lutrel.pass.json")).ok()?;
         Some(serde_json::from_str(&text).unwrap())
     }
 
@@ -83,17 +83,17 @@ mod tests {
         assert_eq!(
             read(home.path(), FIREFOX_DIR),
             Some(json!({
-                "name": "com.bastipnt.passmgr",
+                "name": "com.lutrel.pass",
                 "description": "Lutrel desktop app",
                 "path": HOST,
                 "type": "stdio",
-                "allowed_extensions": ["passmgr@bastipnt"],
+                "allowed_extensions": ["lutrel@lutrel.com"],
             }))
         );
         assert_eq!(
             read(home.path(), CHROME_DIR),
             Some(json!({
-                "name": "com.bastipnt.passmgr",
+                "name": "com.lutrel.pass",
                 "description": "Lutrel desktop app",
                 "path": HOST,
                 "type": "stdio",
@@ -119,7 +119,7 @@ mod tests {
     #[test]
     fn a_new_start_points_the_manifests_at_the_new_host() {
         let home = tempfile::tempdir().unwrap();
-        register(home.path(), Path::new("/old/passmgr-native-host"), &[CHROME_ID.into()]).unwrap();
+        register(home.path(), Path::new("/old/lutrel-native-host"), &[CHROME_ID.into()]).unwrap();
         register(home.path(), Path::new(HOST), &[CHROME_ID.into()]).unwrap();
         for dir in [FIREFOX_DIR, CHROME_DIR] {
             assert_eq!(read(home.path(), dir).unwrap()["path"], HOST);

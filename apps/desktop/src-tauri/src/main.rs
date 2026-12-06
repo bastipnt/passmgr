@@ -14,7 +14,7 @@ use biometric_keychain::{
 };
 use databases::{db_close, db_delete, db_exists, db_query, Databases};
 #[cfg(target_os = "macos")]
-use passmgr_desktop::native_messaging;
+use lutrel_desktop::native_messaging;
 use session_keychain::{session_clear, session_load, session_store, Keychain};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;

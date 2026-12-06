@@ -2498,7 +2498,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "passmgr-desktop"
+name = "lutrel-desktop"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",

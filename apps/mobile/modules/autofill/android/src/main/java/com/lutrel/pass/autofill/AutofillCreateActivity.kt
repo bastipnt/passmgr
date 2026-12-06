@@ -1,4 +1,4 @@
-package com.passmgr.autofill
+package com.lutrel.pass.autofill
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -70,7 +70,7 @@ class AutofillCreateActivity : FragmentActivity() {
     }
     promptAutofillBiometric(
       this,
-      getString(R.string.passmgr_autofill_save_prompt),
+      getString(R.string.lutrel_autofill_save_prompt),
       request.target(this),
       onSuccess = ::loadProfiles,
       onCancel = ::finishCancelled,
@@ -81,7 +81,7 @@ class AutofillCreateActivity : FragmentActivity() {
     val profiles = try {
       AutofillVault.readAll(this).map { ProfileOption(it.profileId, it.profileLabel, it.generator) }
     } catch (e: Exception) {
-      Toast.makeText(this, R.string.passmgr_autofill_setup_again, Toast.LENGTH_LONG).show()
+      Toast.makeText(this, R.string.lutrel_autofill_setup_again, Toast.LENGTH_LONG).show()
       finishCancelled()
       return
     }
@@ -96,12 +96,12 @@ class AutofillCreateActivity : FragmentActivity() {
 
   private fun show(profiles: List<ProfileOption>) {
     val sorted = profiles.sortedBy { it.label.lowercase() }
-    val title = field(getString(R.string.passmgr_autofill_field_title), request.target(this))
-    val username = field(getString(R.string.passmgr_autofill_field_username), request.username).apply {
+    val title = field(getString(R.string.lutrel_autofill_field_title), request.target(this))
+    val username = field(getString(R.string.lutrel_autofill_field_username), request.username).apply {
       inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
     }
     val password = field(
-      getString(R.string.passmgr_autofill_field_password),
+      getString(R.string.lutrel_autofill_field_password),
       request.password.ifEmpty { PasswordGenerator.generate(sorted.first().generator) },
     ).apply {
       inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
@@ -113,7 +113,7 @@ class AutofillCreateActivity : FragmentActivity() {
     }
     val regenerate = ImageButton(this).apply {
       setImageResource(android.R.drawable.ic_popup_sync)
-      contentDescription = getString(R.string.passmgr_autofill_new_password)
+      contentDescription = getString(R.string.lutrel_autofill_new_password)
       setBackgroundResource(android.R.color.transparent)
       setOnClickListener {
         password.setText(PasswordGenerator.generate(sorted[profile.selectedItemPosition].generator))
@@ -134,11 +134,11 @@ class AutofillCreateActivity : FragmentActivity() {
     val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     val theme = if (night) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
     AlertDialog.Builder(this, theme)
-      .setTitle(if (saving) R.string.passmgr_autofill_save_title else R.string.passmgr_autofill_create_title)
-      .setMessage(R.string.passmgr_autofill_create_note)
+      .setTitle(if (saving) R.string.lutrel_autofill_save_title else R.string.lutrel_autofill_create_title)
+      .setMessage(R.string.lutrel_autofill_create_note)
       .setView(form)
       .setNegativeButton(android.R.string.cancel) { _, _ -> finishCancelled() }
-      .setPositiveButton(if (saving) R.string.passmgr_autofill_save else R.string.passmgr_autofill_create) { _, _ ->
+      .setPositiveButton(if (saving) R.string.lutrel_autofill_save else R.string.lutrel_autofill_create) { _, _ ->
         create(
           sorted[profile.selectedItemPosition].id,
           title.text.toString().trim(),
@@ -169,7 +169,7 @@ class AutofillCreateActivity : FragmentActivity() {
     try {
       AutofillVault.writePending(this, profileId, login)
     } catch (e: Exception) {
-      Toast.makeText(this, R.string.passmgr_autofill_setup_again, Toast.LENGTH_LONG).show()
+      Toast.makeText(this, R.string.lutrel_autofill_setup_again, Toast.LENGTH_LONG).show()
       finishCancelled()
       return
     }
@@ -193,8 +193,8 @@ class AutofillCreateActivity : FragmentActivity() {
   }
 
   companion object {
-    private const val EXTRA_PROFILES = "com.passmgr.autofill.PROFILES"
-    private const val EXTRA_SAVE = "com.passmgr.autofill.SAVE"
+    private const val EXTRA_PROFILES = "com.lutrel.pass.autofill.PROFILES"
+    private const val EXTRA_SAVE = "com.lutrel.pass.autofill.SAVE"
     private const val CREATE_REQUEST_CODE = 1
     private const val SAVE_REQUEST_CODE = 2
 
@@ -224,7 +224,7 @@ class AutofillCreateActivity : FragmentActivity() {
         Intent(context, AutofillCreateActivity::class.java).putExtra(EXTRA_PROFILES, passed.toString()),
         PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_MUTABLE,
       )
-      val title = context.getString(R.string.passmgr_autofill_create_for, request.target(context))
+      val title = context.getString(R.string.lutrel_autofill_create_for, request.target(context))
       @Suppress("DEPRECATION")
       return Dataset.Builder(autofillPresentation(context, title, null)).apply {
         request.fieldIds.forEach { setValue(it, null) }

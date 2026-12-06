@@ -1,4 +1,4 @@
-package com.passmgr.autofill
+package com.lutrel.pass.autofill
 
 import android.app.assist.AssistStructure
 import android.content.Context

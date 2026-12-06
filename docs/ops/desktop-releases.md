@@ -16,7 +16,7 @@ cargo tauri signer generate -w passmgr-updater.key   # asks for a password; writ
   secrets `TAURI_SIGNING_PRIVATE_KEY` (the file's contents) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Never in git,
   never on the server host. Delete the local file once both copies are stored.
 - **Public key** (`passmgr-updater.key.pub`, the file's contents as one line): the repository variable
-  `DESKTOP_UPDATER_PUBKEY`. It is set at build time (`PASSMGR_UPDATER_PUBKEY`), so every installed app trusts the key
+  `DESKTOP_UPDATER_PUBKEY`. It is set at build time (`LUTREL_UPDATER_PUBKEY`), so every installed app trusts the key
   it was built with; `tauri.conf.json` holds no key.
 - The tests make a throwaway key pair; no real key is in the repository.
 
@@ -26,7 +26,7 @@ user: make a new pair, ship a release with the new public key signed by the old 
 
 ## Update feed
 
-`PASSMGR_UPDATER_ENDPOINT` (repository variable `DESKTOP_UPDATER_ENDPOINT`) is the HTTPS URL of the update manifest
+`LUTREL_UPDATER_ENDPOINT` (repository variable `DESKTOP_UPDATER_ENDPOINT`) is the HTTPS URL of the update manifest
 `latest.json`, also fixed at build time. A build without both variables (local and CI builds) never checks for
 updates; `build.rs` refuses a build with only one of them.
 
@@ -37,7 +37,7 @@ updates; `build.rs` refuses a build with only one of them.
   "version": "1.2.0",
   "pub_date": "2026-12-04T12:00:00Z",
   "platforms": {
-    "darwin-aarch64": { "url": "https://github.com/…/passmgr_1.2.0_aarch64.app.tar.gz", "signature": "<.sig contents>" }
+    "darwin-aarch64": { "url": "https://github.com/…/lutrel_1.2.0_aarch64.app.tar.gz", "signature": "<.sig contents>" }
   }
 }
 ```
@@ -53,9 +53,9 @@ newer one. Serving the manifest from the server host is not set up yet: point th
 
 1. Fails unless both `DESKTOP_UPDATER_*` variables, `DESKTOP_SERVER_URL` and the Apple signing inputs (below) are set.
 2. `node scripts/tauri.mjs build` (the wrapper adds the server origin to the CSP) with the tag as the app version and
-   `bundle.createUpdaterArtifacts` on: the bundler packs `passmgr.app.tar.gz` and signs it with
+   `bundle.createUpdaterArtifacts` on: the bundler packs `Lutrel.app.tar.gz` and signs it with
    `TAURI_SIGNING_PRIVATE_KEY`. With the Apple inputs set, the same step Developer ID signs the app and notarises it.
-3. Runs `apps/desktop/scripts/verify-signature.sh` on the app and on the app unpacked from `passmgr.app.tar.gz`, the
+3. Runs `apps/desktop/scripts/verify-signature.sh` on the app and on the app unpacked from `Lutrel.app.tar.gz`, the
    archive users receive (see Apple signing).
 4. Writes `latest.json` and attaches the package, its `.sig` and `latest.json` to the GitHub release.
 
@@ -77,12 +77,12 @@ credentials come from the environment (CI) or your keychain (local):
 | `APPLE_ID` | secret | the Apple ID used for notarisation |
 | `APPLE_PASSWORD` | secret | an app-specific password for that Apple ID (appleid.apple.com), not the account password |
 | `APPLE_TEAM_ID` | variable | the 10-character team id |
-| `APPLE_PROVISIONING_PROFILE` | secret | a Developer ID provisioning profile for the App ID `com.bastipnt.passmgr.desktop` (keychain sharing on), base64; optional, without it the release has no Touch ID |
+| `APPLE_PROVISIONING_PROFILE` | secret | a Developer ID provisioning profile for the App ID `com.lutrel.pass.desktop` (keychain sharing on), base64; optional, without it the release has no Touch ID |
 
 Touch ID keeps its item in the data protection keychain, which macOS opens only to an app signed with an application
 identifier its embedded profile allows. Create the App ID and a **Developer ID** provisioning profile for it at
 developer.apple.com (Profiles); the release decodes it and `scripts/tauri.mjs` signs with the matching entitlements
-(`scripts/touch-id-signing.mjs`). Locally: `PASSMGR_PROVISIONING_PROFILE=<path to .provisionprofile>` with the env
+(`scripts/touch-id-signing.mjs`). Locally: `LUTREL_PROVISIONING_PROFILE=<path to .provisionprofile>` with the env
 below.
 
 The `.p12` and the passwords also live in the password manager; delete the local `.p12` after uploading.
@@ -92,7 +92,7 @@ The `.p12` and the passwords also live in the password manager; delete the local
 ```bash
 export APPLE_SIGNING_IDENTITY="Developer ID Application: Name (TEAMID)" APPLE_ID=... APPLE_PASSWORD=... APPLE_TEAM_ID=...
 pnpm --filter desktop build
-apps/desktop/scripts/verify-signature.sh   # or pass another passmgr.app path
+apps/desktop/scripts/verify-signature.sh   # or pass another Lutrel.app path
 ```
 
 `verify-signature.sh` runs `codesign --verify --deep --strict`, checks the Developer ID authority, the hardened
@@ -110,13 +110,13 @@ CSP lets it reach (`apps/desktop/CLAUDE.md`, Web build), and that server's `CORS
 `tauri://localhost`.
 
 The repository variable `DESKTOP_CHROME_EXTENSION_IDS` (comma-separated Chrome extension ids, the build's
-`PASSMGR_CHROME_EXTENSION_IDS`) lists the Chrome extensions the app's native messaging host lets connect; unset lets
+`LUTREL_CHROME_EXTENSION_IDS`) lists the Chrome extensions the app's native messaging host lets connect; unset lets
 in none (`docs/architecture/native-messaging.md`).
 
 ## In the app
 
 - It checks at startup and every 6 hours. A newer signed build is downloaded, verified and swapped in for the installed
-  `passmgr.app`; at startup the app restarts right away, later only once the vault is locked (window closed, screen
+  `Lutrel.app`; at startup the app restarts right away, later only once the vault is locked (window closed, screen
   lock, sleep), so an update never cuts off what the user is doing.
 - A restart is a quit: the keys in memory are gone, the keychain session stays (`apps/desktop/CLAUDE.md`).
 - The web content has no access to the updater: no capability grants its commands.

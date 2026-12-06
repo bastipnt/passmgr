@@ -53,5 +53,5 @@ test("the release passes the profile from its secret", () => {
     release,
     /APPLE_PROVISIONING_PROFILE: \$\{\{ secrets\.APPLE_PROVISIONING_PROFILE \}\}/,
   );
-  assert.match(release, /PASSMGR_PROVISIONING_PROFILE=/);
+  assert.match(release, /LUTREL_PROVISIONING_PROFILE=/);
 });
