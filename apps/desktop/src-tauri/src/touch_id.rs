@@ -14,7 +14,7 @@ use security_framework::passwords::{
 
 use crate::biometric_keychain::{Stored, TouchIdStore};
 
-const SERVICE: &str = "com.bastipnt.lutrel.desktop.touch-id";
+const SERVICE: &str = "com.lutrel.pass.desktop.touch-id";
 /// macOS shows it as "passmgr is trying to <PROMPT>."
 const PROMPT: &str = "unlock your vault";
 const LABEL: &str = "passmgr Touch ID unlock";

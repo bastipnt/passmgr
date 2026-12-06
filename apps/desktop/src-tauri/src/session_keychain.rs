@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-const SERVICE: &str = "com.bastipnt.lutrel.desktop";
+const SERVICE: &str = "com.lutrel.pass.desktop";
 /// One item for every profile: only one is unlocked at a time, and an OS lock drops it without
 /// asking the web app which one it is.
 const ACCOUNT: &str = "session";
