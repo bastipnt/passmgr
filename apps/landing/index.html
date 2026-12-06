@@ -26,29 +26,29 @@
       }
       * { box-sizing: border-box; }
       body {
-        margin: 0;
-        min-height: 100dvh;
         display: grid;
         place-items: center;
+        min-height: 100dvh;
         padding: 1.5rem;
-        background: var(--bg);
-        color: var(--fg);
+        margin: 0;
         font: 1rem/1.5 system-ui, sans-serif;
+        color: var(--fg);
         text-align: center;
+        background: var(--bg);
       }
       main { max-width: 28rem; }
       img { width: 4rem; height: 4rem; }
       h1 { margin: 1rem 0 0.25rem; font-size: 2.5rem; letter-spacing: -0.02em; }
       p { margin: 0 0 1.5rem; color: var(--muted); }
-      .soon { text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.8rem; }
+      .soon { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; }
       a.button {
         display: inline-block;
         padding: 0.7rem 1.25rem;
-        border-radius: 0.5rem;
-        background: var(--fg);
-        color: var(--bg);
         font-weight: 600;
+        color: var(--bg);
         text-decoration: none;
+        background: var(--fg);
+        border-radius: 0.5rem;
       }
       a.button:hover, a.button:focus-visible { opacity: 0.85; }
     </style>
