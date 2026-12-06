@@ -51,7 +51,7 @@ base64 text (what the server derives from) from a wiped buffer, never a string.
 ## Wraps
 
 Wraps are XChaCha20-Poly1305 with AAD (`packages/crypto/src/user-keys.ts`, `user-key-pair.ts`): the
-account key's is purpose-only (`passmgr/account-key/v1`, same wrap on every device), a vault key's binds
+account key's is purpose-only (`lutrel/account-key/v1`, same wrap on every device), a vault key's binds
 `vaultId` + `keyVersion`, the private key's its `keyVersion` (`unwrapUserPrivateKey` also checks it
 against the public key). Password change / rekey / recovery rewrap only the account key; the keypair
 is created once and `generateUserKeys` never touches it. A public key is verified out of band by its

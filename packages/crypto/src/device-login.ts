@@ -5,7 +5,7 @@ import { fromString, toBase64 } from "@repo/util";
 import { hkdf } from "./hash";
 import { genKey, wipe } from "./util/secrets-utils";
 
-const CHALLENGE_DOMAIN = fromString("passmgr/device-login/v1");
+const CHALLENGE_DOMAIN = fromString("lutrel/device-login/v1");
 
 /** An ephemeral X25519 key pair for one device login. */
 export function generateDeviceLoginKeyPair(): { privateKey: Uint8Array; publicKey: Uint8Array } {

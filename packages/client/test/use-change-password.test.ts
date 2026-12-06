@@ -82,7 +82,7 @@ const ALICE: LocalProfile = {
 };
 const salt = () => new Uint8Array(32).fill(3);
 const persistedLogin = () =>
-  JSON.parse(keychain.get(`passmgr.login-bundle.${ALICE.profileId}`)!) as {
+  JSON.parse(keychain.get(`lutrel.login-bundle.${ALICE.profileId}`)!) as {
     server?: { sessionId: string };
   };
 /** The persisted login as `finishPasswordChange` goes out. */

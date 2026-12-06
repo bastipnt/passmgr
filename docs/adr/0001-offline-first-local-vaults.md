@@ -118,7 +118,7 @@ server, apart from account operations that genuinely need it (registration, logi
 >   listed profile without data. Not a `profileId` column per table: isolation by construction,
 >   removal = deleting a file.
 > - **Per-profile state:** the mobile login bundle (Keychain/Keystore item
->   `passmgr.login-bundle.<profileId>`, plus the prompt-free marker `passmgr.login-bundle-set.<profileId>`), biometric enrollment (web: in the profile's database
+>   `lutrel.login-bundle.<profileId>`, plus the prompt-free marker `lutrel.login-bundle-set.<profileId>`), biometric enrollment (web: in the profile's database
 >   already; mobile: the login bundle), the Argon2 rekey state (in the wrap), and the
 >   "biometric dismissed" preference (`biometric-dismissed:<profileId>`). Other preferences
 >   (auto-lock, theme, generator) stay device-wide.
@@ -610,7 +610,7 @@ There is never a silent wipe.
 > (refused: nothing changes, so a cached wrap gone stale can't make the device diverge); offline or
 > unreachable, it is stored pending. The pending recovery is the old recovery key's proof
 > (`recoveryAuthKey`, never the key) and the new key set, sealed under the account key
-> (`sealPendingRecovery`, AAD `passmgr/pending-recovery/v1`); a second reset before it reached the
+> (`sealPendingRecovery`, AAD `lutrel/pending-recovery/v1`); a second reset before it reached the
 > server keeps the first one's proof. The next connect with the new password
 > (`useConnectServer`) finishes it first (`finishPendingRecovery`: `startRecovery` +
 > `finishRecovery` with that key set, then the login); throttled or unreachable keeps it for the
@@ -714,7 +714,7 @@ to another vault is re-encrypted anyway (D6).
 >   in `local` mode and offline. A record that doesn't open is left out and counted (`skipped`).
 > - **Encrypted backup**: `ExportData` sealed in an `ExportEnvelope` (`@repo/crypto`
 >   `export-envelope.ts`): Argon2id (master-password cost, new salt) over a password chosen for the
->   file, XChaCha20-Poly1305, AAD `passmgr/export/v1`. It opens without the account, and it counts
+>   file, XChaCha20-Poly1305, AAD `lutrel/export/v1`. It opens without the account, and it counts
 >   as a backup: `ProfileStore.markExported` puts the reminder off.
 > - **Every export asks for the master password** (checked against the stored wrap): otherwise
 >   whoever sits at an unlocked session takes the whole vault in one click, an encrypted backup

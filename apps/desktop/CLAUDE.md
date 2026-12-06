@@ -68,7 +68,7 @@ your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The sig
 
 ## Session in the keychain
 
-`src/session_keychain.rs`: one macOS keychain item (`keyring`, service `com.bastipnt.passmgr.desktop`, account
+`src/session_keychain.rs`: one macOS keychain item (`keyring`, service `com.bastipnt.lutrel.desktop`, account
 `session`) holds the unlocked profile's id and its login bundle (account key + server session), so a restart reopens
 the vault without the password; flow in `docs/architecture/auth.md` (Session modes), exposure in
 `docs/security/threat-model-inputs.md`. A load for another profile gets nothing, a clear for another profile leaves it.
@@ -78,7 +78,7 @@ The logic runs on a `SecretSlot` trait, so the unit tests never touch the real k
 
 `src/biometric_keychain.rs` (logic, on a `TouchIdStore` trait so the unit tests never touch the keychain) and
 `src/touch_id.rs` (macOS): per profile, a 32-byte random secret in a data protection keychain item (service
-`com.bastipnt.passmgr.desktop.touch-id`, account = profile id) with `kSecAccessControlBiometryCurrentSet` and
+`com.bastipnt.lutrel.desktop.touch-id`, account = profile id) with `kSecAccessControlBiometryCurrentSet` and
 `WhenPasscodeSetThisDeviceOnly`. The web app makes the secret, wraps the account key with it like a PRF output and
 keeps the wrap in the profile database (`desktopTouchId` in `apps/web/src/lib/desktop-shell.ts`, flow in
 `docs/architecture/auth.md`, Desktop Touch ID unlock); neither half opens anything alone.

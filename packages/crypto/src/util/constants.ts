@@ -7,24 +7,24 @@ export const hkdfInfo = {
   emailEncryptionKey: fromString("email-encryption-key"),
   recoveryRootKey: fromString("recovery-root-key"),
   recoveryAuth: fromString("recovery-auth"),
-  sealKey: fromString("passmgr/seal/auth/v1"),
+  sealKey: fromString("lutrel/seal/auth/v1"),
   biometricKek: fromString("biometric-kek"),
   opaqueFakeRecordKey: fromString("opaque-fake-record-key"),
   opaqueFakeKeySeed: fromString("opaque-fake-key-seed"),
   opaqueFakeMaskingKey: fromString("opaque-fake-masking-key"),
   totpSecret: fromString("totp-secret"),
   backupCode: fromString("backup-code"),
-  opaquePassword: fromString("passmgr/opaque-password/v1"),
-  deviceSessionKey: fromString("passmgr/device-session/v1"),
-  anonymousSealKey: fromString("passmgr/seal/anonymous/v1"),
-  deviceNameHashKey: fromString("passmgr/device-name-hash/v1"),
-  emailCode: fromString("passmgr/email-code/v1"),
-  mailDomain: fromString("passmgr/mail-domain/v1"),
+  opaquePassword: fromString("lutrel/opaque-password/v1"),
+  deviceSessionKey: fromString("lutrel/device-session/v1"),
+  anonymousSealKey: fromString("lutrel/seal/anonymous/v1"),
+  deviceNameHashKey: fromString("lutrel/device-name-hash/v1"),
+  emailCode: fromString("lutrel/email-code/v1"),
+  mailDomain: fromString("lutrel/mail-domain/v1"),
 };
 
 // OPAQUE binds it into every registration envelope: a different value breaks
 // every existing account's login, so it is a protocol constant, not config.
-export const OPAQUE_SERVER_IDENTITY = "passmgr";
+export const OPAQUE_SERVER_IDENTITY = "lutrel";
 
 export const SESSION_ID_HEADER = "x-session-id";
 export const SESSION_TIMESTAMP_HEADER = "x-timestamp";

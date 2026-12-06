@@ -78,7 +78,7 @@ class AutofillKeyInvalidatedException : Exception()
  * see docs/security/threat-model-inputs.md (mobile autofill entries).
  */
 object AutofillVault {
-  private const val KEY_ALIAS = "passmgr.autofill.key"
+  private const val KEY_ALIAS = "lutrel.autofill.key"
   private const val FORMAT_VERSION = 1
   private const val AUTH_SECONDS = 15
   private const val RSA_TRANSFORMATION = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"

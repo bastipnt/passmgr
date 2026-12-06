@@ -55,8 +55,8 @@ enum AutofillVaultError: Error {
 }
 
 enum AutofillVault {
-  private static let keyTag = Data("passmgr.autofill.key".utf8)
-  private static let domainStateKey = "passmgr.autofill.domain-state"
+  private static let keyTag = Data("lutrel.autofill.key".utf8)
+  private static let domainStateKey = "lutrel.autofill.domain-state"
   private static let algorithm = SecKeyAlgorithm.eciesEncryptionCofactorVariableIVX963SHA256AESGCM
   private static let fileExtension = "autofill"
   private static let pendingExtension = "pending"

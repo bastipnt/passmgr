@@ -14,7 +14,7 @@ import { vaultKindSchema } from "./vault-schema";
  * history and no keys: the file opens without the account.
  */
 
-export const EXPORT_FORMAT = "passmgr-export";
+export const EXPORT_FORMAT = "lutrel-export";
 export const EXPORT_FORMAT_VERSION = 1;
 
 export const exportVaultSchema = z.object({

@@ -92,7 +92,7 @@ describe("export JSON", () => {
     const parsed = exportDataSchema.parse(JSON.parse(exportToJson(data)));
     expect(parsed).toEqual(data);
     expect(parsed).toMatchObject({
-      format: "passmgr-export",
+      format: "lutrel-export",
       version: 1,
       recordSchemaVersion: 1,
       exportedAt: NOW.toISOString(),
