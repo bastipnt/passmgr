@@ -1,4 +1,6 @@
-# passmgr
+# Lutrel
+
+_Formerly passmgr._ Website: [lutrel.com](https://lutrel.com).
 
 A full-stack, cross-platform, **offline-first** password manager built on **OPAQUE** zero-knowledge authentication. TypeScript monorepo, pnpm + Turborepo.
 
@@ -6,7 +8,7 @@ A full-stack, cross-platform, **offline-first** password manager built on **OPAQ
 
 **[Try the live demo → pass.lutrel.com](https://pass.lutrel.com)**
 
-![passmgr web app showing the demo vault](./docs/images/vault.png)
+![Lutrel web app showing the demo vault](./docs/images/vault.png)
 
 > ⚠️ **Not a finished product — and not for real passwords yet.**
 >

@@ -1,8 +1,8 @@
-# Bulletproof Testing Strategy — passmgr
+# Bulletproof Testing Strategy — Lutrel
 
 ## Context
 
-`passmgr` is a zero-knowledge OPAQUE password manager. Its correctness IS its security: a single off-by-one in HMAC signing, a timestamp window bug, a missed nonce reuse, or a leaky key wipe can compromise every user vault.
+Lutrel is a zero-knowledge OPAQUE password manager. Its correctness IS its security: a single off-by-one in HMAC signing, a timestamp window bug, a missed nonce reuse, or a leaky key wipe can compromise every user vault.
 
 Layers 1 and 2 are implemented. After review the unit layer drifted into heavy mocking (`ioredis-mock`, a `cryptoMockFactory` that stubbed `genPasswordKek` to skip Argon2id, a `wipe` spy that replaced the real function) and large parts of it duplicated the integration layer with weaker guarantees. The strategy below is the slimmed version: pure-function units stay, mocked router/handshake units are removed, the surviving server-side units share the same testcontainers Postgres+Redis as integration, and Argon2id is the only thing we tune for speed — via a module-level setter, not a mock.
 

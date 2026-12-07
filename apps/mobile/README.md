@@ -1,6 +1,6 @@
 # @repo/mobile
 
-Mobile client for [passmgr](../../README.md). React Native + Expo (iOS / Android).
+Mobile client for [Lutrel](../../README.md). React Native + Expo (iOS / Android).
 
 ## Stack
 

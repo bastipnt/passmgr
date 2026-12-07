@@ -1,6 +1,6 @@
 # @repo/ui-shared
 
-Cross-platform design tokens for [passmgr](../../README.md). Source of truth for the visual language across web and mobile.
+Cross-platform design tokens for [Lutrel](../../README.md). Source of truth for the visual language across web and mobile.
 
 ## What's in here
 

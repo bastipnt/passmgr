@@ -1,6 +1,6 @@
 # extension
 
-Browser extension for [passmgr](../../README.md): Manifest V3, Chrome and Firefox, one codebase. A client of its own
+Browser extension for [Lutrel](../../README.md): Manifest V3, Chrome and Firefox, one codebase. A client of its own
 (sign-in, unlock, vault copy, sync, Touch ID unlock). Behaviour and design: [CLAUDE.md](./CLAUDE.md),
 [architecture.md](./architecture.md).
 
@@ -24,7 +24,7 @@ extension on every change.
    rpId; `localhost` is refused. Use a dev-only name, not your production host: the passkey is saved under it.
 
    ```bash
-   EXTENSION_WEB_URL=https://dev.passmgr.local
+   EXTENSION_WEB_URL=https://dev.lutrel.local
    ```
 
 4. **Server `.env`** (`apps/server/.env`). Without these Touch ID still unlocks, but gets no server session: the
@@ -32,8 +32,8 @@ extension on every change.
 
    ```bash
    # Setting CORS_ORIGIN replaces the localhost defaults, so list them too.
-   CORS_ORIGIN=http://localhost:5173,http://localhost:4173,http://localhost:8080,https://dev.passmgr.local
-   EXTENSION_RP_ID=dev.passmgr.local
+   CORS_ORIGIN=http://localhost:5173,http://localhost:4173,http://localhost:8080,https://dev.lutrel.local
+   EXTENSION_RP_ID=dev.lutrel.local
    EXTENSION_ORIGINS=chrome-extension://<id>,moz-extension://niiigicjkicplfhejmcpaehhaagkogaicoinjealpndkelfpjnilhnbjbegecekj
    ```
 

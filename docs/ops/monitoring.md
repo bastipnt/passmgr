@@ -1,6 +1,6 @@
 # Monitoring
 
-passmgr plugs into the host's monitoring stack (Prometheus, Loki + Alloy, Grafana, Gatus, cAdvisor,
+Lutrel plugs into the host's monitoring stack (Prometheus, Loki + Alloy, Grafana, Gatus, cAdvisor,
 node-exporter), which lives in its own repository (`server/monitoring` on the host, README there). This repo only
 exposes what it needs.
 

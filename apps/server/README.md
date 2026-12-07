@@ -1,6 +1,6 @@
 # @repo/server
 
-Backend for [passmgr](../../README.md). Fastify 5 + tRPC 11, runs on Bun.
+Backend for [Lutrel](../../README.md). Fastify 5 + tRPC 11, runs on Bun.
 
 ## Stack
 

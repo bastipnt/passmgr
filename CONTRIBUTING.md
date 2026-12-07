@@ -1,10 +1,10 @@
-# Contributing to passmgr
+# Contributing to Lutrel
 
 Thanks for your interest in helping out.
 
 ## Project status
 
-passmgr is an **early prototype**. The architecture, API, and storage format are all subject to change without notice. Expect breaking changes between commits.
+Lutrel is an **early prototype**. The architecture, API, and storage format are all subject to change without notice. Expect breaking changes between commits.
 
 Before you sink time into a large contribution, **open an issue first** to discuss the direction.
 

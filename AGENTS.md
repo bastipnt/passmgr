@@ -5,9 +5,9 @@ loads it too.
 
 ## Project Overview
 
-A full-stack, cross-platform password manager built as a TypeScript monorepo using pnpm workspaces and Turborepo. It
-uses **OPAQUE** (an asymmetric password-authenticated key exchange protocol) for zero-knowledge authentication — the
-server never sees the user's plaintext password.
+Lutrel is a full-stack, cross-platform password manager built as a TypeScript monorepo using pnpm workspaces and
+Turborepo. It uses **OPAQUE** (an asymmetric password-authenticated key exchange protocol) for zero-knowledge
+authentication — the server never sees the user's plaintext password.
 
 ## Commands
 
