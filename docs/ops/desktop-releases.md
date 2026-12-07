@@ -9,13 +9,13 @@ only when its signature checks out against the public key compiled into the runn
 A minisign key pair, made once:
 
 ```bash
-cargo tauri signer generate -w passmgr-updater.key   # asks for a password; writes the .key and .key.pub
+cargo tauri signer generate -w lutrel-updater.key   # asks for a password; writes the .key and .key.pub
 ```
 
-- **Private key** (`passmgr-updater.key`) and its password: in the password manager, and in the GitHub repository
+- **Private key** (`lutrel-updater.key`) and its password: in the password manager, and in the GitHub repository
   secrets `TAURI_SIGNING_PRIVATE_KEY` (the file's contents) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Never in git,
   never on the server host. Delete the local file once both copies are stored.
-- **Public key** (`passmgr-updater.key.pub`, the file's contents as one line): the repository variable
+- **Public key** (`lutrel-updater.key.pub`, the file's contents as one line): the repository variable
   `DESKTOP_UPDATER_PUBKEY`. It is set at build time (`LUTREL_UPDATER_PUBKEY`), so every installed app trusts the key
   it was built with; `tauri.conf.json` holds no key.
 - The tests make a throwaway key pair; no real key is in the repository.

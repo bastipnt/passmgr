@@ -12,7 +12,7 @@ const FIXTURE_SRC = path.join(import.meta.dirname, "fixtures/src");
 let distDir: string;
 
 beforeAll(async () => {
-  distDir = await mkdtemp(path.join(tmpdir(), "passmgr-extension-"));
+  distDir = await mkdtemp(path.join(tmpdir(), "lutrel-extension-"));
 });
 
 afterAll(async () => {
@@ -74,7 +74,7 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
 
 describe("serviceWorkerProblems", () => {
   async function tree(files: Record<string, string>) {
-    const dir = await mkdtemp(path.join(tmpdir(), "passmgr-sw-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "lutrel-sw-"));
     for (const [name, code] of Object.entries(files)) {
       await mkdir(path.dirname(path.join(dir, name)), { recursive: true });
       await writeFile(path.join(dir, name), code);

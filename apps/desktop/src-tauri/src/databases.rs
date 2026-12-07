@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tauri::State;
 
-const REGISTRY_DATABASE: &str = "pass-mgr-profiles";
-const PROFILE_DATABASE_PREFIX: &str = "pass-mgr-";
+const REGISTRY_DATABASE: &str = "lutrel-profiles";
+const PROFILE_DATABASE_PREFIX: &str = "lutrel-";
 pub const BLOB_TAG: &str = "$blob";
 pub const BIGINT_TAG: &str = "$bigint";
 /// Integers past this lose precision as a JS number, so they cross IPC as a decimal string.
@@ -320,7 +320,7 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    const DB: &str = "pass-mgr-0b7c9a52-3f1e-4c8d-9a6b-2e5f7d1c4a90";
+    const DB: &str = "lutrel-0b7c9a52-3f1e-4c8d-9a6b-2e5f7d1c4a90";
 
     struct TempDir(PathBuf);
 
@@ -328,7 +328,7 @@ mod tests {
         fn new() -> Self {
             static NEXT: AtomicUsize = AtomicUsize::new(0);
             let path = std::env::temp_dir().join(format!(
-                "passmgr-databases-test-{}-{}",
+                "lutrel-databases-test-{}-{}",
                 std::process::id(),
                 NEXT.fetch_add(1, Ordering::Relaxed)
             ));
@@ -575,19 +575,19 @@ mod tests {
     #[test]
     fn rejects_names_that_are_not_the_stores() {
         let (tmp, databases) = setup();
-        let upper = DB.to_uppercase().replace("PASS-MGR-", PROFILE_DATABASE_PREFIX);
+        let upper = DB.to_uppercase().replace("LUTREL-", PROFILE_DATABASE_PREFIX);
         for name in [
             "",
             "../x",
             "/tmp/x",
-            "pass-mgr-",
-            "pass-mgr-../../x",
-            "pass-mgr-profiles.db",
+            "lutrel-",
+            "lutrel-../../x",
+            "lutrel-profiles.db",
             "x",
             ":memory:",
             upper.as_str(),
-            "pass-mgr-0b7c9a52-3f1e-4c8d-9a6b-2e5f7d1c4a9",
-            "pass-mgr-0b7c9a52/3f1e-4c8d-9a6b-2e5f7d1c4a90",
+            "lutrel-0b7c9a52-3f1e-4c8d-9a6b-2e5f7d1c4a9",
+            "lutrel-0b7c9a52/3f1e-4c8d-9a6b-2e5f7d1c4a90",
         ] {
             assert!(databases.query(name, "SELECT 1", &[], QueryMethod::Get).is_err(), "{name:?}");
             assert!(databases.exists(name).is_err(), "{name:?}");

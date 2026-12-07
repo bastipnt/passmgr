@@ -33,7 +33,7 @@ export type Extension = {
 export const test = base.extend<{ page: Page }, { extension: Extension }>({
   extension: [
     async ({ playwright }, use) => {
-      const profile = await mkdtemp(path.join(tmpdir(), "passmgr-extension-e2e-"));
+      const profile = await mkdtemp(path.join(tmpdir(), "lutrel-extension-e2e-"));
       // channel "chromium": the new headless mode, the only one that loads extensions.
       const context = await playwright.chromium.launchPersistentContext(profile, {
         channel: "chromium",

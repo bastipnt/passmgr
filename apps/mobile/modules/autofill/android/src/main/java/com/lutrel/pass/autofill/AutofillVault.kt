@@ -85,7 +85,7 @@ object AutofillVault {
   // The Keystore only does OAEP with MGF1 over SHA-1, whatever the main digest.
   private val oaep = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
 
-  private fun directory(context: Context) = File(context.noBackupFilesDir, "passmgr-autofill").apply { mkdirs() }
+  private fun directory(context: Context) = File(context.noBackupFilesDir, "lutrel-autofill").apply { mkdirs() }
 
   // Profile and login ids are UUIDs; anything else must not become a path.
   private fun validId(id: String) = UUID.fromString(id).toString().also { require(it == id.lowercase()) }

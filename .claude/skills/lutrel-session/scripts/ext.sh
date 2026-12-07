@@ -15,7 +15,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(git -C "$HERE" rev-parse --show-toplevel)"
 SESSION_JS="$HERE/session.js"
 EXT_DIR="$ROOT/apps/extension/dist/dev/chrome"
-AB_SESSION="passmgr-ext"
+AB_SESSION="lutrel-ext"
 ab() { agent-browser --session "$AB_SESSION" "$@"; }
 js_str() { node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' "$1"; }
 

@@ -1,15 +1,15 @@
-// passmgr dev session helper: runs INSIDE the web app's page (dev server only).
+// lutrel dev session helper: runs INSIDE the web app's page (dev server only).
 // Load it without a reload (keys live in memory, a reload locks the vault):
-//   const s = await import(`/@fs${REPO}/.claude/skills/passmgr-session/scripts/session.js?t=${Date.now()}`);
+//   const s = await import(`/@fs${REPO}/.claude/skills/lutrel-session/scripts/session.js?t=${Date.now()}`);
 //   await s.ensure();            // unlocked vault, whatever state the page was in
 //   await s.seed();              // demo records, once per vault
-// Every export is also on `window.passmgr`. All values here are dev-only test data.
+// Every export is also on `window.lutrel`. All values here are dev-only test data.
 
 /** Local test vault: strong enough for the strength check, reused so `ensure` can unlock it. */
 export const VAULT_PASSWORD = "Tq7-glass-orbit-91-river";
 export const VAULT_NAME = "Claude test";
 /** The seeded dev account on the local server (only reachable from the :5173 origin, CORS). */
-export const ACCOUNT = { email: "passmgr@example.com", password: "passmgr123" };
+export const ACCOUNT = { email: "lutrel@example.com", password: "lutrel123" };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -20,7 +20,7 @@ export async function waitFor(fn, { timeout = 15000, label = "condition" } = {})
     const value = fn();
     if (value) return value;
     if (Date.now() > end)
-      throw new Error(`passmgr: timed out waiting for ${label} (at ${location.pathname})`);
+      throw new Error(`lutrel: timed out waiting for ${label} (at ${location.pathname})`);
     await sleep(100);
   }
 }
@@ -161,7 +161,7 @@ export async function login({ email = ACCOUNT.email, password = ACCOUNT.password
     },
     { timeout: 40000, label: "account login" },
   );
-  if (result !== "ok") throw new Error(`passmgr login: ${result}`);
+  if (result !== "ok") throw new Error(`lutrel login: ${result}`);
   return finishOnboarding();
 }
 
@@ -191,7 +191,7 @@ export async function lock() {
   return "locking";
 }
 
-/** Signs the dev account out (Settings → Sign out). The app reloads, so `window.passmgr` is gone afterwards. */
+/** Signs the dev account out (Settings → Sign out). The app reloads, so `window.lutrel` is gone afterwards. */
 export async function signOut() {
   if ((await settle()) !== "app") return state();
   go("/settings");
@@ -259,7 +259,7 @@ export async function createRecord({ type, fields, tags = [] }) {
   for (const [name, value] of Object.entries(fields)) {
     const el = $(`[name="${name}"]`, dialog);
     if (el) fill(el, value);
-    else console.warn(`passmgr: no field "${name}" on ${type}`);
+    else console.warn(`lutrel: no field "${name}" on ${type}`);
   }
   for (const tag of tags) await addTag(dialog, tag);
   await sleep(150);
@@ -274,7 +274,7 @@ export async function createRecord({ type, fields, tags = [] }) {
 
 /** Seeds `records` (default DEMO_RECORDS) unless the list already holds records (`force` to add anyway). */
 export async function seed({ records = DEMO_RECORDS, force = false } = {}) {
-  if ((await settle()) !== "app") throw new Error("passmgr seed: unlock first (ensure())");
+  if ((await settle()) !== "app") throw new Error("lutrel seed: unlock first (ensure())");
   const count = Number(
     document.querySelector("h1 span:last-child, h2 span:last-child")?.textContent,
   );
@@ -284,7 +284,7 @@ export async function seed({ records = DEMO_RECORDS, force = false } = {}) {
   return { created: ids.length };
 }
 
-window.passmgr = {
+window.lutrel = {
   VAULT_PASSWORD,
   VAULT_NAME,
   ACCOUNT,

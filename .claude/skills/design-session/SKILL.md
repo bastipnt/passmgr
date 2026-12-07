@@ -1,7 +1,7 @@
 ---
 name: design-session
 description: >-
-  Live design session on the passmgr web app. Sets up a design/<id> branch, the web app, API and Storybook,
+  Live design session on the Lutrel web app. Sets up a design/<id> branch, the web app, API and Storybook,
   and agent-browser logged in to the dev account, then iterates on the user's design prompts.
 disable-model-invocation: true
 argument-hint: <id>
@@ -25,7 +25,7 @@ localhost or the agent-browser daemon. Session files are in `.design-session/<id
    the script). Then `$S/status.sh --wait`. Done when web, api and storybook show `up`.
 3. `$S/app.sh login` prints `"app"`.
 4. Tell the user: app http://localhost:5173 (dev account: `ACCOUNT` in
-   `.claude/skills/passmgr-session/scripts/session.js`), Storybook http://localhost:6006. To watch your browser,
+   `.claude/skills/lutrel-session/scripts/session.js`), Storybook http://localhost:6006. To watch your browser,
    they can run `agent-browser dashboard start` and open http://localhost:4848.
 
 ## The loop
@@ -36,7 +36,7 @@ Verify with the lightest check that answers the question:
 
 1. **Numbers**: `$S/css.sh '<selector>' [property …]` gives the box and computed styles. Use it for spacing,
    size, color, radius and font.
-2. **Structure**: `agent-browser --session passmgr-design snapshot -i -c -s '<selector>'`.
+2. **Structure**: `agent-browser --session lutrel-design snapshot -i -c -s '<selector>'`.
 3. **Look**: `$S/shot.sh <name> [--phone|--desktop] [--el '<selector>']`, then Read the printed path. Take a
    screenshot only for visual judgment (hierarchy, balance, feel), clipped to the element that changed. If the layout
    changed, take both `--phone` and `--desktop`.
@@ -54,7 +54,7 @@ and `packages/ui-shared`. Follow them, and say so when a prompt would break one.
 | `app.sh login [account\|local]` | unlocked app with the dev account (default) or a local test vault, from any state |
 | `app.sh logout` / `app.sh lock` | Sign out / Lock vault; prints `unlock` |
 | `app.sh go <path>` | client-side navigation (`/settings`, `/record/<id>`, `/?new=&type=login`) |
-| `app.sh state` / `app.sh seed` / `app.sh js '<expr>'` | where the app is / demo records in an empty local vault / any expression (`p` = `window.passmgr`) |
+| `app.sh state` / `app.sh seed` / `app.sh js '<expr>'` | where the app is / demo records in an empty local vault / any expression (`p` = `window.lutrel`) |
 | `reset.sh [--browser]` | fresh browser storage, the dev DB re-seeded (skipped with `--browser`), logged in again |
 | `look.sh dark\|light`, `look.sh accent <preset>` | theme and accent without a reload |
 | `shot.sh <name> --story <story-id> [--size WxH]` | one Storybook story, in its own browser session |
@@ -66,7 +66,7 @@ Navigate with `app.sh go`. Story ids: `curl -s localhost:6006/index.json`.
 
 ## Extension
 
-For a session on the extension's popup, use the passmgr-session skill's `scripts/ext.sh` (its § 5) as your own
+For a session on the extension's popup, use the lutrel-session skill's `scripts/ext.sh` (its § 5) as your own
 browser, with these changes:
 
 - Run `$S/serve.sh --ext` instead of `$S/serve.sh`. It also runs `dev:browser` (log in
@@ -86,5 +86,5 @@ canvas, use the Doop or Figma MCP when it is connected.
 ## End
 
 When the user ends the session: summarize `notes.md` for them, commit only if they ask (Conventional Commits),
-stop the `serve.sh` task, and run `agent-browser --session passmgr-design close`,
-`agent-browser --session passmgr-design-sb close` and `.claude/skills/passmgr-session/scripts/ext.sh close`.
+stop the `serve.sh` task, and run `agent-browser --session lutrel-design close`,
+`agent-browser --session lutrel-design-sb close` and `.claude/skills/lutrel-session/scripts/ext.sh close`.

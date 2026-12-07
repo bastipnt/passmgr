@@ -25,13 +25,13 @@ import type {
 import { isFillReply, isFrameShownReply, isUnlockedState } from "../shared/protocol";
 import { type FramedPageSender, type LoginFrame, onCapturedSite } from "./frames";
 
-export const AUTO_LOCK_ALARM = "passmgr-auto-lock";
-export const CLIPBOARD_CLEAR_ALARM = "passmgr-clipboard-clear";
+export const AUTO_LOCK_ALARM = "lutrel-auto-lock";
+export const CLIPBOARD_CLEAR_ALARM = "lutrel-clipboard-clear";
 const STATE_KEY = "unlocked";
 const FRAMES_KEY = "menuFrames";
 /** The frames whose menus stay answerable; an older one's menu says `gone` (focus the field again). */
 export const MENU_FRAMES_LIMIT = 32;
-export const PENDING_LOGIN_ALARM = "passmgr-pending-login";
+export const PENDING_LOGIN_ALARM = "lutrel-pending-login";
 const PENDING_KEY = "pendingLogin";
 /** How long a captured login waits for a save or update (and for an unlock first). */
 export const PENDING_LOGIN_MS = 5 * 60_000;

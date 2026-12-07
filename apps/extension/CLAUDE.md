@@ -15,7 +15,7 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
   git-ignored, so a sign-in survives restarts) and rebuilds on every change in `src/` or `packages/`. web-ext
   reloads the extension after each build that succeeded (it watches `dist/dev/reload-<browser>`, written last); a
   failed build keeps the last good one loaded. `--no-browser` only builds and watches, for a browser of your own
-  (agents:  passmgr-session skill, `scripts/ext.sh`). Not named `dev`, so the root `pnpm dev` (turbo) doesn't open a
+  (agents:  lutrel-session skill, `scripts/ext.sh`). Not named `dev`, so the root `pnpm dev` (turbo) doesn't open a
   browser.
 - Plain Vite (rolldown), no WXT. Two builds per browser (`scripts/bundle.ts`): the pages build (background, popup,
   inline menu, save prompt, offscreen) as ES modules with shared chunks, and the content script on its own as one

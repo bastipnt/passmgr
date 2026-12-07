@@ -106,10 +106,10 @@ server, apart from account operations that genuinely need it (registration, logi
 > **Amended 2026-10-07** (multiple profiles per device): a device holds any number of profiles side
 > by side — local vaults and linked accounts — each with its own data, keys, outbox and sync state.
 >
-> - **Storage: one SQLite database per profile** (`pass-mgr-<profileId>`, `.sqlite3` in OPFS on web,
+> - **Storage: one SQLite database per profile** (`lutrel-<profileId>`, `.sqlite3` in OPFS on web,
 >   `.db` on mobile), each with today's schema (`Vault`, its `profile` row stays the source of truth,
 >   written atomically with the key material). A small device-level **registry** database
->   (`pass-mgr-profiles`, own drizzle schema `registry-tables.ts` + migrations in `drizzle-registry/`)
+>   (`lutrel-profiles`, own drizzle schema `registry-tables.ts` + migrations in `drizzle-registry/`)
 >   lists them: `profileId`, `mode`, `email`, `userId` (unique), optional display `name`,
 >   `databaseName`, `createdAt`, `lastUsedAt`. It holds no key material. `ProfileStore`
 >   (`packages/store/src/profiles.ts`) owns both: `create` fills a new database first and lists it

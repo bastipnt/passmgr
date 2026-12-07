@@ -445,7 +445,7 @@ describe("generator", () => {
 
   it("generates with the saved generator defaults and copies after arming the clear", async () => {
     localStorage.setItem(
-      "pass-mgr-generator-password-options",
+      "lutrel-generator-password-options",
       JSON.stringify({ ...PASSWORD_DEFAULTS, length: 24, symbols: false, minSymbols: 0 }),
     );
     await render();
@@ -493,7 +493,7 @@ describe("generator", () => {
     );
     expect(generated()).toBe(passphrase());
     expect(generated()).toMatch(/^[a-z]+(-[a-z]+){3,}$/);
-    expect(localStorage.getItem("pass-mgr-generator-mode")).toBeNull();
+    expect(localStorage.getItem("lutrel-generator-mode")).toBeNull();
   });
 
   it("goes back to the logins", async () => {

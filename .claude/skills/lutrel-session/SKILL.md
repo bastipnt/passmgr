@@ -1,9 +1,9 @@
 ---
-name: passmgr-session
-description: Get the passmgr web app to an unlocked vault with test records in one call, instead of clicking through create / login / unlock by hand. Use before any browser check of the web app (built-in browser pane or Playwright / playwright-cli), and after anything that reloaded the page (a reload locks the vault). Also runs the browser extension's popup signed in (scripts/ext.sh), and has the iOS simulator recipe for real-Safari checks.
+name: lutrel-session
+description: Get the Lutrel web app to an unlocked vault with test records in one call, instead of clicking through create / login / unlock by hand. Use before any browser check of the web app (built-in browser pane or Playwright / playwright-cli), and after anything that reloaded the page (a reload locks the vault). Also runs the browser extension's popup signed in (scripts/ext.sh), and has the iOS simulator recipe for real-Safari checks.
 ---
 
-# passmgr test session
+# Lutrel test session
 
 Web keys live in memory: **any reload or `navigate` locks the vault**. `scripts/session.js` runs inside the
 page and gets it unlocked from whatever state it's in, without reloading, then seeds demo records.
@@ -24,12 +24,12 @@ curl -s -m 4 -o /dev/null -w "%{http_code}\n" http://localhost:5173/
 One `javascript_tool` call. Vite serves repo files under `/@fs/`. The `?t=` busts the module cache after edits:
 
 ```js
-const s = await import(`/@fs/<repo-root>/.claude/skills/passmgr-session/scripts/session.js?t=${Date.now()}`);
+const s = await import(`/@fs/<repo-root>/.claude/skills/lutrel-session/scripts/session.js?t=${Date.now()}`);
 await s.ensure();   // "app": unlocked. Unlock card → test password; not ours / welcome → new local vault
 await s.seed();     // 16 demo records once per vault (2 Wi-Fi, 12 logins tagged work/finance, card, note)
 ```
 
-Afterwards `window.passmgr` has every helper, so later calls don't need the import:
+Afterwards `window.lutrel` has every helper, so later calls don't need the import:
 
 | call | does |
 | --- | --- |
@@ -56,7 +56,7 @@ Gotchas:
 playwright-cli open http://localhost:5174
 playwright-cli resize 393 852
 playwright-cli run-code "async page => page.evaluate(async () => {
-  const s = await import('/@fs/<repo-root>/.claude/skills/passmgr-session/scripts/session.js');
+  const s = await import('/@fs/<repo-root>/.claude/skills/lutrel-session/scripts/session.js');
   return { state: await s.ensure(), seeded: await s.seed() };
 })"
 ```
@@ -80,14 +80,14 @@ The vault stays unlocked until a reload. To measure layout in real Safari, rende
 ## 5. Browser extension (`scripts/ext.sh`, agent-browser)
 
 The extension's popup, signed in to the dev account, in your own headless Chrome (agent-browser session
-`passmgr-ext`, the popup opened as a tab at 360×600). Needs the API on :3000 and a dev build in
+`lutrel-ext`, the popup opened as a tab at 360×600). Needs the API on :3000 and a dev build in
 `apps/extension/dist/dev/chrome`. Run everything unsandboxed (localhost, the agent-browser daemon).
 
 1. Build: if the user runs `pnpm --filter extension dev:browser`, it already rebuilds `dist/dev/chrome`. Else run
    `node scripts/dev.ts chrome --no-browser` from `apps/extension` as a long-running background command: it builds,
    then rebuilds on every change (`chrome: built in …`), without opening a browser. Don't run two: they write the
    same directory.
-2. `.claude/skills/passmgr-session/scripts/ext.sh login` prints `"unlocked"`.
+2. `.claude/skills/lutrel-session/scripts/ext.sh login` prints `"unlocked"`.
 
 | command | does |
 | --- | --- |
@@ -96,7 +96,7 @@ The extension's popup, signed in to the dev account, in your own headless Chrome
 | `ext.sh restart` | new browser on the current build, signed in again: after a change to background, host or offscreen |
 | `ext.sh close` | closes the session; the next command starts with a fresh profile, signed out |
 
-Inspect with `agent-browser --session passmgr-ext …` (`snapshot -i -c`, `eval`, `screenshot --el body <path>`,
+Inspect with `agent-browser --session lutrel-ext …` (`snapshot -i -c`, `eval`, `screenshot --el body <path>`,
 `console`, `errors`). The popup page has `chrome.*`, so `eval` can also read `chrome.storage` or send the
 background a request.
 

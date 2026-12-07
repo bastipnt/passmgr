@@ -113,7 +113,7 @@ directory 0700, files 0600 (SQLite gives `-wal` / `-shm` the same mode). WAL, `s
   rolls back and closes every connection (`on_page_load` in `src/main.rs`).
 - IPC values: JSON `null`, numbers, strings and booleans (bound as 0 / 1) as they are; a blob is
   `{"$blob": "<base64>"}` and an integer outside the JS safe range `{"$bigint": "<decimal>"}`, both ways.
-- Confinement (the page gets general SQL): `name` is `pass-mgr-profiles` or `pass-mgr-<lowercase uuid>`, never a
+- Confinement (the page gets general SQL): `name` is `lutrel-profiles` or `lutrel-<lowercase uuid>`, never a
   path; only files in the databases directory are opened or deleted (the open refuses symlinks, no URI file names).
   An authorizer denies `ATTACH` / `DETACH` and the attach limit is 0 (that also stops `VACUUM INTO`), extension
   loading is off and `SQLITE_DBCONFIG_DEFENSIVE` on. The unit tests run on a temp directory.
@@ -163,12 +163,12 @@ extension's channel to the app; framing, messages, registration and the caller c
 - Tray: Open (shows and focuses the window) and Quit (exits). Clicking the Dock icon also shows a hidden window.
 - Closing the window hides it to the tray and locks the vault; the screen lock (`com.apple.screenIsLocked`) and
   sleep (`NSWorkspaceWillSleepNotification`, `src/os_lock.rs`) lock it in place. `lock_vault` in `src/main.rs` drops
-  the keychain session (for a page that never runs the lock), then dispatches `passmgr:desktop-lock` in the page
+  the keychain session (for a page that never runs the lock), then dispatches `lutrel:desktop-lock` in the page
   (`DESKTOP_LOCK_EVENT`, drift fails the config test), the web app runs its own lock (`VaultLock`, `useLockVault`:
   wipes the keys, ends the server session, clears a pending clipboard copy, drops the keychain session last, so nothing
   writes it back before the reload would restore it, reloads), so the window shows the unlock screen.
 - Quit (tray or Cmd+Q, `RunEvent::ExitRequested`) does not exit at once: `request_quit` dispatches
-  `passmgr:desktop-quit` (`DESKTOP_QUIT_EVENT`, drift fails the config test). The web app (`useDesktopQuit`, mounted in
+  `lutrel:desktop-quit` (`DESKTOP_QUIT_EVENT`, drift fails the config test). The web app (`useDesktopQuit`, mounted in
   `VaultLock`, locked or not) runs `flushClipboardClear` (clears a copied secret only while the clipboard still holds
   it) and calls `app_quit`; the shell exits by itself after 2 s if the page never answers. The keys in memory go
   with the process, but the keychain session stays (the next start opens unlocked).

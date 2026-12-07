@@ -31,7 +31,7 @@ pnpm rebuild ssh2 cpu-features
 
 ## Commits
 
-This repo uses [Conventional Commits](https://www.conventionalcommits.org/) and enforces them via commitlint (see `commitlint.config.js`). Pre-push hooks run via Lefthook.
+This repo uses [Conventional Commits](https://www.conventionalcommits.org/) and enforces them via commitlint (see `commitlint.config.ts`). Pre-push hooks run via Lefthook.
 
 Allowed types: `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `style`, `perf`, `build`, `ci`.
 

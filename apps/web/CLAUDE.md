@@ -157,7 +157,7 @@ Rules:
 
 `VITE_DEMO_MODE=true` (`.env.production`, `Dockerfile.web`'s default; `docker-compose.test.yml` builds with `false`)
 makes the public demo: `features/demo` (`isDemoBuild`, `isDemoMode`, `useDemoMode`; always check `isDemoMode()`, never
-the env var). `passmgr:demo-override` in `localStorage`, toggled by 7 taps on the welcome or unlock page, turns it off
+the env var). `lutrel:demo-override` in `localStorage`, toggled by 7 taps on the welcome or unlock page, turns it off
 in that browser. Run it locally: `.claude/launch.json` `web-demo` (port 5179). Flow:
 `docs/architecture/local-vaults.md`.
 

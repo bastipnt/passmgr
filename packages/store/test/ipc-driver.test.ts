@@ -4,7 +4,7 @@ import { createIpcDriver } from "../src/drivers/ipc";
 import { ProfileStore } from "../src/profiles";
 import { createFakeIpcTransport } from "./node-sqlite-driver";
 
-const NAME = "pass-mgr-0b6b7c1e-3f1a-4c2d-9e8f-123456789abc";
+const NAME = "lutrel-0b6b7c1e-3f1a-4c2d-9e8f-123456789abc";
 
 let transport: ReturnType<typeof createFakeIpcTransport>;
 let driver: SqlDriver;
@@ -112,10 +112,7 @@ describe("IPC driver", () => {
   });
 
   it("tells whether the database exists without creating it", async () => {
-    const other = createIpcDriver(
-      "pass-mgr-11111111-2222-4333-8444-555555555555",
-      transport.invoke,
-    );
+    const other = createIpcDriver("lutrel-11111111-2222-4333-8444-555555555555", transport.invoke);
 
     expect(await other.exists?.()).toBe(false);
     expect(await other.exists?.()).toBe(false);

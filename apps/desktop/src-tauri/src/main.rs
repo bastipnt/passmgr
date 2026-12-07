@@ -30,10 +30,10 @@ const TRAY_OPEN: &str = "open";
 const TRAY_QUIT: &str = "quit";
 
 /// `DESKTOP_LOCK_EVENT` in apps/web/src/lib/desktop-shell.ts (test/shell-config.test.mjs fails on drift).
-const LOCK_EVENT: &str = "passmgr:desktop-lock";
+const LOCK_EVENT: &str = "lutrel:desktop-lock";
 
 /** `DESKTOP_QUIT_EVENT` in apps/web/src/lib/desktop-shell.ts (test/shell-config.test.mjs fails on drift). */
-const QUIT_EVENT: &str = "passmgr:desktop-quit";
+const QUIT_EVENT: &str = "lutrel:desktop-quit";
 
 /** The page flushes the clipboard clear (1 s bound) and calls `app_quit`; this is for a page that never answers. */
 const QUIT_GRACE: Duration = Duration::from_secs(2);
@@ -234,7 +234,7 @@ mod tests {
     fn quit_script_dispatches_the_quit_event() {
         assert_eq!(
             quit_script(),
-            r#"window.dispatchEvent(new Event("passmgr:desktop-quit"));"#
+            r#"window.dispatchEvent(new Event("lutrel:desktop-quit"));"#
         );
     }
 
@@ -249,7 +249,7 @@ mod tests {
     fn lock_script_dispatches_the_lock_event() {
         assert_eq!(
             lock_script(),
-            r#"window.dispatchEvent(new Event("passmgr:desktop-lock"));"#
+            r#"window.dispatchEvent(new Event("lutrel:desktop-lock"));"#
         );
     }
 }

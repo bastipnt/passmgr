@@ -53,11 +53,11 @@ describe("web driver", () => {
 
   it("opens <name>.sqlite3 and deletes the file, closing the client", async () => {
     const { createWebDriver, isWebStoragePersistent } = await load();
-    const driver = createWebDriver("pass-mgr-test");
+    const driver = createWebDriver("lutrel-test");
     await driver.query("SELECT v FROM t", [], "all");
 
     expect(await isWebStoragePersistent()).toBe(true);
-    expect(clients.map((c) => c.config.databasePath)).toEqual(["pass-mgr-test.sqlite3"]);
+    expect(clients.map((c) => c.config.databasePath)).toEqual(["lutrel-test.sqlite3"]);
     await driver.deleteDatabase();
     expect(clients[0]?.deleteDatabaseFile).toHaveBeenCalledWith(undefined, true);
   });
@@ -69,11 +69,11 @@ describe("web driver", () => {
 
     it("keeps one in-memory database per name across close and reopen", async () => {
       const { createWebDriver, isWebStoragePersistent } = await load();
-      const first = createWebDriver("pass-mgr-a");
+      const first = createWebDriver("lutrel-a");
       await first.query("SELECT v FROM t", [], "all");
       await first.destroy();
-      await createWebDriver("pass-mgr-a").query("SELECT v FROM t", [], "all");
-      await createWebDriver("pass-mgr-b").query("SELECT v FROM t", [], "all");
+      await createWebDriver("lutrel-a").query("SELECT v FROM t", [], "all");
+      await createWebDriver("lutrel-b").query("SELECT v FROM t", [], "all");
 
       expect(await isWebStoragePersistent()).toBe(false);
       expect(clients.map((c) => c.config.databasePath)).toEqual([":memory:", ":memory:"]);
@@ -83,11 +83,11 @@ describe("web driver", () => {
 
     it("drops a deleted database: the name opens empty again", async () => {
       const { createWebDriver } = await load();
-      const driver = createWebDriver("pass-mgr-a");
+      const driver = createWebDriver("lutrel-a");
       await driver.query("SELECT v FROM t", [], "all");
 
       await driver.deleteDatabase();
-      await createWebDriver("pass-mgr-a").query("SELECT v FROM t", [], "all");
+      await createWebDriver("lutrel-a").query("SELECT v FROM t", [], "all");
 
       expect(clients).toHaveLength(2);
       expect(clients[0]?.destroy).toHaveBeenCalled();

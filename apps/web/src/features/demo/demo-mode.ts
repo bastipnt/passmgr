@@ -1,7 +1,7 @@
 import { safeLocalStorage } from "@repo/ui/lib/safe-local-storage";
 import { useSyncExternalStore } from "react";
 
-export const DEMO_OVERRIDE_KEY = "passmgr:demo-override";
+export const DEMO_OVERRIDE_KEY = "lutrel:demo-override";
 
 const listeners = new Set<() => void>();
 

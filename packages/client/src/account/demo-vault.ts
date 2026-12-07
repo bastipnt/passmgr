@@ -8,7 +8,7 @@ import { monitoredPassword } from "../records/password-health";
  * Known to everyone: a demo vault is a showcase, not a safe. The unlock screen
  * opens it with this password, no typing.
  */
-export const DEMO_PASSWORD = "passmgr-demo";
+export const DEMO_PASSWORD = "lutrel-demo";
 export const DEMO_VAULT_NAME = "Demo vault";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

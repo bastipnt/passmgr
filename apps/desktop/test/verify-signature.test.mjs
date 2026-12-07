@@ -10,7 +10,7 @@ const run = (app) => spawnSync("bash", [script, app], { encoding: "utf8" });
 const onMac = process.platform === "darwin";
 
 test("verify-signature fails on a missing bundle", () => {
-  const result = run(join(tmpdir(), "passmgr-no-such.app"));
+  const result = run(join(tmpdir(), "lutrel-no-such.app"));
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /no app bundle/);
 });
@@ -18,7 +18,7 @@ test("verify-signature fails on a missing bundle", () => {
 // A real Developer ID build can only be checked with the certificate (docs/ops/desktop-releases.md); here the
 // script must refuse what is not one.
 test("verify-signature refuses an unsigned and an ad-hoc signed app", { skip: !onMac }, () => {
-  const dir = mkdtempSync(join(tmpdir(), "passmgr-sign-"));
+  const dir = mkdtempSync(join(tmpdir(), "lutrel-sign-"));
   try {
     const app = join(dir, "t.app");
     mkdirSync(join(app, "Contents", "MacOS"), { recursive: true });
@@ -26,7 +26,7 @@ test("verify-signature refuses an unsigned and an ad-hoc signed app", { skip: !o
       join(app, "Contents", "Info.plist"),
       '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>' +
         "<key>CFBundleExecutable</key><string>t</string>" +
-        "<key>CFBundleIdentifier</key><string>test.passmgr.verify</string>" +
+        "<key>CFBundleIdentifier</key><string>test.lutrel.verify</string>" +
         "<key>CFBundlePackageType</key><string>APPL</string></dict></plist>",
     );
     const bin = join(app, "Contents", "MacOS", "t");

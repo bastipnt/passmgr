@@ -12,10 +12,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 
 /** Sent by the desktop app (`apps/desktop`) when its window closes to the tray: see apps/desktop/CLAUDE.md. */
-export const DESKTOP_LOCK_EVENT = "passmgr:desktop-lock";
+export const DESKTOP_LOCK_EVENT = "lutrel:desktop-lock";
 
 /** Sent when the app is asked to quit (tray, Cmd+Q): the page clears a copied secret, then calls `app_quit`. */
-export const DESKTOP_QUIT_EVENT = "passmgr:desktop-quit";
+export const DESKTOP_QUIT_EVENT = "lutrel:desktop-quit";
 
 /** Tauri marks its webview with `window.isTauri`. */
 export function isDesktopShell(): boolean {

@@ -23,7 +23,7 @@ describe("useProfileStore", () => {
     const { result } = renderHook(() => useProfileStore());
 
     await expect(result.current.list()).resolves.toEqual([]);
-    expect(invoke).toHaveBeenCalledWith("db_exists", { name: "pass-mgr-profiles" });
+    expect(invoke).toHaveBeenCalledWith("db_exists", { name: "lutrel-profiles" });
     expect(createWebDriver).not.toHaveBeenCalled();
   });
 
@@ -31,7 +31,7 @@ describe("useProfileStore", () => {
     const { result } = renderHook(() => useProfileStore());
 
     await expect(result.current.list()).resolves.toEqual([]);
-    expect(createWebDriver).toHaveBeenCalledWith("pass-mgr-profiles");
+    expect(createWebDriver).toHaveBeenCalledWith("lutrel-profiles");
     expect(invoke).not.toHaveBeenCalled();
   });
 });

@@ -59,7 +59,7 @@ describe("vault lock", () => {
     });
 
     it("locks on a settings route", async () => {
-      localStorage.setItem("pass-mgr-auto-lock", "1");
+      localStorage.setItem("lutrel-auto-lock", "1");
       renderApp(true);
       expect(await screen.findByText("settings page")).toBeTruthy();
 
@@ -76,7 +76,7 @@ describe("vault lock", () => {
     it.each(["abc", '"5"', "-1", "7", "null"])(
       "locks after the default when the stored timeout is %s",
       async (stored) => {
-        localStorage.setItem("pass-mgr-auto-lock", stored);
+        localStorage.setItem("lutrel-auto-lock", stored);
         renderApp(true);
         await screen.findByText("settings page");
 
@@ -92,7 +92,7 @@ describe("vault lock", () => {
     );
 
     it("does not run while the vault is locked", async () => {
-      localStorage.setItem("pass-mgr-auto-lock", "1");
+      localStorage.setItem("lutrel-auto-lock", "1");
       renderApp(false);
       await screen.findByText("settings page");
 

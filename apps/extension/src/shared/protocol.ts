@@ -412,7 +412,7 @@ export function isMenuMessage(
 }
 
 /** The inline menu asks the content script of its frame to close it (no data: the page may read it). */
-export const MENU_CLOSE = "passmgr:close-menu";
+export const MENU_CLOSE = "lutrel:close-menu";
 
 /** The longest username or password a capture carries: a record field's limit. */
 export const MAX_CAPTURED_LENGTH = MAX_FIELD_LENGTH;
@@ -497,7 +497,7 @@ export function isSaveMessage(
 }
 
 /** The save prompt asks the content script of the top frame to close it (no data: the page may read it). */
-export const SAVE_PROMPT_CLOSE = "passmgr:close-save-prompt";
+export const SAVE_PROMPT_CLOSE = "lutrel:close-save-prompt";
 
 /** Asks the content script that framed this extension page to close it; the message carries no data. */
 export function askFrameOwnerToClose(message: typeof MENU_CLOSE | typeof SAVE_PROMPT_CLOSE): void {

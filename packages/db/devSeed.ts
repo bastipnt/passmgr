@@ -49,8 +49,8 @@ import {
   vaultsTable,
 } from ".";
 
-const EMAIL = "passmgr@example.com";
-const PASSWORD = "passmgr123";
+const EMAIL = "lutrel@example.com";
+const PASSWORD = "lutrel123";
 // `bun devSeed.ts --edge-cases` also seeds the QA edge-case records.
 const WITH_EDGE_CASES = process.argv.includes("--edge-cases");
 const DAY_MS = 24 * 60 * 60 * 1000;

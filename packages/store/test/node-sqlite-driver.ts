@@ -67,7 +67,7 @@ export function createTestDriver(): SqlDriver {
  */
 export function createTestDatabases(): { open: OpenDatabase; names: () => string[] } {
   const files = new Map<string, string>();
-  const dir = mkdtempSync(join(tmpdir(), "passmgr-store-"));
+  const dir = mkdtempSync(join(tmpdir(), "lutrel-store-"));
 
   const open: OpenDatabase = (name) => {
     const path = join(dir, `${name}.sqlite3`);
@@ -80,8 +80,8 @@ export function createTestDatabases(): { open: OpenDatabase; names: () => string
   return { open, names: () => [...files.keys()].sort() };
 }
 
-const REGISTRY_NAME = "pass-mgr-profiles";
-const PROFILE_NAME = /^pass-mgr-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const REGISTRY_NAME = "lutrel-profiles";
+const PROFILE_NAME = /^lutrel-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function bindIpc(value: unknown): SQLInputValue {
   if (value === null || typeof value === "string") return value;
@@ -116,7 +116,7 @@ export function createFakeIpcTransport(): {
   invoke: <T>(command: string, args: Record<string, unknown>) => Promise<T>;
   calls: string[];
 } {
-  const dir = mkdtempSync(join(tmpdir(), "passmgr-ipc-"));
+  const dir = mkdtempSync(join(tmpdir(), "lutrel-ipc-"));
   const open = new Map<string, DatabaseSync>();
   const calls: string[] = [];
   const path = (name: string) => join(dir, `${name}.db`);
