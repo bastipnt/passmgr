@@ -37,7 +37,7 @@ No cookies. The client signs every request from material derived during login.
 Served on their own listener, `OPS_PORT` (default 3001), never on `PORT`, which the public proxy forwards to:
 
 - `GET /health` — `200 {"status":"ok","checks":{"db":"ok","redis":"ok"}}`, or `503` with the failing dependency (`select 1` / `PING`, 2 s timeout each; error details go to the log only). Used by the compose healthchecks.
-- `GET /metrics` — Prometheus text: `passmgr_dependency_up{dependency}`, `passmgr_trpc_requests_total{path,type,code}`, `passmgr_trpc_request_duration_seconds{path,type}` and the default process metrics (`passmgr_process_*`, `passmgr_nodejs_*`).
+- `GET /metrics` — Prometheus text: `lutrel_dependency_up{dependency}`, `lutrel_trpc_requests_total{path,type,code}`, `lutrel_trpc_request_duration_seconds{path,type}` and the default process metrics (`lutrel_process_*`, `lutrel_nodejs_*`).
 
 ## Env vars
 

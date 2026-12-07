@@ -46,7 +46,7 @@ export function registerHealthRoutes(
   { checks, registry }: { checks: Record<string, HealthCheck>; registry: Registry },
 ) {
   new Gauge({
-    name: "passmgr_dependency_up",
+    name: "lutrel_dependency_up",
     help: "1 when the dependency answered its health check at scrape time",
     labelNames: ["dependency"] as const,
     registers: [registry],

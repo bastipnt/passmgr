@@ -1,5 +1,5 @@
 {
-  "name": "passmgr",
+  "name": "lutrel",
   "version": "0.0.0",
   "private": true,
   "description": "Cross-platform password manager built on OPAQUE zero-knowledge auth. Early prototype, not production-ready.",

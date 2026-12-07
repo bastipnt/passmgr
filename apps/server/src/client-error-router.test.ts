@@ -10,7 +10,7 @@ const report = { kind: "render", area: "records", platform: "web", version: "v1.
 
 async function clientErrorMetric() {
   return (await metricsRegistry.getMetricsAsJSON()).find(
-    (metric) => metric.name === "passmgr_client_errors_total",
+    (metric) => metric.name === "lutrel_client_errors_total",
   );
 }
 

@@ -8,9 +8,9 @@ services:
       - 127.0.0.1:5432:5432
     # Dev only. Defaults match DATABASE_URL in apps/server/.env; override from the shell if needed.
     environment:
-      - POSTGRES_USER=${POSTGRES_USER:-passmgr}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-passmgr123}
-      - POSTGRES_DB=${POSTGRES_DB:-passmgr}
+      - POSTGRES_USER=${POSTGRES_USER:-lutrel}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-lutrel123}
+      - POSTGRES_DB=${POSTGRES_DB:-lutrel}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 3s

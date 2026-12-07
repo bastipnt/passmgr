@@ -61,12 +61,12 @@ describe("GET /metrics", () => {
     const res = await app.inject({ method: "GET", url: "/metrics" });
     expect(res.statusCode).toBe(200);
     expect(res.headers["content-type"]).toContain("text/plain");
-    expect(res.body).toContain('passmgr_dependency_up{dependency="db"} 1');
-    expect(res.body).toContain('passmgr_dependency_up{dependency="redis"} 0');
+    expect(res.body).toContain('lutrel_dependency_up{dependency="db"} 1');
+    expect(res.body).toContain('lutrel_dependency_up{dependency="redis"} 0');
     expect(res.body).toContain(
-      'passmgr_trpc_requests_total{path="login.startLogin",type="mutation",code="OK"} 1',
+      'lutrel_trpc_requests_total{path="login.startLogin",type="mutation",code="OK"} 1',
     );
-    expect(res.body).toContain("passmgr_trpc_request_duration_seconds_bucket");
-    expect(res.body).toContain("passmgr_process_resident_memory_bytes");
+    expect(res.body).toContain("lutrel_trpc_request_duration_seconds_bucket");
+    expect(res.body).toContain("lutrel_process_resident_memory_bytes");
   });
 });

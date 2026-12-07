@@ -56,7 +56,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/${{ github.repository_owner }}/passmgr-${{ matrix.name }}
+          images: ghcr.io/${{ github.repository_owner }}/lutrel-${{ matrix.name }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -90,7 +90,7 @@ jobs:
           fi
           {
             echo "${NAME}_digest=${DIGEST}"
-            echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/passmgr-${NAME}"
+            echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/lutrel-${NAME}"
           } >> "$GITHUB_OUTPUT"
 
       # Signed SLSA build provenance, stored in the registry next to the image. Check it with
@@ -122,17 +122,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DIGEST: ${{ needs.build.outputs.web_digest }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/passmgr-web@${DIGEST}"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/lutrel-web@${DIGEST}"
           gh attestation verify "oci://${image}" --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml" --source-ref "$GITHUB_REF"
           docker pull "$image"
           container=$(docker create "$image")
-          docker cp "$container:/srv/SHA256SUMS" passmgr-web.SHA256SUMS
+          docker cp "$container:/srv/SHA256SUMS" lutrel-web.SHA256SUMS
           docker rm "$container"
           {
             echo '### Web build checksums'
             echo '```'
-            cat passmgr-web.SHA256SUMS
+            cat lutrel-web.SHA256SUMS
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -142,7 +142,7 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
-          gh release upload "$GITHUB_REF_NAME" passmgr-web.SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" lutrel-web.SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
 
   # The macOS desktop app and its update manifest, attached to the release. The app updates itself from
   # the manifest (apps/desktop/src-tauri/src/updates.rs); signing key and feed: docs/ops/desktop-releases.md.
@@ -323,8 +323,8 @@ jobs:
             digest_var="${service^^}_DIGEST"
             digest="${!digest_var}"
             # Docker may show the reference with or without the tag in front of the digest.
-            if ! grep -qE "^${service} .*/passmgr-${service}(:[^@ ]+)?@${digest}$" state.txt; then
-              echo "::error::${service} is not running passmgr-${service}@${digest}"
+            if ! grep -qE "^${service} .*/lutrel-${service}(:[^@ ]+)?@${digest}$" state.txt; then
+              echo "::error::${service} is not running lutrel-${service}@${digest}"
               exit 1
             fi
           done

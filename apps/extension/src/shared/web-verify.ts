@@ -1,6 +1,6 @@
 /** Where the web app's releases live; the extension compares the served code with their checksums. */
 export const RELEASE_REPO = "lutrel/lutrel";
-export const SUMS_ASSET = "passmgr-web.SHA256SUMS";
+export const SUMS_ASSET = "lutrel-web.SHA256SUMS";
 
 /** Hosts the code check fetches from, redirect targets included. */
 export const RELEASE_ORIGINS = [

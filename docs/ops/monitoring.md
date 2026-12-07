@@ -6,26 +6,26 @@ exposes what it needs.
 
 ## Networks
 
-The prod compose project joins three external networks; create them once on the host before the first deploy that
+The prod compose project (`lutrel`) joins three external networks; create them once on the host before the first deploy that
 needs them:
 
 ```bash
 docker network create caddy_network    # host Caddy (caddy-docker-proxy) → web
 docker network create mail_network     # SMTP relay for verification mails (docs/ops/email.md) and alert mails
-docker network create passmgr_metrics_network  # Prometheus + Gatus → server /metrics and /health
+docker network create lutrel_metrics_network  # Prometheus + Gatus → server /metrics and /health
 ```
 
-`server` sits on `passmgr_metrics_network` with the alias `passmgr-server`; Prometheus scrapes `passmgr-server:3001/metrics`
-(job `passmgr`, 15 s) and Gatus checks `passmgr-server:3001/health`. Both routes are served only on the ops listener
+`server` sits on `lutrel_metrics_network` with the alias `lutrel-server`; Prometheus scrapes `lutrel-server:3001/metrics`
+(job `lutrel`, 15 s) and Gatus checks `lutrel-server:3001/health`. Both routes are served only on the ops listener
 (`OPS_PORT`, 3001), never on port 3000, which the public proxy forwards to, and no host port is published, so they are
-not reachable from the internet. Only Prometheus and Gatus may join `passmgr_metrics_network`: a Docker network exposes the server's whole port 3000,
+not reachable from the internet. Only Prometheus and Gatus may join `lutrel_metrics_network`: a Docker network exposes the server's whole port 3000,
 including `/trpc` past Caddy, and with `TRUST_PROXY=uniquelocal` its members count as trusted proxies (they could set
 `X-Forwarded-For` and dodge the per-IP rate limit). Check after a
 deploy: `curl -i https://<PUBLIC_HOSTNAME>/metrics` must not return Prometheus text.
 
 ## Metrics
 
-`apps/server/src/metrics.ts`, all prefixed `passmgr_`:
+`apps/server/src/metrics.ts`, all prefixed `lutrel_`:
 
 | Metric                              | Labels                           | Counts                                                           |
 | ----------------------------------- | -------------------------------- | ---------------------------------------------------------------- |
@@ -67,14 +67,14 @@ from the error screen or toast and sends it.
 
 ## Dashboards and alerts
 
-Provisioned from files in the monitoring repo (`grafana/provisioning`, `grafana/dashboards/passmgr.json`): datasources
-with fixed uids `prometheus` / `loki`, the `passmgr` dashboard, and Grafana alert rules mailed to `ALERT_EMAIL`:
+Provisioned from files in the monitoring repo (`grafana/provisioning`, `grafana/dashboards/lutrel/lutrel.json`): datasources
+with fixed uids `prometheus` / `loki`, the `lutrel` dashboard, and Grafana alert rules mailed to `ALERT_EMAIL`:
 metrics target down, 5xx responses, failed-login and recovery spikes, host disk > 85 %, container restart loop, Gatus
-check failing, more than 10 client crashes in 15 minutes. The dashboard's `project` variable is the compose project name of this deployment (default `passmgr`).
+check failing, more than 10 client crashes in 15 minutes. The dashboard's `project` variable is the compose project name of this deployment (default `lutrel`).
 
 ## Logs
 
 Pino JSON to stdout; Alloy ships every container's log to Loki, which keeps it 14 days (`retention_period: 336h`).
 What gets logged and what never does: `docs/security/threat-model-inputs.md` (Server logs). The redaction lives in
-`apps/server/src/log-options.ts` and is tested in `log-options.test.ts`; Alloy repeats it for `passmgr*` compose
+`apps/server/src/log-options.ts` and is tested in `log-options.test.ts`; Alloy repeats it for `lutrel*` compose
 projects (drops debug lines, full client IPs, secret fields that slip through).

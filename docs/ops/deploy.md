@@ -17,7 +17,7 @@ reverse proxy that terminates TLS. Optional: a bundled Stalwart mail server (`do
   ```bash
   docker network create caddy_network            # host proxy -> web
   docker network create mail_network             # server -> SMTP relay
-  docker network create passmgr_metrics_network  # monitoring -> server :3001 (docs/ops/monitoring.md)
+  docker network create lutrel_metrics_network  # monitoring -> server :3001 (docs/ops/monitoring.md)
   ```
 
 ### Steps
@@ -52,11 +52,11 @@ Migrations run as their own step, as the database owner, before the server start
 compose() { docker compose -f docker-compose.prod.yml --env-file .env.production "$@"; }
 compose pull
 compose up -d --wait postgres
-compose run --rm migrate        # schema as `passmgr`, (re)grants `passmgr_app`
+compose run --rm migrate        # schema as `lutrel`, (re)grants `lutrel_app`
 compose up -d --remove-orphans --wait
 ```
 
-The server itself connects as `passmgr_app` (data access only) and never migrates.
+The server itself connects as `lutrel_app` (data access only) and never migrates.
 
 ### Releases and rollback
 
@@ -116,12 +116,12 @@ All variables go in `.env.production` (root of the repo). `.env.production.examp
 
 | Variable | Description |
 |---|---|
-| `GHCR_OWNER` | GitHub user or org (lowercase) that owns the `passmgr-web` / `passmgr-server` images on GHCR. |
+| `GHCR_OWNER` | GitHub user or org (lowercase) that owns the `lutrel-web` / `lutrel-server` images on GHCR. |
 | `PUBLIC_HOSTNAME` | Public hostname of the app, e.g. `pass.example.com`. The host Caddy routes it to the web container. |
 | `LANDING_HOSTNAMES` | Hostnames of the landing page (`apps/landing`), comma-separated, e.g. `example.com, www.example.com`. Served by the web container on `:8081`, with the app's security headers. |
 | `LEGACY_HOSTNAMES` | Former hostnames of the app, comma-separated: a 301 to `https://$PUBLIC_HOSTNAME` with the same path. Local vaults and passkeys of the old origin stay behind. |
-| `POSTGRES_PASSWORD` | Password of the owner role `passmgr` (migrations). |
-| `POSTGRES_APP_PASSWORD` | Password of `passmgr_app`, the server's data-only role (created by the migrate step). |
+| `POSTGRES_PASSWORD` | Password of the owner role `lutrel` (migrations). |
+| `POSTGRES_APP_PASSWORD` | Password of `lutrel_app`, the server's data-only role (created by the migrate step). |
 | `REDIS_PASSWORD` | Redis `requirepass`. Redis holds live session keys. No quotes or backslashes. |
 | `OPAQUE_OPRF_SEED`, `OPAQUE_AKE_PRIVATE_KEY` | OPAQUE server secrets (`opaque-cf-bootstrap.ts`). Must stay stable. |
 | `SERVER_DATA_KEY` | Key for email hashing, email at rest, TOTP secrets and backup codes. Must stay stable. |
@@ -132,7 +132,7 @@ All variables go in `.env.production` (root of the repo). `.env.production.examp
 |---|---|---|
 | `IMAGE_TAG` | `latest` | Image tag to pull. CI sets it per release. |
 | `WEB_DIGEST`, `SERVER_DIGEST` | — | Pin the images by `sha256:…` digest (CI does). |
-| `POSTGRES_DB` | `passmgr` | Database name. |
+| `POSTGRES_DB` | `lutrel` | Database name. |
 | `CORS_ORIGIN` | `https://$PUBLIC_HOSTNAME,tauri://localhost` | Exact web origin(s), comma-separated (CORS + WebAuthn origin check), web origin first. `tauri://localhost` is the desktop app (CORS only); drop it to keep desktop apps from syncing. |
 | `EXTENSION_ORIGINS` | — | The browser extension's origins, comma-separated, for its Touch ID device login (WebAuthn only, not CORS): `chrome-extension://<store id>`; Firefox `moz-extension://niiigicjkicplfhejmcpaehhaagkogaicoinjealpndkelfpjnilhnbjbegecekj` (the SHA-256 of the gecko id `lutrel@lutrel.com`, each nibble as `a`–`p`). |
 | `EXTENSION_RP_ID` | the first `CORS_ORIGIN`'s host | The web app's host the extension build prompts for (its `EXTENSION_WEB_URL`); must be the host of a `CORS_ORIGIN`. |
@@ -161,7 +161,7 @@ Internet
                                              └── /*       ──► static web files (SPA)
                     ── caddy_network ──►  [web: Caddy :8081]  ($LANDING_HOSTNAMES): landing page
                     $LEGACY_HOSTNAMES ──► 301 to https://$PUBLIC_HOSTNAME
-[monitoring] ── passmgr_metrics_network ──►  [server :3001]  /health, /metrics
+[monitoring] ── lutrel_metrics_network ──►  [server :3001]  /health, /metrics
 ```
 
 - **web** (Caddy) serves the pre-built React app and proxies `/trpc/*` to the server, and the landing page on `:8081`.

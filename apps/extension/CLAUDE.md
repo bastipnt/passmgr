@@ -130,7 +130,7 @@ see docs/architecture/auth.md, Web biometric unlock and device login).
 ## Web app check
 
 `shared/web-verify.ts` `verifyWebApp(origin)`: fetches the web origin's `/` and `/sw.js`, hashes the decoded bytes
-and compares them with `passmgr-web.SHA256SUMS` of the newest two non-draft releases of `RELEASE_REPO`
+and compares them with `lutrel-web.SHA256SUMS` of the newest two non-draft releases of `RELEASE_REPO`
 (only sums hosted on github.com). Result: `verified` (with the tag), `mismatch` or `unavailable` (nothing
 compared: no block, no warning, so it fails open: a 5xx, timeout or blocked GitHub fetch hides a swap). The popup
 (`popup/web-check.ts`) runs it on open only when `permissions.contains` says the web origin and

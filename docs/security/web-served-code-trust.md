@@ -22,7 +22,7 @@ The service worker installs a version only when every file matches its hash. One
 whole install, and the old version stays active.
 
 `SHA256SUMS` is produced by GitHub CI from the released image. It is published on the GitHub release
-(`passmgr-web.SHA256SUMS`), not on the web host. The landing page (`apps/landing`, on its own hostnames)
+(`lutrel-web.SHA256SUMS`), not on the web host. The landing page (`apps/landing`, on its own hostnames)
 ships in the same image but is not in it: it runs no code and never sees a password or a key.
 
 ## Checking a deployment
@@ -63,14 +63,14 @@ an issue is open, each failing run of its kind comments on it instead.
 
 `release.yml` deploys the images by digest, not by tag. The build job passes the digests it pushed
 to the later jobs: `web-checksums` extracts `SHA256SUMS` from that exact web image, and the host runs
-`passmgr-<name>:<version>@sha256:…` (`docker-compose.prod.yml`, `infra/deploy/remote-deploy.sh`).
+`lutrel-<name>:<version>@sha256:…` (`docker-compose.prod.yml`, `infra/deploy/remote-deploy.sh`).
 Anything else that can push to GHCR can move a tag, but not what a digest names.
 
 Every image gets signed SLSA build provenance (`actions/attest-build-provenance`, stored in GHCR next
 to the image). `web-checksums` checks it before using the image; anyone can do the same:
 
 ```bash
-gh attestation verify oci://ghcr.io/<owner>/passmgr-web@sha256:… --repo <owner>/<repo> \
+gh attestation verify oci://ghcr.io/<owner>/lutrel-web@sha256:… --repo <owner>/<repo> \
   --signer-workflow <owner>/<repo>/.github/workflows/release.yml
 ```
 
@@ -104,7 +104,7 @@ Cloud for a private one.
 ## Extension check
 
 When the extension is built with `EXTENSION_WEB_URL`, it fetches `/` (`index.html`) and `/sw.js` of
-that origin and compares their sha256 with `passmgr-web.SHA256SUMS` of the newest two non-draft GitHub
+that origin and compares their sha256 with `lutrel-web.SHA256SUMS` of the newest two non-draft GitHub
 releases (the newest may not be deployed yet; the web app's own `index.html` and `sw.js` carry no
 release tag, so any of the two counts and the match names the tag). Code: `apps/extension/src/shared/web-verify.ts`.
 

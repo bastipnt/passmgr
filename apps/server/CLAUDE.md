@@ -57,9 +57,9 @@ Ops routes (`apps/server/src/health.ts`, on their own Fastify instance `opsServe
 on the public `PORT`):
 `GET /health` (Postgres `select 1` + Redis `PING`, 200 / 503; the compose healthchecks) and `GET /metrics`
 (Prometheus, `@prometheus-io/client` registry in `src/metrics.ts`; `loggedProcedure`, which every procedure builds on, records each call;
-domain counters for logins, auth failures, recovery, rate limits and email verification, plus the `passmgr_active_users`
+domain counters for logins, auth failures, recovery, rate limits and email verification, plus the `lutrel_active_users`
 gauge from per-day Redis HyperLogLogs (`src/active-users.ts`); labels never a user / vault / email / IP).
-In prod the host's monitoring stack scrapes them over the external `passmgr_metrics_network` (alias `passmgr-server`); dashboards
+In prod the host's monitoring stack scrapes them over the external `lutrel_metrics_network` (alias `lutrel-server`); dashboards
 and alerts live in that stack's repo, see `docs/ops/monitoring.md`.
 
 Logging: pino options in `src/log-options.ts` (redact paths, request serializer without query string, client IP cut to
@@ -105,7 +105,7 @@ validates the OPAQUE secrets, `PREFIX`, `TRUST_PROXY`, `CORS_ORIGIN` and `EXTENS
 `STORAGE_QUOTA_MB` / `KEY_SET_RETENTION_DAYS`; `@repo/db` throws without `DATABASE_URL`. Read a new server env var through `serverEnv`.
 
 - `DATABASE_URL` — PostgreSQL connection string (required; `@repo/db` reads `apps/server/.env` only outside production).
-  Deployed (prod, E2E compose) it is `passmgr_app`, data access only; migrations run before as the owner
+  Deployed (prod, E2E compose) it is `lutrel_app`, data access only; migrations run before as the owner
   (`packages/db/migrate.ts`, see `packages/db/CLAUDE.md`)
 - `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` (`requirepass`; required by `docker-compose.prod.yml`, empty = no auth)
 - `OPAQUE_OPRF_SEED`, `OPAQUE_AKE_PRIVATE_KEY` — OPAQUE server secrets, base64 of 32 bytes each (generate with `bun apps/server/scripts/opaque-cf-bootstrap.ts`; must be stable)
