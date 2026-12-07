@@ -74,6 +74,10 @@
 		@pages not path /assets/*
 		header @pages Cache-Control no-cache
 
+		# Apple fetches this extensionless file and requires JSON (iOS associated domains); the
+		# file exists, so the SPA rewrite below leaves it alone.
+		header /.well-known/apple-app-site-association Content-Type application/json
+
 		# Brotli / gzip copies are written at build time (apps/web/scripts/precompress.ts);
 		# encode covers whatever has none. Only static files: API responses carry secrets
 		# (BREACH) and SSE streams.
