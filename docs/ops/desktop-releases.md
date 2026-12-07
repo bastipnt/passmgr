@@ -77,7 +77,7 @@ credentials come from the environment (CI) or your keychain (local):
 | `APPLE_ID` | secret | the Apple ID used for notarisation |
 | `APPLE_PASSWORD` | secret | an app-specific password for that Apple ID (appleid.apple.com), not the account password |
 | `APPLE_TEAM_ID` | variable | the 10-character team id |
-| `APPLE_PROVISIONING_PROFILE` | secret | a Developer ID provisioning profile for the App ID `com.lutrel.pass.desktop` (keychain sharing on), base64; optional, without it the release has no Touch ID |
+| `APPLE_PROVISIONING_PROFILE` | secret | a Developer ID provisioning profile for the App ID `com.lutrel.pass.desktop` (no capability to enable), base64; optional, without it the release has no Touch ID |
 
 Touch ID keeps its item in the data protection keychain, which macOS opens only to an app signed with an application
 identifier its embedded profile allows. Create the App ID and a **Developer ID** provisioning profile for it at
