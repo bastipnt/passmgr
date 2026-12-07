@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { RELEASE_ORIGINS } from "../src/shared/web-verify.ts";
 import { createManifest, ENTRY } from "./manifest.ts";
@@ -27,6 +29,13 @@ describe("createManifest", () => {
       browser_specific_settings: { gecko: { id: expect.any(String) } },
     });
     expect(manifest.background).not.toHaveProperty("service_worker");
+  });
+
+  it("ships a file for every icon it declares", () => {
+    const { icons } = createManifest("chrome", "1.0.0", SERVER);
+    for (const file of Object.values(icons as Record<string, string>)) {
+      expect(existsSync(path.join(import.meta.dirname, "..", file))).toBe(true);
+    }
   });
 
   it("declares the same popup and content script for both browsers", () => {

@@ -11,6 +11,9 @@ export function needsOffscreen(browser: Browser): boolean {
   return browser === "chrome";
 }
 
+export const ICON_SIZES = [16, 32, 48, 128];
+const ICONS = Object.fromEntries(ICON_SIZES.map((size) => [size, `icons/${size}.png`]));
+
 // activeTab: the popup reads the current tab's URL; clipboardWrite: the vault host clears a copied
 // password without focus.
 const PERMISSIONS = ["storage", "alarms", "activeTab", "clipboardWrite"];
@@ -50,7 +53,8 @@ export function createManifest(
     name: "Lutrel",
     version,
     description: "Zero-knowledge password manager",
-    action: { default_popup: ENTRY.popup },
+    icons: ICONS,
+    action: { default_popup: ENTRY.popup, default_icon: ICONS },
     content_scripts: [
       {
         matches: WEB_PAGES,

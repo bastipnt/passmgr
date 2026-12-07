@@ -38,6 +38,8 @@ It becomes a standalone client (own sign-in, unlock, vault copy and sync) on `@r
 - The manifest is generated, never hand-written: `scripts/manifest.ts` (`createManifest(browser, version)`), version
   from `package.json`. Entry paths live in `ENTRY`; the bundle test builds `scripts/fixtures/src/` (entries that
   share one module) and checks that every path the manifest names is in the zip.
+- Toolbar and store icons are `icons/<size>.png` (`ICON_SIZES`), rendered by `pnpm --filter web brand:render` with
+  every other app's icons and copied into each build.
 - The zip writer (`scripts/zip.ts`) is dependency-free and reproducible (fixed timestamps, sorted entries).
 
 ## Entry points (`src/`)

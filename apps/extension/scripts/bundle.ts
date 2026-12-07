@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import { build, type InlineConfig } from "vite";
@@ -161,6 +161,7 @@ export async function buildExtension(
     if (problems.length > 0)
       throw new Error(`The ${browser} service worker can't load:\n${problems.join("\n")}`);
   }
+  await cp(path.join(ROOT, "icons"), path.join(outDir, "icons"), { recursive: true });
   await writeFile(path.join(outDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   await zipDirectory(outDir, zipPath);
   return { outDir, zipPath };
