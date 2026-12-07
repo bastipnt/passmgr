@@ -6,7 +6,7 @@ Lutrel is a password manager. Security reports are taken seriously even though t
 
 **Do not open a public GitHub issue.** Report privately by email:
 
-**`bastipnt@posteo.org`**
+**`security@lutrel.com`**
 
 Please include:
 
