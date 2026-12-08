@@ -69,10 +69,12 @@ RUN apk add --no-cache libcap && setcap -r /usr/bin/caddy && apk del libcap && \
 COPY --from=build /app/apps/web/dist /srv
 # The landing page, served on :8081 (Caddyfile)
 COPY apps/landing /landing
+# The former app hosts' /sw.js, served on :8082 (Caddyfile)
+COPY infra/legacy-host /legacy-host
 
 # Copy Caddyfile
 COPY Caddyfile /etc/caddy/Caddyfile
 
 USER caddy
 
-EXPOSE 8080 8081
+EXPOSE 8080 8081 8082

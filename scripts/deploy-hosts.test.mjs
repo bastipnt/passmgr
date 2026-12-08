@@ -52,6 +52,12 @@ test("the landing site serves apps/landing as baked into the web image", () => {
   assert.match(read("Dockerfile.web"), /^COPY apps\/landing \/landing$/m);
 });
 
+test("the old hosts' /sw.js is the kill-switch worker, baked into the web image", () => {
+  assert.match(blocks(caddyfile).get(":8082"), /^\s*root \* \/legacy-host$/m);
+  assert.match(read("Dockerfile.web"), /^COPY infra\/legacy-host \/legacy-host$/m);
+  assert.match(read("infra/legacy-host/sw.js"), /registration\.unregister\(\)/);
+});
+
 test("the host proxy routes the app, the landing page and the old host", () => {
   const labels = webLabels();
   assert.match(labels.caddy_0, /^\$\{PUBLIC_HOSTNAME:\?/);
@@ -59,7 +65,9 @@ test("the host proxy routes the app, the landing page and the old host", () => {
   assert.match(labels.caddy_1, /^\$\{LANDING_HOSTNAMES:\?/);
   assert.equal(labels["caddy_1.reverse_proxy"], '"{{upstreams 8081}}"');
   assert.match(labels.caddy_2, /^\$\{LEGACY_HOSTNAMES:\?/);
-  assert.equal(labels["caddy_2.redir"], '"https://${PUBLIC_HOSTNAME}{uri} permanent"');
+  assert.equal(labels["caddy_2.handle_0"], "/sw.js");
+  assert.equal(labels["caddy_2.handle_0.reverse_proxy"], '"{{upstreams 8082}}"');
+  assert.equal(labels["caddy_2.handle_1.redir"], '"https://${PUBLIC_HOSTNAME}{uri} permanent"');
   for (const site of ["caddy_0", "caddy_1", "caddy_2"]) {
     assert.equal(labels[`${site}.header.Strict-Transport-Security`], '"max-age=31536000"');
   }

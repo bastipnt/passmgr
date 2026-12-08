@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
+- The former app hosts now unregister the old service worker, so browsers that visited them before follow the
+  redirect to the app instead of loading the cached copy.
+
 ### Security
 
 - Server: ops routes no longer share the public listener; crash reports label only known client versions

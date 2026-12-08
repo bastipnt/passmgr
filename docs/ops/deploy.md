@@ -119,7 +119,7 @@ All variables go in `.env.production` (root of the repo). `.env.production.examp
 | `GHCR_OWNER` | GitHub user or org (lowercase) that owns the `lutrel-web` / `lutrel-server` images on GHCR. |
 | `PUBLIC_HOSTNAME` | Public hostname of the app, e.g. `pass.example.com`. The host Caddy routes it to the web container. |
 | `LANDING_HOSTNAMES` | Hostnames of the landing page (`apps/landing`), comma-separated, e.g. `example.com, www.example.com`. Served by the web container on `:8081`, with the app's security headers. |
-| `LEGACY_HOSTNAMES` | Former hostnames of the app, comma-separated: a 301 to `https://$PUBLIC_HOSTNAME` with the same path. Local vaults and passkeys of the old origin stay behind. |
+| `LEGACY_HOSTNAMES` | Former hostnames of the app, comma-separated: a 301 to `https://$PUBLIC_HOSTNAME` with the same path. Only `/sw.js` answers 200 with a worker that unregisters the old app's service worker (`infra/legacy-host/sw.js`, served on `:8082`): browsers drop a worker update that redirects, so the cached app would otherwise keep loading. Local vaults and passkeys of the old origin stay behind. |
 | `POSTGRES_PASSWORD` | Password of the owner role `lutrel` (migrations). |
 | `POSTGRES_APP_PASSWORD` | Password of `lutrel_app`, the server's data-only role (created by the migrate step). |
 | `REDIS_PASSWORD` | Redis `requirepass`. Redis holds live session keys. No quotes or backslashes. |
@@ -161,6 +161,7 @@ Internet
                                              └── /*       ──► static web files (SPA)
                     ── caddy_network ──►  [web: Caddy :8081]  ($LANDING_HOSTNAMES): landing page
                     $LEGACY_HOSTNAMES ──► 301 to https://$PUBLIC_HOSTNAME
+                                          (/sw.js ──► [web: Caddy :8082]: unregisters the old worker)
 [monitoring] ── lutrel_metrics_network ──►  [server :3001]  /health, /metrics
 ```
 

@@ -104,3 +104,11 @@
 	root * /landing
 	file_server
 }
+
+# The former app hosts' /sw.js (infra/legacy-host/sw.js); the host proxy redirects the rest.
+:8082 {
+	header Cache-Control no-cache
+	header X-Content-Type-Options nosniff
+	root * /legacy-host
+	file_server
+}
