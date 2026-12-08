@@ -26,17 +26,17 @@ export default function AuthLayout({ children, phoneHeader = true }: AuthLayoutP
     <div className="flex min-h-dvh flex-col">
       <header
         className={cn(
-          "mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-[max(env(safe-area-inset-top),1.5rem)] sm:px-10 lg:pt-10",
+          "pointer-events-none sticky top-0 z-bar mx-auto flex w-full max-w-6xl items-center justify-between px-5 pt-[max(env(safe-area-inset-top),clamp(0.75rem,4dvh,2.5rem))] *:pointer-events-auto sm:px-10",
           !phoneHeader && "max-sm:hidden",
         )}
       >
         <BrandLockup className={welcome ? "invisible" : undefined} />
         <ThemeToggle />
       </header>
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col content-center items-center gap-8 px-5 pt-8 pb-6 max-sm:items-stretch max-sm:gap-10 sm:justify-center sm:px-10">
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col content-center items-center gap-[clamp(1rem,4dvh,2rem)] px-5 py-[clamp(0.75rem,3dvh,2rem)] max-sm:items-stretch sm:justify-center sm:px-10">
         {children}
       </main>
-      <footer className="mx-auto flex w-full max-w-6xl justify-center px-5 pb-[max(env(safe-area-inset-bottom),1.5rem)] sm:justify-end sm:px-10 sm:pb-8">
+      <footer className="mx-auto flex w-full max-w-6xl justify-center px-5 pb-[max(env(safe-area-inset-bottom),clamp(0.75rem,3dvh,2rem))] sm:justify-end sm:px-10">
         <ServerLine />
       </footer>
     </div>

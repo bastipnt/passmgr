@@ -70,7 +70,7 @@ export default function UnlockCard({
 
       <CardContent className="flex flex-col gap-6">
         {/* On a phone the vault sits at the same height with or without the note. */}
-        <div className="max-sm:min-h-19 sm:empty:hidden">
+        <div className="empty:hidden [@media(min-height:44rem)]:max-sm:min-h-19 [@media(min-height:44rem)]:max-sm:empty:block">
           <SignedOutNote />
         </div>
 
