@@ -150,6 +150,8 @@ jobs:
     needs: [ci, e2e]
     runs-on: macos-latest
     timeout-minutes: 45
+    # The signing and notarisation secrets are scoped to this environment, not the repo.
+    environment: production
     permissions:
       contents: write
     env:
