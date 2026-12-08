@@ -73,6 +73,15 @@ test("a workflow runs the jobs it defines", () => {
   });
 });
 
+test("the shared setup actions run both E2E suites, which use them", () => {
+  assert.deepEqual(areas([".github/actions/setup/action.yml"]), {
+    ...none,
+    code: true,
+    web: true,
+    extension: true,
+  });
+});
+
 test("the E2E stack's images and compose file run both E2E suites", () => {
   for (const file of [
     "Dockerfile.web",

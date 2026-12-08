@@ -71,7 +71,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,scope=${{ matrix.name }},mode=max
+          # mode=min: a tag's cache is reachable only from that tag, and max kept every build stage (~2 GB).
+          cache-to: type=gha,scope=${{ matrix.name }},mode=min
           platforms: linux/amd64
           # Each Dockerfile declares only the args it uses and ignores the rest.
           build-args: |

@@ -7,7 +7,7 @@ const install =
 const decider = "\\.github/workflows/changes\\.yml$|scripts/ci-changes\\.mjs$";
 // The web E2E stack builds both images from these (docker-compose.test.yml); the extension E2E boots it too.
 const e2eStack =
-  "apps/(web|server|landing)/|Dockerfile\\.(web|server)$|docker-compose\\.test\\.yml$|Caddyfile$|\\.dockerignore$|\\.github/workflows/e2e\\.yml$";
+  "apps/(web|server|landing)/|Dockerfile\\.(web|server)$|docker-compose\\.test\\.yml$|Caddyfile$|\\.dockerignore$|\\.github/workflows/e2e\\.yml$|\\.github/actions/";
 
 const patterns = {
   code: /./,

@@ -226,7 +226,7 @@ Location: `packages/db/test/`. Own testcontainers Postgres 16 per run, migration
 | `stryker.config.json` (root)                              | Mutation testing config.                                                             |
 | `.github/workflows/nightly-mutation.yml`                  | Nightly Stryker run.                                                                 |
 | `.github/workflows/security.yml`                          | gitleaks + Semgrep.                                                                  |
-| `.github/workflows/e2e.yml`                               | Playwright job booting `docker-compose.test.yml`.                                    |
+| `.github/workflows/e2e.yml`                               | Playwright shards, each booting `docker-compose.test.yml`.                           |
 
 ## Files removed in the slim-down
 
@@ -248,23 +248,43 @@ Location: `packages/db/test/`. Own testcontainers Postgres 16 per run, migration
 
 ## CI gating
 
-`ci.yml` `check` job: install → audit → lint → typecheck → `test:packages`
-(unit + Layer 3 component + Layer 8 DB constraint suites) → `test:scripts` →
-`test:integration` (Layer 2 server integration suite, against testcontainers
-Postgres + Redis) → `test:browser` → build. The lint, typecheck, test and
-build steps take only the affected packages (see below). CI runs the suites
-without coverage: the thresholds in the table below are enforced by
-`pnpm test:coverage` and `pnpm test:integration:coverage`, run locally.
+`ci.yml` runs the code checks as four parallel jobs, each with its own install (the shared
+`.github/actions/setup` action) and a `timeout-minutes`:
+
+- `static`: the Bun pin check, `pnpm audit`, lint, `lint:md`, typecheck, build.
+- `unit`: `test:packages` (unit + Layer 3 component + Layer 8 DB constraint suites) and `test:scripts`.
+- `integration`: `test:integration` (Layer 2 server integration suite, against testcontainers Postgres + Redis).
+- `browser`: `test:browser`. A turbo dry run first checks whether an affected package has that script;
+  Chromium is installed only then.
+
+A summary job named `check` needs all four and is the required check. The lint, typecheck, test and build
+steps take only the affected packages (see below). CI runs the suites without coverage: the thresholds in the
+table below are enforced by `pnpm test:coverage` and `pnpm test:integration:coverage`, run locally.
 
 The server's unit `vitest.config.ts` excludes `test/integration/**`, so the
-integration suite needs its own CI step. Both steps run on `ubuntu-latest`
+integration suite needs its own CI job. Both jobs run on `ubuntu-latest`
 which ships Docker for the testcontainers backend.
 
 `security.yml` runs gitleaks and Semgrep on every PR + push to `main`
 plus a weekly cron.
 
-`e2e.yml` boots `docker-compose.test.yml` (handled inside Playwright's
-`globalSetup`) and runs the Playwright suite on every PR + push to `main`.
+`e2e.yml` runs the web Playwright suite in three shards (`playwright 1/3` … `3/3`, a matrix over
+`--shard`, `fail-fast: false`). Each shard boots its own `docker-compose.test.yml` (Playwright's
+`globalSetup`, which logs how long `docker compose up --build` took), so shards share no state; inside a
+shard the specs still run one at a time (`workers: 1`). The summary job `playwright` needs the shards and
+is the required check. The `extension` job runs the extension suite in Chromium.
+
+The summary jobs (`check`, `playwright`) run on `always()` and fail when a job they need failed or was
+cancelled; a skipped one passes. Not `!cancelled()`: a summary skipped in a cancelled run would count as a
+passed required check. The Playwright browsers are cached per Playwright version and browser list
+(`.github/actions/playwright`, `~/.cache/ms-playwright`); their system packages come from
+`playwright install-deps` on every run.
+
+The Actions cache holds 10 GB per repository, and GitHub evicts the least recently used entries beyond it.
+The pnpm store (one entry per lockfile and OS) takes most of it. `cache-cleanup.yml` deletes a PR's caches
+when the PR closes (they are reachable only from that PR), and `release.yml` writes its image layer cache with
+`mode=min`. Dependabot groups every npm minor and patch update into one weekly PR, so fewer lockfile
+versions are cached.
 
 `nightly-mutation.yml` cron at 03:00 UTC, matrix over the four Stryker
 targets, uploads `reports/mutation/<target>/` as artifacts.
@@ -287,10 +307,10 @@ anywhere count for no area. "Install files" are `package.json`, `pnpm-lock.yaml`
 
 | Job                             | Runs when the change touches                                                        |
 | ------------------------------- | ----------------------------------------------------------------------------------- |
-| `ci.yml` `check`                | any file outside `docs/` and Markdown                                               |
+| `ci.yml` `check` (its four jobs) | any file outside `docs/` and Markdown                                               |
 | `ci.yml` `markdown`             | only `docs/` or Markdown (the Markdown line check that `check`'s `pnpm lint` runs)    |
 | `ci.yml` `desktop`              | `apps/desktop`, `apps/web`, `packages/`, install files, `ci.yml`                       |
-| `e2e.yml` `playwright`          | `apps/web`, `apps/server`, `apps/landing`, `packages/`, install files, `Dockerfile.web`, `Dockerfile.server`, `docker-compose.test.yml`, `Caddyfile`, `.dockerignore`, `e2e.yml` |
+| `e2e.yml` `playwright` (shards)   | `apps/web`, `apps/server`, `apps/landing`, `packages/`, install files, `Dockerfile.web`, `Dockerfile.server`, `docker-compose.test.yml`, `Caddyfile`, `.dockerignore`, `e2e.yml`, `.github/actions/` |
 | `e2e.yml` `extension`           | `apps/extension` or anything that runs `playwright` (it boots the same stack)        |
 | `security.yml` `semgrep`        | any file outside `docs/` and Markdown                                               |
 | `security.yml` `gitleaks`       | always: a secret can land in any file                                               |
@@ -301,8 +321,8 @@ whose base is not in the history (first push, force push) and the weekly `securi
 `!= 'false'`, so a failed `changes` job runs them instead of skipping them. A job skipped by its `if` reports
 success, so the required checks pass on a skip.
 
-`check` stays one job for every code change, `apps/mobile` and `apps/server` included, and lets Turborepo pick
-the packages: its lint, typecheck, `test:packages`, `test:integration`, `test:browser` and build steps run with
+`check`'s four jobs run for every code change, `apps/mobile` and `apps/server` included, and let Turborepo pick
+the packages: their lint, typecheck, `test:packages`, `test:integration`, `test:browser` and build steps run with
 `--affected` (the changed packages and every package that depends on them), diffed against the `affected_base`
 output of `changes`. That output is the base only when every changed file outside `docs/` and Markdown lies
 inside a workspace package (`apps/*`, `packages/*`, `infra/*`). Turborepo does not see files outside the
