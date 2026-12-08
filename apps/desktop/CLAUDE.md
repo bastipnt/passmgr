@@ -16,7 +16,8 @@ cd apps/desktop/src-tauri && cargo test   # Rust unit tests (needs apps/web/dist
 
 The root `pnpm build` leaves it out (`--filter=!desktop`): it needs Rust and macOS, so the `desktop` job in
 `.github/workflows/ci.yml` (macOS runner) builds it and runs `cargo test`, on releases and on pushes / PRs that touch
-`apps/desktop`, `apps/web`, `packages/` or the root install files (its `changes` job decides).
+`apps/desktop`, `apps/web`, `packages/` or the root install files (the `changes` job decides: `docs/testing.md`, CI
+gating).
 
 ## Signing
 

@@ -278,6 +278,35 @@ targets, uploads `reports/mutation/<target>/` as artifacts.
 Branch protection on `main`: require `check`, `e2e`, `security`. Mutation
 score artifacts are informational (nightly job, not blocking PRs).
 
+### Which changes run which job
+
+Each of `ci.yml`, `e2e.yml` and `security.yml` starts with a `changes` job, the reusable
+`.github/workflows/changes.yml`. It runs `scripts/ci-changes.mjs`, which diffs the push or PR against its base
+(`pull_request.base.sha`, else `before`) and sets one output per area. Files under `docs/` and Markdown files
+anywhere count for no area. "Install files" are `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`,
+`turbo.json`, `.node-version`, `.bun-version`, `.npmrc` and `patches/`.
+
+| Job                             | Runs when the change touches                                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------- |
+| `ci.yml` `check`                | any file outside `docs/` and Markdown                                               |
+| `ci.yml` `markdown`             | only `docs/` or Markdown (the Markdown line check that `check`'s `pnpm lint` runs)    |
+| `ci.yml` `desktop`              | `apps/desktop`, `apps/web`, `packages/`, install files, `ci.yml`                       |
+| `e2e.yml` `playwright`          | `apps/web`, `apps/server`, `apps/landing`, `packages/`, install files, `Dockerfile.web`, `Dockerfile.server`, `docker-compose.test.yml`, `Caddyfile`, `.dockerignore`, `e2e.yml` |
+| `e2e.yml` `extension`           | `apps/extension` or anything that runs `playwright` (it boots the same stack)        |
+| `security.yml` `semgrep`        | any file outside `docs/` and Markdown                                               |
+| `security.yml` `gitleaks`       | always: a secret can land in any file                                               |
+
+A change to `changes.yml` or `scripts/ci-changes.mjs` runs every job. So do a tag build (also when `release.yml`
+reuses `ci.yml` and `e2e.yml`: a reused workflow sees its caller's event, so the tag shows only in the ref), a push
+whose base is not in the history (first push, force push) and the weekly `security.yml` cron. Gated jobs test
+`!= 'false'`, so a failed `changes` job runs them instead of skipping them. A job skipped by its `if` reports
+success, so the required checks pass on a skip.
+
+`check` stays one job for every code change, `apps/mobile` and `apps/server` included. Its steps share one
+install, a mobile change still needs lint and typecheck, and the steps a path could skip (`test:integration`,
+`test:browser`, `build`) depend on `packages/` through the workspace graph: a path list per step would copy
+Turborepo's dependency graph and drift from it.
+
 ## Coverage thresholds (enforced)
 
 Unit-suite coverage is enforced only on paths that have a real unit-test owner. Coverage of `apps/server/src/auth/**` and the client `register`/`login` flows is enforced against the **integration suite** instead — that's where their behaviour actually lives now.

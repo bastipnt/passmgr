@@ -16,7 +16,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
   playwright:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.web != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -51,6 +56,8 @@ jobs:
 
   # The extension in Chromium; Firefox stays a manual check (apps/extension/CLAUDE.md, E2E tests).
   extension:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.extension != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
