@@ -99,7 +99,7 @@ export default function LoginPage() {
         description="Unlock your Lutrel vault. Your password never leaves this device."
         canonicalPath={authPaths.unlock}
       />
-      <div className="flex w-full flex-col gap-4 sm:col-span-full sm:mx-auto sm:max-w-md">
+      <div className="flex w-full flex-col gap-4 sm:col-span-full sm:mx-auto sm:max-w-sm">
         {((unlockable && active?.entry.demo) || demo.preparing) && (
           <DemoUnlockCard
             name={active?.entry.name ?? DEMO_VAULT_NAME}

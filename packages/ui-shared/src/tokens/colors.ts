@@ -13,7 +13,7 @@ export const LEVEL_COLOR = {
 } as const;
 
 /**
- * The four light-field blobs, in web's `.light-field` order (a–d), and the
+ * The four blobs of mobile's light field, and the
  * `text-spectrum` gradient that runs through the same hues.
  */
 export const FIELD_COLORS = {

@@ -1,22 +1,16 @@
 import { cn } from "@repo/ui/lib/utils";
-import { BRAND_GLYPH } from "@repo/ui-shared";
 
-/** The otter on a solid accent tile. Size via `className` (default 36px). */
-function BrandMark({ className, ...props }: React.ComponentProps<"span">) {
+/** The app icon, from the host app's `/favicon.svg`. Size via `className` (default 36px). */
+function BrandMark({ className, ...props }: Omit<React.ComponentProps<"img">, "src" | "alt">) {
   return (
-    <span
+    <img
       data-slot="brand-mark"
+      src="/favicon.svg"
+      alt=""
       aria-hidden
-      className={cn(
-        "grid size-9 shrink-0 place-items-center rounded-[30%] bg-primary text-primary-foreground",
-        className,
-      )}
+      className={cn("size-9 shrink-0", className)}
       {...props}
-    >
-      <svg viewBox={BRAND_GLYPH.viewBox} fill="currentColor" className="size-[82%]">
-        <path d={BRAND_GLYPH.path} />
-      </svg>
-    </span>
+    />
   );
 }
 

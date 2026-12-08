@@ -65,7 +65,7 @@ export default function UnlockCard({
   const challenged = secondFactor.request !== null;
 
   return (
-    <Card variant="glass" flatOnPhone>
+    <Card variant="plain">
       <AuthCardHeader title="Unlock Lutrel" />
 
       <CardContent className="flex flex-col gap-6">

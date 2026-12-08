@@ -5,8 +5,7 @@ import Svg, { Defs, Ellipse, LinearGradient, RadialGradient, Rect, Stop } from "
 import { useCSSVariable } from "uniwind";
 
 /*
- * Web's `.light-field` at phone width (packages/ui/src/styles/globals.css):
- * four radial blobs, each `<rx> <ry> at <x> <y>` fading out at 70%.
+ * The light field of mobile's auth screens: four radial blobs, each `<rx> <ry> at <x> <y>` fading out at 70%.
  * Radii are the CSS rem sizes at 16px.
  */
 const BLOBS = [
@@ -16,7 +15,6 @@ const BLOBS = [
   { color: FIELD_COLORS.violet, rx: 576, ry: 512, x: 0.9, y: 0.75 },
 ] as const;
 
-/** `--field-opacity` per theme. */
 const OPACITY = { light: 0.45, dark: 0.5 };
 
 const EASE_STEPS = 8;

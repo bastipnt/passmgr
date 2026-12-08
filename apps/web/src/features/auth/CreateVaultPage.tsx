@@ -144,8 +144,8 @@ export default function CreateVaultPage() {
         }}
       />
 
-      <div className="flex w-full flex-col sm:col-span-full sm:mx-auto sm:max-w-md">
-        <Card variant="glass" flatOnPhone>
+      <div className="flex w-full flex-col sm:col-span-full sm:mx-auto sm:max-w-sm">
+        <Card variant="plain">
           <StepBar
             onBack={back}
             step={canSync ? (step === "vault" ? 1 : 2) : undefined}

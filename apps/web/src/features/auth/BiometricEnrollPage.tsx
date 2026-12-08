@@ -48,8 +48,8 @@ export default function BiometricEnrollPage() {
   }
 
   return (
-    <section className="w-full max-w-md justify-self-center lg:col-span-2">
-      <Card variant="glass">
+    <section className="w-full max-w-sm">
+      <Card variant="plain">
         <PageMeta title="Biometric unlock" noindex />
         <CardHeader className="gap-3">
           <span className="grid size-14 place-items-center rounded-2xl bg-primary text-primary-foreground">

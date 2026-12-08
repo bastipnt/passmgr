@@ -141,10 +141,10 @@ Rules:
   one wins). Picked in Settings → Appearance (`AccentPicker`, `ThemeProvider`'s `accent`, per device next to the theme,
   `ACCENT_STORAGE_KEY`; `applyStoredAccent` in `main.tsx` sets it before React renders). List: `@repo/ui-shared`
   `ACCENT_PRESETS`. Accent as text is `text-primary-text`, never `text-primary` (that's the fill: buttons, the TOTP
-  ring). Meaning colors (strength, warnings, destructive) never take the accent. The light field is for auth screens
-  only: unlocked shells call `useFlatGround` (`@repo/ui/hooks/use-flat-ground`, `data-ground="flat"` on `<html>`), which
-  gives the flat ground and turns `glass` / `glass-popover` solid without blur. The logo (`BrandMark`) is a `bg-primary`
-  tile, so it follows the accent (auth screens too).
+  ring). Meaning colors (strength, warnings, destructive) never take the accent. Auth screens and
+  unlocked shells call `useFlatGround` (`@repo/ui/hooks/use-flat-ground`, `data-ground="flat"` on `<html>`), which
+  gives the flat ground and turns `glass` / `glass-popover` solid without blur. Auth forms sit straight on it
+  (`Card variant="plain"`). The logo (`BrandMark`) is the app icon, the same in every theme and accent.
 - **Full-height phone layouts use `dvh`, never `100vh` / `min-h-screen`**: on iOS Safari `vh` is the large viewport
   (toolbar hidden), so a `min-h-screen` box makes every page scroll by the toolbar's height (`#root` in `index.html`
   too).

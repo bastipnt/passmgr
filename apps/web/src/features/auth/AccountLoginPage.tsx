@@ -65,8 +65,8 @@ export default function AccountLoginPage() {
         description="Log in to your Lutrel account. Zero-knowledge OPAQUE login — your password never leaves this device."
         canonicalPath={authPaths.accountLogin}
       />
-      <div className="flex w-full flex-col gap-4 sm:col-span-full sm:mx-auto sm:max-w-md">
-        <Card variant="glass" flatOnPhone>
+      <div className="flex w-full flex-col gap-4 sm:col-span-full sm:mx-auto sm:max-w-sm">
+        <Card variant="plain">
           <StepBar onBack={() => navigate(home)} disabled={loading} />
           <AuthCardHeader
             title="Log in to your account"
