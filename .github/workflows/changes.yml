@@ -13,6 +13,8 @@ on:
         value: ${{ jobs.filter.outputs.web }}
       extension:
         value: ${{ jobs.filter.outputs.extension }}
+      affected_base:
+        value: ${{ jobs.filter.outputs.affected_base }}
 
 permissions:
   contents: read
@@ -25,6 +27,7 @@ jobs:
       desktop: ${{ steps.filter.outputs.desktop }}
       web: ${{ steps.filter.outputs.web }}
       extension: ${{ steps.filter.outputs.extension }}
+      affected_base: ${{ steps.filter.outputs.affected_base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

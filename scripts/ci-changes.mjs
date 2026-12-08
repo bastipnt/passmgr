@@ -26,6 +26,7 @@ const matchers = Object.fromEntries(
 );
 
 const isDocs = (file) => file.startsWith("docs/") || file.endsWith(".md");
+const inPackage = (file) => /^(apps|packages|infra)\/[^/]+\//.test(file);
 
 /** One flag per area: does any changed file outside docs and Markdown fall in it. */
 export function areas(files) {
@@ -39,6 +40,15 @@ export function areas(files) {
 export function decide({ release, base, baseKnown, files }) {
   if (release || !base || !baseKnown) return Object.fromEntries(AREAS.map((area) => [area, true]));
   return areas(files);
+}
+
+/**
+ * The base for `turbo --affected`, or "" to run every package: turbo ignores files outside the
+ * workspace packages (lockfile, turbo.json, workflows), so any such change runs everything.
+ */
+export function affectedBase({ release, base, baseKnown, files }) {
+  if (release || !base || !baseKnown) return "";
+  return files.filter((file) => !isDocs(file)).every(inPackage) ? base : "";
 }
 
 function git(args) {
@@ -57,8 +67,9 @@ function main() {
   const files = baseKnown
     ? git(["diff", "--name-only", base, "HEAD"]).split("\n").filter(Boolean)
     : [];
-  const flags = decide({ release: process.env.RELEASE === "true", base, baseKnown, files });
-  for (const [area, run] of Object.entries(flags)) console.log(`${area}=${run}`);
+  const input = { release: process.env.RELEASE === "true", base, baseKnown, files };
+  for (const [area, run] of Object.entries(decide(input))) console.log(`${area}=${run}`);
+  console.log(`affected_base=${affectedBase(input)}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AREAS, areas, decide } from "./ci-changes.mjs";
+import { AREAS, affectedBase, areas, decide } from "./ci-changes.mjs";
 
 const none = Object.fromEntries(AREAS.map((area) => [area, false]));
 const all = Object.fromEntries(AREAS.map((area) => [area, true]));
@@ -91,4 +91,32 @@ test("a release or a push without a known base runs everything", () => {
   assert.deepEqual(decide({ release: false, base: "", baseKnown: false, files: docsOnly }), all);
   assert.deepEqual(decide({ release: false, base: "abc", baseKnown: false, files: docsOnly }), all);
   assert.deepEqual(decide({ release: false, base: "abc", baseKnown: true, files: docsOnly }), none);
+});
+
+test("turbo gets the base only when every change is inside a workspace package", () => {
+  const known = { release: false, base: "abc", baseKnown: true };
+  assert.equal(
+    affectedBase({
+      ...known,
+      files: ["apps/web/src/main.tsx", "packages/crypto/src/index.ts", "docs/a.md"],
+    }),
+    "abc",
+  );
+  assert.equal(affectedBase({ ...known, files: ["infra/redis/package.json"] }), "abc");
+  for (const file of [
+    "pnpm-lock.yaml",
+    "turbo.json",
+    ".github/workflows/ci.yml",
+    "scripts/x.mjs",
+    "apps/foo",
+  ]) {
+    assert.equal(affectedBase({ ...known, files: ["apps/web/src/main.tsx", file] }), "", file);
+  }
+});
+
+test("a release or a push without a known base gives turbo no base", () => {
+  const files = ["apps/web/src/main.tsx"];
+  assert.equal(affectedBase({ release: true, base: "abc", baseKnown: true, files }), "");
+  assert.equal(affectedBase({ release: false, base: "", baseKnown: false, files }), "");
+  assert.equal(affectedBase({ release: false, base: "abc", baseKnown: false, files }), "");
 });

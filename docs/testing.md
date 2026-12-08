@@ -191,20 +191,14 @@ Run nightly via `.github/workflows/nightly-mutation.yml` (cron `0 3 * * *`, GitH
 CI split across `.github/workflows/ci.yml` (audit) and `.github/workflows/security.yml`
 (scanners, weekly cron + on every PR/push to `main`):
 
-- `pnpm audit --prod --audit-level=high` (in `ci.yml`) — fail on high/critical CVEs.
-- **Kingfisher** (`mongodb/kingfisher`, vendored install) — live-secret detection
-  on the working tree, uploads SARIF to GitHub code scanning. Picked over
-  `gitleaks-action` because Kingfisher validates secrets against issuing
-  services (fewer false positives) and its SARIF integrates with the same
-  Security tab. Pre-commit secret detection still runs locally via the
-  Lefthook `gitleaks protect --staged` hook.
-- **Semgrep** (`returntocorp/semgrep` container) with `p/owasp-top-ten` +
-  `p/javascript` + `p/typescript` rule packs.
-- **OSV Scanner** (`google/osv-scanner-action`) — covers the pnpm lockfile,
-  `--fail-on-severity=HIGH`.
-- **CodeQL** — *not enabled*. GitHub-hosted CodeQL is unavailable on private
-  repos outside a GitHub organisation account. Re-enable the commented-out
-  job in `security.yml` if/when the repo moves to an org.
+- `pnpm audit --prod --audit-level=high` (in `ci.yml`) — fail on high/critical CVEs in
+  the lockfile's production dependencies. Dependabot opens the update PRs.
+- **gitleaks** (pinned release, checksum-verified install) — scans the full git history
+  on every run, docs-only changes included. The same tool runs locally as the Lefthook
+  pre-commit hook (`gitleaks git --pre-commit --staged`).
+- **Semgrep** (image pinned in `.github/semgrep/Dockerfile`) with `p/owasp-top-ten` +
+  `p/javascript` + `p/typescript` rule packs; skipped on docs-only changes.
+- **CodeQL** — *not enabled*.
 
 ### Layer 8 — DB constraint tests *(implemented 2026-05-20)*
 
@@ -231,7 +225,7 @@ Location: `packages/db/test/`. Own testcontainers Postgres 16 per run, migration
 | `docker-compose.test.yml`                                 | E2E test stack.                                                                      |
 | `stryker.config.json` (root)                              | Mutation testing config.                                                             |
 | `.github/workflows/nightly-mutation.yml`                  | Nightly Stryker run.                                                                 |
-| `.github/workflows/security.yml`                          | Kingfisher + Semgrep + OSV (CodeQL disabled — private repo).                         |
+| `.github/workflows/security.yml`                          | gitleaks + Semgrep.                                                                  |
 | `.github/workflows/e2e.yml`                               | Playwright job booting `docker-compose.test.yml`.                                    |
 
 ## Files removed in the slim-down
@@ -254,19 +248,19 @@ Location: `packages/db/test/`. Own testcontainers Postgres 16 per run, migration
 
 ## CI gating
 
-`ci.yml` `check` job: install → audit → lint → typecheck →
-`pnpm test:coverage` (unit + Layer 3 component + Layer 8 DB constraint suites;
-per-package `coverage.thresholds` in each `vitest.config.ts` enforce the
-table below — failing a threshold fails the step) →
-`pnpm test:integration:coverage` (Layer 2 server integration suite, runs
-against testcontainers Postgres + Redis; enforces the
-`apps/server/src/auth/**` + client `register`/`login` thresholds) → build.
+`ci.yml` `check` job: install → audit → lint → typecheck → `test:packages`
+(unit + Layer 3 component + Layer 8 DB constraint suites) → `test:scripts` →
+`test:integration` (Layer 2 server integration suite, against testcontainers
+Postgres + Redis) → `test:browser` → build. The lint, typecheck, test and
+build steps take only the affected packages (see below). CI runs the suites
+without coverage: the thresholds in the table below are enforced by
+`pnpm test:coverage` and `pnpm test:integration:coverage`, run locally.
 
 The server's unit `vitest.config.ts` excludes `test/integration/**`, so the
 integration suite needs its own CI step. Both steps run on `ubuntu-latest`
 which ships Docker for the testcontainers backend.
 
-`security.yml` runs Kingfisher, Semgrep, and OSV on every PR + push to `main`
+`security.yml` runs gitleaks and Semgrep on every PR + push to `main`
 plus a weekly cron.
 
 `e2e.yml` boots `docker-compose.test.yml` (handled inside Playwright's
@@ -275,8 +269,13 @@ plus a weekly cron.
 `nightly-mutation.yml` cron at 03:00 UTC, matrix over the four Stryker
 targets, uploads `reports/mutation/<target>/` as artifacts.
 
-Branch protection on `main`: require `check`, `e2e`, `security`. Mutation
-score artifacts are informational (nightly job, not blocking PRs).
+Branch protection on `main` is the `General` ruleset: no deletion, no force
+push, signed commits, and the required checks `check`, `markdown`, `desktop`,
+`playwright`, `extension`, `gitleaks` and `semgrep` (job names, from GitHub
+Actions). A job skipped by its `if` counts as passed. Repository admins bypass
+the ruleset, so a signed push straight to `main` lands before CI has run; PRs
+(Dependabot, contributors) wait for the checks. Mutation score artifacts are
+informational (nightly job, not blocking PRs).
 
 ### Which changes run which job
 
@@ -302,10 +301,13 @@ whose base is not in the history (first push, force push) and the weekly `securi
 `!= 'false'`, so a failed `changes` job runs them instead of skipping them. A job skipped by its `if` reports
 success, so the required checks pass on a skip.
 
-`check` stays one job for every code change, `apps/mobile` and `apps/server` included. Its steps share one
-install, a mobile change still needs lint and typecheck, and the steps a path could skip (`test:integration`,
-`test:browser`, `build`) depend on `packages/` through the workspace graph: a path list per step would copy
-Turborepo's dependency graph and drift from it.
+`check` stays one job for every code change, `apps/mobile` and `apps/server` included, and lets Turborepo pick
+the packages: its lint, typecheck, `test:packages`, `test:integration`, `test:browser` and build steps run with
+`--affected` (the changed packages and every package that depends on them), diffed against the `affected_base`
+output of `changes`. That output is the base only when every changed file outside `docs/` and Markdown lies
+inside a workspace package (`apps/*`, `packages/*`, `infra/*`). Turborepo does not see files outside the
+packages, so a change to the lockfile, `turbo.json`, a workflow or `scripts/` leaves it empty, and so do a
+release and an unknown base: then every package runs. The audit, `lint:md` and `test:scripts` steps always run.
 
 ## Coverage thresholds (enforced)
 
@@ -355,10 +357,9 @@ After implementation:
    `docker-compose.test.yml`.
 8. `pnpm stryker:crypto` (or any of the four targets) — mutation score
    ≥ 85 on configured paths.
-9. Push a commit with a validated live secret — Kingfisher fails the
-   `security.yml` run; pre-commit `gitleaks protect --staged` catches it
-   even earlier.
-10. Push a dep with a known high CVE — `pnpm audit` and OSV both fail.
+9. Push a commit with a secret — gitleaks fails the `security.yml` run; the
+   pre-commit `gitleaks git --pre-commit --staged` hook catches it even earlier.
+10. Push a dep with a known high CVE — `pnpm audit` fails.
 11. Manually replay a captured authenticated request after 6 min — server
     returns 401 (proves integration test reflects reality).
 
@@ -387,5 +388,5 @@ Layers 1 and 2 already exist. The remaining work splits into a **slim-down** pas
 8. Playwright E2E + `docker-compose.test.yml` (Layer 4).
 9. Property-based & fuzz expansion (Layer 5).
 10. Stryker nightly (Layer 6).
-11. Supply-chain & static security (Kingfisher + Semgrep + OSV; CodeQL disabled on private repos) (Layer 7).
+11. Supply-chain & static security (audit + gitleaks + Semgrep) (Layer 7).
 12. DB constraint tests (Layer 8).
