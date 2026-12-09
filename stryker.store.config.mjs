@@ -15,6 +15,8 @@ const config = {
   // Stryker's `// @ts-nocheck` header would break the generated-migrations drift test.
   disableTypeChecks: false,
   tempDirName: ".stryker-tmp/store",
+  incremental: true,
+  incrementalFile: "reports/stryker-incremental-store.json",
   reporters: ["progress", "html", "json", "clear-text"],
   htmlReporter: { fileName: "reports/mutation/store/index.html" },
   jsonReporter: { fileName: "reports/mutation/store/mutation.json" },

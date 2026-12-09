@@ -14,6 +14,8 @@ const config = {
   ignorePatterns: ["**/dist/**", "**/coverage/**", "reports/**", ".stryker-tmp/**"],
   disableTypeChecks: true,
   tempDirName: ".stryker-tmp/server-auth",
+  incremental: true,
+  incrementalFile: "reports/stryker-incremental-server-auth.json",
   // Each Stryker worker spawns its own Postgres + Redis pair via the
   // server integration global-setup. Two parallel workers is the safe
   // ceiling on a standard GitHub Actions runner.

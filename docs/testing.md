@@ -175,16 +175,16 @@ Already used above for schemas. Additional dedicated suites:
 
 | Stryker config                  | Vitest config used                              | Mutated paths                                                | Target score |
 | ------------------------------- | ----------------------------------------------- | ------------------------------------------------------------ | ------------ |
-| `stryker.crypto.config.mjs`     | `packages/crypto/vitest.config.ts`              | `packages/crypto/src/**/*.ts` (minus `wordlist-eff-large.ts`, `services/**`, `workers/**`) | 90 |
+| `stryker.crypto.config.mjs`     | `packages/crypto/vitest.config.ts`              | `packages/crypto/src/**/*.ts` (minus `wordlist-eff-large.ts`, `services/**`, `workers/**`, `*.native.ts`) | 90 |
 | `stryker.store.config.mjs`      | `packages/store/vitest.config.ts`               | `packages/store/src/secrets-store.ts`                        | 85 |
 | `stryker.server-auth.config.mjs`| `apps/server/vitest.integration.config.ts`      | `apps/server/src/auth/**/*.ts` (minus `*.test.ts`)           | 90 |
 | `stryker.client.config.mjs`     | `apps/server/vitest.integration.config.ts`      | `packages/client/src/register.ts`, `packages/client/src/login.ts` | 85 |
 
-All four share `thresholds: { high: 95, low: 85, break: 80 }`, `coverageAnalysis: "perTest"`, `disableTypeChecks: true` (TS 6.0.3 outside the version range of `@stryker-mutator/typescript-checker`; runtime test signal suffices), and write HTML + JSON reports to `reports/mutation/<target>/`. The two integration-runner configs set `concurrency: 2` because each Stryker worker spawns its own Postgres + Redis pair via `apps/server/test/setup/global-setup.ts`.
+All four share `thresholds: { high: 95, low: 85, break: 80 }`, `coverageAnalysis: "perTest"`, `disableTypeChecks: true` (TS 6.0.3 outside the version range of `@stryker-mutator/typescript-checker`; runtime test signal suffices), `incremental: true` (results kept in `reports/stryker-incremental-<target>.json`, so a rerun only tests mutants whose code or tests changed), and write HTML + JSON reports to `reports/mutation/<target>/`. The two integration-runner configs set `concurrency: 2` because each Stryker worker spawns its own Postgres + Redis pair via `apps/server/test/setup/global-setup.ts`.
 
 Root scripts: `pnpm stryker:crypto`, `pnpm stryker:store`, `pnpm stryker:server-auth`, `pnpm stryker:client`.
 
-Run nightly via `.github/workflows/nightly-mutation.yml` (cron `0 3 * * *`, GitHub Actions matrix across the four targets), not on every PR (5–15 min per target × 4 targets is too slow for PRs). Each matrix job uploads its `reports/mutation/<target>/` directory as a build artifact. Mutation scores are informational on PRs; a nightly run fails (and notifies via GitHub's default cron-failure email) when the `break` threshold is missed.
+Run nightly via `.github/workflows/nightly-mutation.yml` (cron `0 3 * * *`, GitHub Actions matrix across the four targets), not on every PR (5–15 min per target × 4 targets is too slow for PRs). Each matrix job uploads its `reports/mutation/<target>/` directory as a build artifact and keeps its incremental file in the Actions cache between runs. server-auth gets a 240-minute timeout: with a cold cache it reruns the integration suite for every mutant (about 2.5 h). Mutation scores are informational on PRs; a nightly run fails (and notifies via GitHub's default cron-failure email) when the `break` threshold is missed.
 
 ### Layer 7 — Supply-chain & static security
 
