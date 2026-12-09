@@ -5,7 +5,7 @@
   "description": "Lutrel desktop app (Tauri, macOS): the bundled web app in a window, with a tray icon",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/tauri.mjs dev",
+    "dev": "node --env-file-if-exists=.env scripts/tauri.mjs dev",
     "build": "node scripts/tauri.mjs build",
     "test": "node --test test/*.test.mjs"
   }

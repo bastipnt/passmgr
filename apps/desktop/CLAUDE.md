@@ -39,9 +39,10 @@ your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The sig
   client throws at startup, local vaults included; such a build has no account sync.
 - Sync with an account: build with `VITE_SERVER_URL` set to the server's tRPC URL (`https://pass.example.com/trpc`;
   plain HTTP only to `localhost` / `127.0.0.1`, e.g. `VITE_SERVER_URL=http://localhost:3000/trpc pnpm --filter
-  desktop dev`). `dev` and `build` run `scripts/tauri.mjs`, which passes `cargo tauri` a `--config` that adds that
-  URL's origin to the CSP's `connect-src` (tRPC calls and the SSE record stream); the CSP is compiled into the app,
-  so the origin is fixed at build. The release sets it from the repository variable `DESKTOP_SERVER_URL`
+  desktop dev`, or set it in the git-ignored `apps/desktop/.env`, which `dev` loads and `build` never does, so it
+  works from `pnpm dev` too). `dev` and `build` run `scripts/tauri.mjs`, which passes `cargo tauri` a `--config`
+  that adds that URL's origin to the CSP's `connect-src` (tRPC calls and the SSE record stream); the CSP is compiled
+  into the app, so the origin is fixed at build. The release sets it from the repository variable `DESKTOP_SERVER_URL`
   (`docs/ops/desktop-releases.md`). The server's `CORS_ORIGIN` must list `tauri://localhost` (the production
   compose does; `cargo tauri dev` is `http://127.0.0.1:1430`, both in the server's dev defaults).
 - Origin `tauri://localhost`: WebAuthn PRF can never work there (it needs the HTTPS rpId domain, PB-115), so the web

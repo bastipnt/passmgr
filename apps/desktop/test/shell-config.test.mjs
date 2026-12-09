@@ -201,7 +201,8 @@ test("the server URL must be https (http only on this machine) and gives its ori
 
 test("dev, build and the release build go through the wrapper that adds the server to the CSP", () => {
   const pkg = JSON.parse(read("../package.json"));
-  assert.equal(pkg.scripts.dev, "node scripts/tauri.mjs dev");
+  assert.equal(pkg.scripts.dev, "node --env-file-if-exists=.env scripts/tauri.mjs dev");
+  // a release must never pick up a local dev server from apps/desktop/.env
   assert.equal(pkg.scripts.build, "node scripts/tauri.mjs build");
   const release = read("../../../.github/workflows/release.yml");
   assert.doesNotMatch(release, /cargo tauri build/);
