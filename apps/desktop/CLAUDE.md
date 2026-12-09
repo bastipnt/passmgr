@@ -86,8 +86,9 @@ The logic runs on a `SecretSlot` trait, so the unit tests never touch the real k
 keeps the wrap in the profile database (`desktopTouchId` in `apps/web/src/lib/desktop-shell.ts`, flow in
 `docs/architecture/auth.md`, Desktop Touch ID unlock); neither half opens anything alone.
 
-- Commands: `biometric_available()` (LocalAuthentication can use Touch ID and the app may use the data protection
-  keychain), `biometric_enroll(profileId, secret)` (base64 of 32 bytes; replaces the item),
+- Commands: `biometric_available()` (LocalAuthentication can use Touch ID and the app can write and delete a
+  throwaway item in the data protection keychain; a read probe passed on unsigned dev builds whose writes then failed),
+  `biometric_enroll(profileId, secret)` (base64 of 32 bytes; replaces the item),
   `biometric_unlock(profileId)` (the Touch ID prompt; the secret, or `null` when the item is gone, for example
   invalidated by a change of the enrolled fingerprints, then also deleted; a cancelled or failed prompt is an error
   and keeps it),
@@ -96,8 +97,14 @@ keeps the wrap in the profile database (`desktopTouchId` in `apps/web/src/lib/de
   provisioning profile allows. `scripts/tauri.mjs` signs with `scripts/touch-id-signing.mjs`'s entitlements
   (`com.apple.application-identifier`, `keychain-access-groups`: `<APPLE_TEAM_ID>.com.lutrel.pass.desktop`)
   and embeds the profile when `LUTREL_PROVISIONING_PROFILE` (its path) is set; the release decodes it from the
-  secret `APPLE_PROVISIONING_PROFILE` (`docs/ops/desktop-releases.md`). Without it (dev, unsigned builds)
-  `biometric_available` is false and the app is password only.
+  secret `APPLE_PROVISIONING_PROFILE` (`docs/ops/desktop-releases.md`). Without it `biometric_available`
+  is false and the app is password only.
+- Dev: `cargo tauri dev` runs a bare binary, which can't carry a profile. With `LUTREL_PROVISIONING_PROFILE`,
+  `APPLE_TEAM_ID` and `APPLE_SIGNING_IDENTITY` (a certificate the profile lists; `.env`, see `.env.example` and
+  `README.md`), `scripts/tauri.mjs` makes cargo run each build through `scripts/dev-bundle-run.sh`
+  (`devRunnerEnv`): it copies the binary into `target/debug/Lutrel Dev.app` with the profile, signs that with the
+  entitlements and execs it, so the app stays the process `cargo tauri dev` kills on a rebuild. The native host is
+  not copied (dev never builds it). Covered by `test/touch-id-signing.test.mjs` with a fake `codesign`.
 
 ## Databases
 

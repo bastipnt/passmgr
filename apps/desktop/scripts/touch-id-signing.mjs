@@ -28,6 +28,28 @@ export function touchIdEntitlements(teamId, identifier) {
  * profile (`LUTREL_PROVISIONING_PROFILE`): such a build has no Touch ID. The entitlements need the profile,
  * else macOS refuses to launch the app.
  */
+/**
+ * The env that makes `cargo tauri dev` run each build through `runner` (scripts/dev-bundle-run.sh), which signs it
+ * into a bundle with the profile: the bare binary of a dev build can't carry one.
+ */
+export function devRunnerEnv({ identity, profile, entitlementsPath, bundleId }, runner) {
+  if (!identity?.trim())
+    throw new Error(
+      "Touch ID in dev needs APPLE_SIGNING_IDENTITY, a certificate the profile lists (security find-identity -v -p codesigning)",
+    );
+  // cargo splits a runner given in the env on whitespace.
+  if (/\s/.test(runner)) throw new Error(`the dev runner path has whitespace: ${runner}`);
+  const env = {
+    LUTREL_DEV_SIGNING_IDENTITY: identity,
+    LUTREL_DEV_PROFILE: profile,
+    LUTREL_DEV_ENTITLEMENTS: entitlementsPath,
+    LUTREL_DEV_BUNDLE_ID: bundleId,
+  };
+  for (const triple of ["aarch64-apple-darwin", "x86_64-apple-darwin"])
+    env[`CARGO_TARGET_${triple.toUpperCase().replaceAll("-", "_")}_RUNNER`] = runner;
+  return env;
+}
+
 export function touchIdSigningConfig({ teamId, profile }, entitlementsPath) {
   if (!profile?.trim()) return undefined;
   if (!TEAM_ID.test(teamId ?? ""))

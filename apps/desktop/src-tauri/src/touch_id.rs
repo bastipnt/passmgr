@@ -20,7 +20,8 @@ const PROMPT: &str = "unlock your vault";
 const LABEL: &str = "Lutrel Touch ID unlock";
 // OSStatus codes (SecBase.h).
 const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
-const ERR_SEC_MISSING_ENTITLEMENT: i32 = -34018;
+/// Never a profile id: those are UUIDs (`check_profile_id`).
+const PROBE_ACCOUNT: &str = "probe";
 /// `LAPolicyDeviceOwnerAuthenticationWithBiometrics`: Touch ID only, no password fallback.
 const LA_POLICY_BIOMETRICS: isize = 1;
 
@@ -30,8 +31,6 @@ extern "C" {}
 #[link(name = "Security", kind = "framework")]
 extern "C" {
     static kSecUseOperationPrompt: CFStringRef;
-    static kSecUseAuthenticationUI: CFStringRef;
-    static kSecUseAuthenticationUISkip: CFStringRef;
 }
 
 pub struct TouchId;
@@ -65,14 +64,11 @@ fn touch_id_usable() -> bool {
 }
 
 /// Only an app signed with an application identifier its provisioning profile allows may use the data
-/// protection keychain (apps/desktop/CLAUDE.md, Touch ID). Never prompts.
+/// protection keychain (apps/desktop/CLAUDE.md, Touch ID). A write, since an unsigned build's read of a missing
+/// item can fail with codes other than a missing entitlement; the item has no access control, so no prompt.
 fn keychain_allowed() -> bool {
-    let skip = unsafe { CFString::wrap_under_get_rule(kSecUseAuthenticationUISkip) }.into_CFType();
-    let probe = with_query(item("probe"), unsafe { kSecUseAuthenticationUI }, skip);
-    match generic_password(probe) {
-        Ok(_) => true,
-        Err(e) => e.code() != ERR_SEC_MISSING_ENTITLEMENT,
-    }
+    set_generic_password_options(b"probe", item(PROBE_ACCOUNT)).is_ok()
+        && delete_generic_password_options(item(PROBE_ACCOUNT)).is_ok()
 }
 
 impl TouchIdStore for TouchId {

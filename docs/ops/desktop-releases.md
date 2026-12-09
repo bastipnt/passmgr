@@ -83,7 +83,8 @@ Touch ID keeps its item in the data protection keychain, which macOS opens only 
 identifier its embedded profile allows. Create the App ID and a **Developer ID** provisioning profile for it at
 developer.apple.com (Profiles); the release decodes it and `scripts/tauri.mjs` signs with the matching entitlements
 (`scripts/touch-id-signing.mjs`). Locally: `LUTREL_PROVISIONING_PROFILE=<path to .provisionprofile>` with the env
-below.
+below. `pnpm --filter desktop dev` takes the same profile with `APPLE_TEAM_ID` and `APPLE_SIGNING_IDENTITY` (no
+notarisation, no Apple ID) and runs the dev build as a signed `Lutrel Dev.app` (`apps/desktop/README.md`).
 
 The `.p12` and the passwords also live in the password manager; delete the local `.p12` after uploading.
 
