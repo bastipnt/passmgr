@@ -1,4 +1,3 @@
-import cors from "@fastify/cors";
 import { fastifyTRPCPlugin } from "@trpc/server/adapters/fastify";
 import fastify from "fastify";
 import { serverEnv } from "./env";
@@ -18,6 +17,7 @@ import { purgeExpiredAccountEvents } from "./user/account-events";
 import { purgeUnverifiedAccounts } from "./user/email-verification";
 import { purgeClosedKeySets } from "./user/purge-key-sets";
 import { allowedOrigins } from "./util/allowed-origins";
+import { registerCors } from "./util/cors";
 
 const isDev = !serverEnv.production;
 
@@ -60,23 +60,7 @@ if (process.env.RATE_LIMIT_DISABLED !== "true") {
   });
 }
 
-await server.register(cors, {
-  origin: (origin, cb) => {
-    if (!origin) {
-      // Allow requests with no Origin header (e.g. same-origin, reverse proxy, non-browser)
-      cb(null, true);
-      return;
-    }
-
-    if (allowedOrigins.has(origin)) {
-      cb(null, true);
-      return;
-    }
-    // Omit CORS headers so the browser blocks the response (no 500)
-    server.log.warn({ origin }, "cors.rejected");
-    cb(null, false);
-  },
-});
+await registerCors(server, allowedOrigins);
 
 /** Ops routes only, on `OPS_PORT`: the public listener has no /health or /metrics. */
 export const opsServer = fastify({ loggerInstance: server.log.child({ listener: "ops" }) });
