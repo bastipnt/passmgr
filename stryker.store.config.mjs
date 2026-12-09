@@ -12,7 +12,8 @@ const config = {
   coverageAnalysis: "perTest",
   mutate: ["packages/store/src/secrets-store.ts"],
   ignorePatterns: ["**/dist/**", "**/coverage/**", "reports/**", ".stryker-tmp/**"],
-  disableTypeChecks: true,
+  // Stryker's `// @ts-nocheck` header would break the generated-migrations drift test.
+  disableTypeChecks: false,
   tempDirName: ".stryker-tmp/store",
   reporters: ["progress", "html", "json", "clear-text"],
   htmlReporter: { fileName: "reports/mutation/store/index.html" },

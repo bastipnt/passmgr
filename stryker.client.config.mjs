@@ -6,7 +6,7 @@ const config = {
   packageManager: "pnpm",
   testRunner: "vitest",
   vitest: {
-    configFile: "apps/server/vitest.integration.config.ts",
+    configFile: "stryker.client.vitest.config.ts",
     related: false,
   },
   coverageAnalysis: "perTest",
