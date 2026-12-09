@@ -1,7 +1,7 @@
 # apps/desktop
 
-macOS desktop app: a Tauri 2 shell around the bundled `apps/web` build, with a tray icon. Decision and the WebAuthn
-findings: `spikes/pb-desktop-tauri/README.md` (PB-115). Cross-cutting rules are in the root `AGENTS.md`.
+macOS desktop app: a Tauri 2 shell around the bundled `apps/web` build, with a tray icon.
+Cross-cutting rules are in the root `AGENTS.md`.
 
 ## Commands
 

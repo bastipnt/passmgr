@@ -50,6 +50,8 @@ jobs:
 
       - run: pnpm lint:md
 
+      - run: pnpm lint:old-name
+
       - run: pnpm typecheck $AFFECTED
 
       - run: pnpm build $AFFECTED
@@ -129,7 +131,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: jq -e 'map_values(.result) | debug | all(.[]; . == "success" or . == "skipped")' <<< "$NEEDS"
 
-  # A docs-only change skips check, whose pnpm lint holds this Markdown check.
+  # A docs-only change skips check, whose pnpm lint holds this Markdown check; the old-name check goes with it.
   markdown:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code == 'false' }}
@@ -142,6 +144,8 @@ jobs:
           node-version-file: .node-version
 
       - run: node scripts/check-md-line-length.mjs
+
+      - run: node scripts/check-old-name.mjs
 
   # apps/desktop needs Rust and macOS, so the root build leaves it out (apps/desktop/CLAUDE.md).
   desktop:
