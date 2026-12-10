@@ -18,6 +18,8 @@ const config = {
   incrementalFile: "reports/stryker-incremental-client.json",
   concurrency: 2,
   timeoutMS: 180000,
+  // The dry run includes the server integration suite: about 4 min on a CI runner, the default is 5.
+  dryRunTimeoutMinutes: 15,
   reporters: ["progress", "html", "json", "clear-text"],
   htmlReporter: { fileName: "reports/mutation/client/index.html" },
   jsonReporter: { fileName: "reports/mutation/client/mutation.json" },
