@@ -11,8 +11,9 @@ type Routes = Record<string, () => Response>;
 
 function fetcher(routes: Routes): typeof fetch {
   return (async (input: RequestInfo | URL) => {
-    const route = routes[String(input)];
-    if (!route) throw new TypeError(`no route ${String(input)}`);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const route = routes[url];
+    if (!route) throw new TypeError(`no route ${url}`);
     return route();
   }) as typeof fetch;
 }

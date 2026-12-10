@@ -5,7 +5,7 @@ import { createTestDatabases } from "@repo/store/testing";
 import { installFakeSealer } from "@repo/store/testing/fake-sealer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TRPCClientError } from "@trpc/client";
-import { act, type ContextType, createElement, useContext } from "react";
+import { act, type ContextType, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -111,24 +111,28 @@ async function launch() {
     return null;
   }
   const preferences = new Map<string, string>();
-  const store = createElement(StoreProvider, {
-    profiles,
-    syncEnabled: false,
-    onSignedOut,
-    biometricSupport: async () => false,
-    children: createElement(Probe),
-  });
-  const tree = createElement(QueryClientProvider, {
-    client: new QueryClient(),
-    children: createElement(PreferencesProvider, {
-      store: {
-        get: (key) => preferences.get(key) ?? null,
-        set: (key, value) => void preferences.set(key, value),
-        remove: (key) => void preferences.delete(key),
-      },
-      children: createElement(SessionProvider, { children: store }),
-    }),
-  });
+  const tree = (
+    <QueryClientProvider client={new QueryClient()}>
+      <PreferencesProvider
+        store={{
+          get: (key) => preferences.get(key) ?? null,
+          set: (key, value) => void preferences.set(key, value),
+          remove: (key) => void preferences.delete(key),
+        }}
+      >
+        <SessionProvider>
+          <StoreProvider
+            profiles={profiles}
+            syncEnabled={false}
+            onSignedOut={onSignedOut}
+            biometricSupport={async () => false}
+          >
+            <Probe />
+          </StoreProvider>
+        </SessionProvider>
+      </PreferencesProvider>
+    </QueryClientProvider>
+  );
   const root = createRoot(document.createElement("div"));
   act(() => root.render(tree));
   unmounts.push(() => root.unmount());
