@@ -11,6 +11,7 @@ CODE_OF_CONDUCT.md
 CONTRIBUTING.md
 README.md
 SECURITY.md
+apps/landing/.impeccable/surfaces/index-html.md
 apps/mobile/README.md
 apps/server/CLAUDE.md
 apps/server/README.md
