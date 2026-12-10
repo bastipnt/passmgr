@@ -102,7 +102,10 @@
 	header Cache-Control no-cache
 	encode zstd gzip
 	root * /landing
-	file_server
+	# Design notes for agents (apps/landing/PRODUCT.md, DESIGN.md, .impeccable/) are not part of the site.
+	file_server {
+		hide PRODUCT.md DESIGN.md .impeccable
+	}
 }
 
 # The former app hosts' /sw.js (infra/legacy-host/sw.js); the host proxy redirects the rest.
