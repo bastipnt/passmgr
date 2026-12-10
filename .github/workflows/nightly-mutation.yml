@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: nightly-mutation
+  # Per ref: the scheduled run on main must not cancel a run dispatched on a branch.
+  group: nightly-mutation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
