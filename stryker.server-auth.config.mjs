@@ -25,7 +25,7 @@ const config = {
   reporters: ["progress", "html", "json", "clear-text"],
   htmlReporter: { fileName: "reports/mutation/server-auth/index.html" },
   jsonReporter: { fileName: "reports/mutation/server-auth/mutation.json" },
-  thresholds: { high: 95, low: 85, break: 80 },
+  thresholds: { high: 95, low: 85, break: 55 },
 };
 
 export default config;

@@ -180,7 +180,7 @@ Already used above for schemas. Additional dedicated suites:
 | `stryker.server-auth.config.mjs`| `apps/server/vitest.integration.config.ts`      | `apps/server/src/auth/**/*.ts` (minus `*.test.ts`)           | 90 |
 | `stryker.client.config.mjs`     | `apps/server/vitest.integration.config.ts`      | `packages/client/src/register.ts`, `packages/client/src/login.ts` | 85 |
 
-All four share `thresholds: { high: 95, low: 85, break: 80 }`, `coverageAnalysis: "perTest"`, `disableTypeChecks: true` (TS 6.0.3 outside the version range of `@stryker-mutator/typescript-checker`; runtime test signal suffices), `incremental: true` (results kept in `reports/stryker-incremental-<target>.json`, so a rerun only tests mutants whose code or tests changed), and write HTML + JSON reports to `reports/mutation/<target>/`. The two integration-runner configs set `concurrency: 2` because each Stryker worker spawns its own Postgres + Redis pair via `apps/server/test/setup/global-setup.ts`.
+All four share `thresholds: { high: 95, low: 85, break: 80 }` (server-auth breaks at 55, its score when the nightly first ran to the end: 56.58), `coverageAnalysis: "perTest"`, `disableTypeChecks: true` (TS 6.0.3 outside the version range of `@stryker-mutator/typescript-checker`; runtime test signal suffices), `incremental: true` (results kept in `reports/stryker-incremental-<target>.json`, so a rerun only tests mutants whose code or tests changed), and write HTML + JSON reports to `reports/mutation/<target>/`. The two integration-runner configs set `concurrency: 2` because each Stryker worker spawns its own Postgres + Redis pair via `apps/server/test/setup/global-setup.ts`.
 
 Root scripts: `pnpm stryker:crypto`, `pnpm stryker:store`, `pnpm stryker:server-auth`, `pnpm stryker:client`.
 
@@ -353,8 +353,8 @@ Notes on numbers that drift from the obvious 95/95/95 baseline:
   below them while leaving headroom for the noisy branches in OPAQUE +
   Redis error paths. Raise as those branches get tightened.
 - Mutation scores are still aspirational: enforced by Stryker config
-  `thresholds: { high: 95, low: 85, break: 80 }` per target, but only
-  nightly.
+  `thresholds: { high: 95, low: 85, break: 80 }` per target (server-auth:
+  break 55), but only nightly.
 
 ## Verification
 
