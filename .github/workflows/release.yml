@@ -35,7 +35,8 @@ jobs:
       web_digest: ${{ steps.digest.outputs.web_digest }}
       server_digest: ${{ steps.digest.outputs.server_digest }}
     strategy:
-      fail-fast: true
+      # A failed leg must not cancel the other: a re-run then redoes only the failed image.
+      fail-fast: false
       matrix:
         include:
           - name: web
@@ -96,7 +97,20 @@ jobs:
 
       # Signed SLSA build provenance, stored in the registry next to the image. Check it with
       # `gh attestation verify oci://<image>@<digest> --repo <owner>/<repo>`.
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      # Sigstore's transparency log (Rekor) sometimes answers 500 for a moment: one retry after a pause.
+      - id: attest
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.digest.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 60
+
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.digest.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
