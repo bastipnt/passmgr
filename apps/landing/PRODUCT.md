@@ -35,7 +35,7 @@ its honest status, and opens the demo.
 
 ## Operating Context
 
-- Live demo with example data: https://pass.lutrel.com. Everything stays in the browser; nothing is sent to a server.
+- Live demo with example data: https://pass.lutrel.com/demo. Everything stays in the browser; nothing is sent to a server.
 - Source: https://github.com/lutrel/lutrel. Website: https://lutrel.com.
 
 ## Capabilities and Constraints

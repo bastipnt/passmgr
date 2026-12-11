@@ -1,15 +1,11 @@
 import { useStore } from "@repo/client";
 import { BrandMark } from "@repo/ui/components/BrandMark";
 import { buttonVariants } from "@repo/ui/components/Button";
-import { FieldError } from "@repo/ui/components/Field";
-import { Spinner } from "@repo/ui/components/Spinner";
 import { cn } from "@repo/ui/lib/utils";
 import { Link, Redirect, useSearchParams } from "wouter";
 import { authPaths } from "@/app/route-paths";
 import { PageMeta } from "@/components/PageMeta";
-import { useDemoEscapeHatch, useDemoMode } from "@/features/demo";
 import AuthTextLink from "./AuthTextLink";
-import { useStartDemo } from "./use-start-demo";
 
 const choice = (variant: "default" | "outline") =>
   cn(buttonVariants({ variant }), "h-12 w-full rounded-xl font-semibold text-base");
@@ -22,12 +18,9 @@ export default function WelcomePage() {
   const { loaded, profiles } = useStore();
   const [searchParams] = useSearchParams();
   const invite = searchParams.get("invite");
-  const demoMode = useDemoMode();
-  const demo = useStartDemo();
-  useDemoEscapeHatch();
 
   if (!loaded) return null;
-  if (profiles.length > 0 && !demo.preparing) return <Redirect to={authPaths.unlock} replace />;
+  if (profiles.length > 0) return <Redirect to={authPaths.unlock} replace />;
 
   const createHref =
     invite === null ? authPaths.create : `${authPaths.create}?${new URLSearchParams({ invite })}`;
@@ -47,38 +40,20 @@ export default function WelcomePage() {
             Local-first, zero-knowledge password manager made for everyone.
           </p>
         </div>
-        {demoMode ? (
-          <div className="flex w-full flex-col gap-3">
-            <p className="text-muted-foreground text-sm">
-              Explore Lutrel with example data. Everything stays in this browser.
-            </p>
-            <button
-              type="button"
-              onClick={() => void demo.start()}
-              disabled={demo.preparing}
-              className={choice("default")}
-            >
-              {demo.preparing && <Spinner className="size-4.5" />}
-              {demo.preparing ? "Preparing your demo…" : "Try the demo"}
-            </button>
-            {demo.errorMessage && <FieldError variant="box">{demo.errorMessage}</FieldError>}
-          </div>
-        ) : (
-          <>
-            <nav aria-label="Get started" className="flex w-full flex-col gap-3">
-              <Link href={createHref} className={choice("default")}>
-                Create a new vault
-              </Link>
-              <Link href={authPaths.accountLogin} className={choice("outline")}>
-                Log in to an existing account
-              </Link>
-            </nav>
-            <p className="text-muted-foreground text-sm">
-              Have a backup or another app&apos;s export?{" "}
-              <AuthTextLink href={authPaths.restore}>Import it</AuthTextLink>
-            </p>
-          </>
-        )}
+        <nav aria-label="Get started" className="flex w-full flex-col gap-3">
+          <Link href={createHref} className={choice("default")}>
+            Create a new vault
+          </Link>
+          <Link href={authPaths.accountLogin} className={choice("outline")}>
+            Log in to an existing account
+          </Link>
+        </nav>
+        <p className="text-muted-foreground text-sm">
+          Have a backup or another app&apos;s export?{" "}
+          <AuthTextLink href={authPaths.restore}>Import it</AuthTextLink>
+          <br />
+          Just looking? <AuthTextLink href={authPaths.demo}>Try the demo</AuthTextLink>
+        </p>
       </div>
     </>
   );

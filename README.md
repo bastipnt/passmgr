@@ -6,7 +6,7 @@ A full-stack, cross-platform, **offline-first** password manager built on **OPAQ
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
 
-**[Try the live demo → pass.lutrel.com](https://pass.lutrel.com)**
+**[Try the live demo → pass.lutrel.com/demo](https://pass.lutrel.com/demo)**
 
 ![Lutrel web app showing the demo vault](./docs/images/vault.png)
 
@@ -19,7 +19,7 @@ A full-stack, cross-platform, **offline-first** password manager built on **OPAQ
 - **What:** a password manager for web, mobile (iOS / Android), macOS and the browser, with an optional sync server.
 - **Zero knowledge:** [OPAQUE](https://datatracker.ietf.org/doc/draft-irtf-cfrg-opaque/) login means the server never sees your master password, not even in transit. Everything in a vault is encrypted on your device first (Argon2id + XChaCha20-Poly1305).
 - **Local first:** start with a local vault on the device and no account; link it to an account later to sync. A vault works offline.
-- **Try it:** [pass.lutrel.com](https://pass.lutrel.com) is a demo with example data. Everything stays in your browser; nothing is sent to a server.
+- **Try it:** [pass.lutrel.com/demo](https://pass.lutrel.com/demo) is a demo with example data. Everything stays in your browser; nothing is sent to a server.
 - **Run it:** `pnpm install && pnpm db:up && pnpm db:migrate && pnpm dev` (needs Node, pnpm, Docker). See [Quick start](#quick-start).
 - **Status:** works end to end, **unaudited**. License: AGPL-3.0.
 

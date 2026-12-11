@@ -15,7 +15,6 @@ import { useCallback, useState } from "react";
 import { Redirect } from "wouter";
 import { authPaths } from "@/app/route-paths";
 import { PageMeta } from "@/components/PageMeta";
-import { useDemoEscapeHatch } from "@/features/demo";
 import { useStoragePersistent } from "@/hooks/use-storage-persistent";
 import DemoUnlockCard from "./DemoUnlockCard";
 import PrivateWindowNote from "./PrivateWindowNote";
@@ -39,7 +38,6 @@ export default function LoginPage() {
   const [pickFailed, setPickFailed] = useState(false);
 
   const store = useStore();
-  useDemoEscapeHatch();
   const demo = useStartDemo();
   const persistent = useStoragePersistent();
   const pendingChanges = usePendingChangeCount();

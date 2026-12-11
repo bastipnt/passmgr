@@ -34,8 +34,7 @@ your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The sig
 - `frontendDist` is `apps/web/dist`: the code is installed once with the app, not fetched from a host on every load
   (`docs/security/web-served-code-trust.md`, Closing the gap). Never point the window at a hosted URL (`devUrl` or a
   window `url`); `test/shell-config.test.mjs` fails on it.
-- `beforeDevCommand` / `beforeBuildCommand` build web with `VITE_DEMO_MODE=false` (its `.env.production` is the
-  demo). `VITE_SERVER_URL` passes through from the environment and defaults to `/trpc`: without one the web app's tRPC
+- `beforeDevCommand` / `beforeBuildCommand` build web. `VITE_SERVER_URL` passes through from the environment and defaults to `/trpc`: without one the web app's tRPC
   client throws at startup, local vaults included; such a build has no account sync.
 - Sync with an account: build with `VITE_SERVER_URL` set to the server's tRPC URL (`https://pass.example.com/trpc`;
   plain HTTP only to `localhost` / `127.0.0.1`, e.g. `VITE_SERVER_URL=http://localhost:3000/trpc pnpm --filter

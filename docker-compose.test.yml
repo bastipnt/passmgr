@@ -17,7 +17,6 @@ services:
       dockerfile: Dockerfile.web
       args:
         VITE_SERVER_URL: /trpc
-        VITE_DEMO_MODE: "false"
     image: lutrel-web:test
     ports:
       - "127.0.0.1:${WEB_PORT:-8080}:8080"
