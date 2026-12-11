@@ -242,7 +242,7 @@ export function RecordFormFields<T extends RecordType>({
               <ExtraFormFields control={control} setValue={setValue} />
             </div>
           ) : (
-            <ExtraFormFields control={control} setValue={setValue} wide />
+            !layout.fixedFields && <ExtraFormFields control={control} setValue={setValue} wide />
           )}
 
           {!layout.noteFirst && (

@@ -204,7 +204,11 @@ can't be shared or rotated like any other vault.
 ### D4 — Record payload: typed, versioned, inside the ciphertext
 
 - The decrypted payload is a discriminated union on **`type`**: `login | card | identity |
-  note | ssh_key | api_key | wifi` (extensible; `passkey` comes with the extension work).
+  note | ssh_key | api_key | wifi | passkey` (extensible). A `passkey` (ES256, discoverable) is made by the
+  extension's WebAuthn provider, never by a form, a duplicate or an import from another manager or the own CSV
+  (those skip it). Encrypted and JSON backups keep it, so restoring one brings it back. Its private key (PKCS8,
+  base64) is never shown or copied, and its form edits only title, note and tags. Its creation time is
+  `credentialCreatedAt`, not `createdAt`, which an export record already uses for the record's own.
 - Shared base fields: `title`, `note`, `favorite`, `tags`, `customFields`, an `attachments`
   placeholder. Type-specific fields sit next to them.
 - `type` and every other field live **inside the ciphertext**. The server never learns record

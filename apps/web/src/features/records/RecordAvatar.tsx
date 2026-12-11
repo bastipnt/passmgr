@@ -5,6 +5,7 @@ import { cn } from "@repo/ui/lib/utils";
 import {
   BracesIcon,
   CreditCardIcon,
+  FingerprintIcon,
   IdCardIcon,
   KeyRoundIcon,
   type LucideIcon,
@@ -23,6 +24,7 @@ export const RECORD_TYPE_ICONS: Record<RecordType, LucideIcon> = {
   ssh_key: SquareTerminalIcon,
   api_key: BracesIcon,
   wifi: WifiIcon,
+  passkey: FingerprintIcon,
 };
 
 const SIZES = {

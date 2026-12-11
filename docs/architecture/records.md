@@ -110,13 +110,25 @@ The browser extension's popup closes before a timer could fire: it copies with `
 a background alarm, armed before a password or TOTP code is handed to the popup, or a generated password is copied
 (`apps/extension/CLAUDE.md`, "Popup: search, copy, fill, TOTP and generator").
 
+## Passkeys
+
+A `passkey` record (`recordTypeSchema("passkey", …)`, ADR 0001 D4) holds one WebAuthn credential: `rpId`,
+`credentialId`, `userHandle`, `userName`, `displayName`, `privateKey` (PKCS8, base64), `signCount`,
+`credentialCreatedAt`, `lastUsedAt`. Only the extension's WebAuthn provider makes one (`RECORD_FORM_LAYOUT`
+`fixedFields`): the type picker, the empty list's "New" button and Duplicate leave it out (`CREATABLE_RECORD_TYPES`;
+`useDuplicateSource` refuses a passkey source, so a hand-made `?duplicate=` link closes too), and so do the importers
+from other managers and the own CSV import (a CSV row of it is skipped). Encrypted and JSON backups keep passkeys: their
+import (`importExportData`) restores them. Web and mobile list it with its site as the subtitle (search
+matches the site and the username) and show site, username, created and last used; the private key is never shown
+or copied. Its form edits title, note and tags only; `recordFromForm` keeps the credential and extra fields.
+
 ## Duplicate
 
 Duplicate (web `MoreDropdown`, mobile record "More" menu): opens the create form as a copy, nothing saved until Save.
 The URL carries only the source id (web `?new&duplicate=<id>`, mobile `recordPaths.duplicate`); `duplicateValues`
 (`records/record-edit.ts`) titles it "(copy)" and drops `favorite` / `passwordChangedAt`; the source's vault is the default
 target when writable (`useTargetVault`'s `preferredVaultId`). `read` members may duplicate into a vault of their own
-(`useRecordVault().canDuplicate`). A source gone meanwhile closes the form (`useDuplicateSource`).
+(`useRecordVault().canDuplicate`, never a passkey). A source gone meanwhile closes the form (`useDuplicateSource`).
 
 ## Tags and search
 
