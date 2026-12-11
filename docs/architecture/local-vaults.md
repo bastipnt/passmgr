@@ -55,8 +55,8 @@ Every web build has the demo at `/demo` (`authPaths.demo`, `DemoPage`; the landi
 offers **Try the demo**). Without a demo profile on the device it starts one right away: `useDemoVault().startDemo`
 creates a `local` profile marked `demo` in the registry (`ProfileEntry.demo`, `ProfileStore.create`'s `demo`), named
 "Demo vault", under the public `DEMO_PASSWORD` (Argon2 still runs), wipes its recovery key, unlocks with the account key
-in memory and fills it with `demoSeed()` (`@repo/schema`: the dev seed's example records over `SEED_VAULTS`, shared
-with `packages/db/devSeed.ts`, plus favorites, password history and trash) through `seedDemoVault`: the extra vaults,
+in memory and fills it with `demoSeed()` (`@repo/schema`: example records over `SEED_VAULTS` with favorites, password
+history and trash; `packages/db/devSeed.ts` seeds the same) through `seedDemoVault`: the extra vaults,
 then every version dated back (`RecordRepository.writeImport` / `delete` take an `at`, `Vault.writeLocalChanges` a
 `now`). With one, it selects it and shows its unlock (`DemoUnlockCard`, `docs/architecture/auth.md`).
 A new demo replaces the device's old one (removed once the new one is active). A demo profile never links:
