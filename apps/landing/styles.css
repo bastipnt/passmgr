@@ -225,9 +225,9 @@ p {
   margin: 0 auto;
 }
 h1 {
-  max-width: 8.5ch;
-  font-size: clamp(3.2rem, 7vw, 6rem);
-  line-height: 0.9;
+  max-width: 13ch;
+  font-size: clamp(2.6rem, 5.5vw, 4.75rem);
+  line-height: 0.95;
 }
 .lede {
   max-width: 34ch;
