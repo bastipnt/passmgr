@@ -27,6 +27,7 @@ export * from "./src/hooks/use-duplicate-source";
 export * from "./src/hooks/use-email-verification";
 export * from "./src/hooks/use-emergency-kit";
 export * from "./src/hooks/use-enroll-biometric";
+export * from "./src/hooks/use-error-reports";
 export * from "./src/hooks/use-export";
 export * from "./src/hooks/use-generator-defaults";
 export * from "./src/hooks/use-import";

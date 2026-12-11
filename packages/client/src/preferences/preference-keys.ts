@@ -22,6 +22,9 @@ export const PREF_KEYS = {
   sidebarCollapsed: "lutrel-sidebar-collapsed",
   /** Opt-in favicon lookups (`WebsiteIconsContext`); off sends no host to DuckDuckGo or our server. */
   websiteIcons: "lutrel-website-icons",
+  /** Opt-in error reports to our own server (ADR 0003). */
+  errorReports: "lutrel-error-reports",
+  unsentErrorReports: "lutrel-unsent-error-reports",
 
   generatorMode: "lutrel-generator-mode",
   generatorPasswordOptions: "lutrel-generator-password-options",

@@ -235,3 +235,5 @@ values pass); the theme is parsed by `@repo/ui-shared` `parseThemePreference`.
   server counter by kind / area / platform / release only, nothing from the error. `ClientErrorReporter` (in
   `App.tsx`, inside the providers) arms it while an account session is attached. A new `RouteErrorBoundary` needs
   its `area`. Details and limits: `docs/ops/monitoring.md`, "Client crashes".
+- Error reports (opt-in, ADR 0003): the same call captures an allowlisted report (`captureErrorReport`); toggle and
+  unsent list in Settings → Security (`ErrorReportsSettings`).

@@ -127,3 +127,5 @@ Shared logic is in `packages/client/src/errors` (see `apps/web/CLAUDE.md`, "Erro
 - Crash counts: the fallback calls `reportNativeError` (server counter by kind / area / platform / release, nothing
   from the error); `routeErrorFallback(area)` takes the area. `ClientErrorReporter` sits in the root layout inside the
   providers. See `docs/ops/monitoring.md`, "Client crashes".
+- Error reports (opt-in, ADR 0003): `reportNativeError` also captures one; the root layout keeps its route current
+  (`setErrorRoute`). Toggle in Settings → General (`ErrorReportsSection`).

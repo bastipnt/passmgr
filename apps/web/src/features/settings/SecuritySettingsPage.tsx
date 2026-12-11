@@ -10,6 +10,7 @@ import Link from "@repo/ui/components/Link";
 import { useIsMobile } from "@repo/ui/hooks/use-is-mobile";
 import { settingsPaths } from "@/app/route-paths";
 import { websiteIconsHint } from "@/lib/website-icons";
+import { ErrorReportsSettings } from "./ErrorReportsSettings";
 import { SettingsChoiceRow } from "./SettingsChoiceRow";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsPage } from "./SettingsPage";
@@ -108,6 +109,7 @@ export default function SecuritySettingsPage() {
           control={<SettingsSwitch checked={websiteIcons} onCheckedChange={setWebsiteIcons} />}
         />
       </SettingsGroup>
+      <ErrorReportsSettings />
       <AccountHint />
     </SettingsPage>
   );

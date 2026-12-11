@@ -163,6 +163,24 @@ on, each shown login asks for its first website's favicon from DuckDuckGo (`icon
   path that breaks TLS) learns which sites the user has logins for; our server sees nothing of it.
 - Off, no request is made.
 
+## Error reports (our own server, opt-in)
+
+Opt-in per device (Settings → Security on web, Settings → General on mobile), off by default (ADR 0003).
+
+- **What leaves the device:** error ID, error type and code, stack frames (function, file name, line, column), app
+  version, platform and OS version, and the route pattern (`/record/:id`). No message text, no record or form data,
+  no user ID or email. The server refuses any other field (`errorReportSchema`).
+- **When:** only errors that happen while the toggle is on are sent, and only while an account session is attached.
+  One that happens without a session (a local vault, the unlock screen) waits on the device and is sent the next time
+  an account session is attached. The request carries no session headers.
+- **On the server:** the report is one log line without a request ID, and the request log leaves out the client
+  address for this route. The per-IP limits hold the address in memory (and in Redis for the general rate limit). A
+  proxy in front may still log it, and timing can correlate log lines.
+- **On the device:** up to 10 unsent reports sit in the app's preferences, to view, copy or delete.
+- **Native mobile crashes** are not covered: the stores' crash reports go to Apple / Google under the phone's system
+  setting, not this toggle.
+- The anonymous crash counter (`clientError.report`: kind, area, platform, version) is not behind this toggle.
+
 ## Two-factor (TOTP + backup codes)
 
 Opt-in per account (Settings → Security). It gates the **server login** only: with it on, a correct

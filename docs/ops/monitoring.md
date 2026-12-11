@@ -65,6 +65,10 @@ usual per-IP rate limit applies.
 What a count can't tell: the stack. For that the user copies the "Copy error details" text (no message, no record data)
 from the error screen or toast and sends it.
 
+Error reports: a user who opted in also sends the stack (ADR 0003, `clientError.send`). Each is one log line,
+`client.error_report`, with the report under `report`; search Loki for the error ID the user quotes. At most 20 per
+address and hour. What it holds: `docs/security/threat-model-inputs.md` (Error reports).
+
 ## Dashboards and alerts
 
 Provisioned from files in the monitoring repo (`grafana/provisioning`, `grafana/dashboards/lutrel/lutrel.json`): datasources
