@@ -27,6 +27,9 @@ services:
       caddy_0.header.Strict-Transport-Security: "max-age=31536000"
       caddy_1: ${LANDING_HOSTNAMES:?LANDING_HOSTNAMES is required}
       caddy_1.reverse_proxy: "{{upstreams 8081}}"
+      # One address for search engines: a www. landing hostname redirects to the bare one.
+      caddy_1.@www.header_regexp: "www Host ^www\\.(.+)"
+      caddy_1.redir: "@www https://{re.www.1}{uri} permanent"
       caddy_1.header.Strict-Transport-Security: "max-age=31536000"
       # Former hosts of the app: their origin's local vaults and passkeys stay behind (no migration).
       # /sw.js answers 200: browsers drop a worker update that redirects, so the old app would stay.

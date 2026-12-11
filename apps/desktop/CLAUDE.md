@@ -34,8 +34,9 @@ your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The sig
 - `frontendDist` is `apps/web/dist`: the code is installed once with the app, not fetched from a host on every load
   (`docs/security/web-served-code-trust.md`, Closing the gap). Never point the window at a hosted URL (`devUrl` or a
   window `url`); `test/shell-config.test.mjs` fails on it.
-- `beforeDevCommand` / `beforeBuildCommand` build web. `VITE_SERVER_URL` passes through from the environment and defaults to `/trpc`: without one the web app's tRPC
-  client throws at startup, local vaults included; such a build has no account sync.
+- `beforeDevCommand` / `beforeBuildCommand` build web. `VITE_SERVER_URL` passes through from the environment and
+  defaults to `/trpc`: without one the web app's tRPC client throws at startup, local vaults included; such a build
+  has no account sync.
 - Sync with an account: build with `VITE_SERVER_URL` set to the server's tRPC URL (`https://pass.example.com/trpc`;
   plain HTTP only to `localhost` / `127.0.0.1`, e.g. `VITE_SERVER_URL=http://localhost:3000/trpc pnpm --filter
   desktop dev`, or set it in the git-ignored `apps/desktop/.env`, which `dev` loads and `build` never does, so it
@@ -59,10 +60,10 @@ your keychain, listed in `docs/ops/desktop-releases.md` (Apple signing). The sig
   command needs its own permission, that test's list changed, and a Rust unit test.
 - CSP, COOP and `nosniff` mirror the `Caddyfile` (CSP pinned by `test/shell-config.test.mjs`), except that
   `connect-src` adds Tauri's IPC sources `ipc: http://ipc.localhost` (else `invoke` logs a CSP error and falls back
-  to the slower postMessage bridge) and `img-src` adds `https://icons.duckduckgo.com`: `tauri://` has no `/icons/` route, so the web build fetches
-  website icons from DuckDuckGo directly in the shell (`apps/web/src/lib/website-icons.ts`). A build with a server
-  adds its origin, and only it, to `connect-src` (`scripts/server-origin.mjs`; the test fails on any other change to
-  the CSP). COEP stays
+  to the slower postMessage bridge) and `img-src` adds `https://icons.duckduckgo.com`: `tauri://` has no `/icons/`
+  route, so the web build fetches website icons from DuckDuckGo directly in the shell
+  (`apps/web/src/lib/website-icons.ts`). A build with a server adds its origin, and only it, to
+  `connect-src` (`scripts/server-origin.mjs`; the test fails on any other change to the CSP). COEP stays
   `credentialless` (the web sends `require-corp`): WebKit ignores it, and on `tauri://` it never exposes
   `SharedArrayBuffer` even when isolated, so the shell's vaults need their own storage fix either way. Tauri adds
   hashes to the CSP for its own scripts; `dangerousDisableAssetCspModification: ["style-src"]` keeps it off
