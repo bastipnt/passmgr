@@ -23,18 +23,13 @@ const fontFace = (family: string, { pkg, file }: { pkg: string; file: string }) 
   const data = readFileSync(path.join(dir, "files", `${file}.woff2`)).toString("base64");
   return `@font-face{font-family:"${family}";font-weight:100 900;src:url(data:font/woff2;base64,${data}) format("woff2")}`;
 };
-const fonts = [fontFace("Display", FONT_FACES.display), fontFace("Sans", FONT_FACES.sans)].join(
-  "\n",
-);
+const fonts = fontFace("Display", FONT_FACES.display);
 
 const svgPage = (svgFile: string) =>
   `<style>*{margin:0}html,body{width:100%;height:100%;overflow:hidden;background:transparent}img{display:block;width:100%;height:100%}</style>` +
   `<img src="data:image/svg+xml;base64,${readFileSync(svgFile).toString("base64")}">`;
 
 type Target = { out: string; size: [number, number]; html: string };
-
-const dataUri = (svgFile: string) =>
-  `data:image/svg+xml;base64,${readFileSync(svgFile).toString("base64")}`;
 
 const square = (out: string, size: number, svgFile: string): Target => ({
   out,
@@ -55,9 +50,10 @@ const targets: Target[] = [
   {
     out: pub("og-image.png"),
     size: [1200, 630],
-    html: readFileSync(brand("og-image.html"), "utf8")
-      .replace("</head>", `<style>${fonts}</style></head>`)
-      .replace("ICON_SRC", dataUri(tile)),
+    html: readFileSync(brand("og-image.html"), "utf8").replace(
+      "</head>",
+      `<style>${fonts}</style></head>`,
+    ),
   },
   square(pub("favicon-32.png"), 32, tile),
   square(pub("icon-192.png"), 192, tile),

@@ -24,8 +24,8 @@ compile in the Metro transform via `withUniwindConfig` (`apps/mobile/metro.confi
 - Read tokens in JS via `useCSSVariable(name)` (in components) or
   `Uniwind.getCSSVariable(name)` (outside). Wrap non-core third-party components with
   `withUniwind` to give them `className`; reanimated's view is wrapped once, `AnimatedView` (`@repo/ui-native`).
-- **Look = web at phone width.** Screens wrap in `Screen` (`@repo/ui-native`; flat ground, `field` on auth
-  renders the `LightField` blob backdrop). Stack `contentStyle`: pages `bg-edge-tint`,
+- **Look = web at phone width.** Screens wrap in `Screen` (`@repo/ui-native`; flat ground).
+  Stack `contentStyle`: pages `bg-edge-tint`,
   formSheets `bg-popover`. Lists and field groups are flush (`Section` / `SectionGroup`,
   `RecordListItem`, `RecordDetailsItem` — whole row copies), not boxed cards. Prefer native chrome:
   header bar items and `SegmentedControl` (SwiftUI picker). No bottom `Stack.Toolbar`: it collides with

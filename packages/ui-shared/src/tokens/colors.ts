@@ -12,10 +12,7 @@ export const LEVEL_COLOR = {
   "very-strong": "#34d399",
 } as const;
 
-/**
- * The four blobs of mobile's light field, and the
- * `text-spectrum` gradient that runs through the same hues.
- */
+/** The hues of the `text-spectrum` gradient; mobile's welcome chips use them too. */
 export const FIELD_COLORS = {
   pink: "#ff3d8b",
   amber: "#ffb23f",
