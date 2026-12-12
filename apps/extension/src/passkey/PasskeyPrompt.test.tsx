@@ -17,6 +17,7 @@ const OPEN: PasskeyReply = { state: "open", passkey: PASSKEY };
 let requests: PasskeyRequest[];
 let offered: PasskeyReply;
 let created: PasskeyReply;
+let signed: PasskeyReply;
 let root: Root;
 let container: HTMLElement;
 let realClick: boolean;
@@ -38,6 +39,7 @@ const send = vi.fn(async (request: PasskeyRequest): Promise<PasskeyReply> => {
   requests.push(request);
   if (request.type === "offer") return offered;
   if (request.type === "create") return created;
+  if (request.type === "sign") return signed;
   return { state: "gone" };
 });
 
@@ -46,6 +48,7 @@ beforeEach(() => {
   requests = [];
   offered = OPEN;
   created = { state: "created" };
+  signed = { state: "signed" };
   realClick = true;
   clock = { now: 0 };
   reportVisible = undefined;
@@ -214,5 +217,104 @@ describe("passkey prompt", () => {
     offered = { state: "gone" };
     await render();
     expect(posted).toHaveBeenCalledWith(PASSKEY_PROMPT_CLOSE, "*");
+  });
+});
+
+describe("passkey prompt, sign-in", () => {
+  const ACCOUNTS = [
+    {
+      credentialId: "q0VTn8kq3vL0Yb2dE5xwRg",
+      title: "Example",
+      userName: "alice",
+      displayName: "Alice",
+    },
+    { credentialId: "AAECAwQFBgcICQoLDA0ODw", title: "Example work" },
+  ];
+  const CHOOSE: PasskeyReply = { state: "choose", rpId: "example.com", accounts: ACCOUNTS };
+  const sign = (credentialId: string) => ({ type: "sign", token: "tok", credentialId });
+
+  beforeEach(() => {
+    offered = CHOOSE;
+  });
+
+  it("lists the site's passkeys by account and signs in with the chosen one", async () => {
+    await render();
+    expect(container.textContent).toContain("Sign in to example.com with a passkey from Lutrel?");
+    expect(button("Sign in as Example work")).toBeDefined();
+
+    await click(button("Sign in as Alice (alice)"));
+
+    expect(requests).toEqual([{ type: "offer", token: "tok" }, sign("q0VTn8kq3vL0Yb2dE5xwRg")]);
+    expect(container.textContent).toContain("Signed in.");
+  });
+
+  it("ignores a click the page made up (not trusted)", async () => {
+    await render();
+    realClick = false;
+    await click(button("Sign in as Alice (alice)"));
+    expect(requests).toEqual([{ type: "offer", token: "tok" }]);
+
+    realClick = true;
+    await click(button("Sign in as Alice (alice)"), 0);
+    expect(requests.at(-1)).toEqual(sign("q0VTn8kq3vL0Yb2dE5xwRg"));
+  });
+
+  it("ignores a click before the prompt was on screen for MIN_VISIBLE_MS", async () => {
+    await render();
+    await click(button("Sign in as Alice (alice)"), MIN_VISIBLE_MS - 1);
+    expect(requests).toEqual([{ type: "offer", token: "tok" }]);
+    await click(button("Sign in as Alice (alice)"), 1);
+    expect(requests.at(-1)).toEqual(sign("q0VTn8kq3vL0Yb2dE5xwRg"));
+  });
+
+  it("where the browser tracks visibility, signs only after it saw the prompt unobscured long enough", async () => {
+    observes = true;
+    await render();
+    await click(button("Sign in as Alice (alice)"));
+    expect(requests).toEqual([{ type: "offer", token: "tok" }]);
+
+    act(() => reportVisible?.(true));
+    await click(button("Sign in as Alice (alice)"));
+    expect(requests.at(-1)).toEqual(sign("q0VTn8kq3vL0Yb2dE5xwRg"));
+  });
+
+  it("says so when the background didn't see the prompt shown, and keeps the list", async () => {
+    signed = { state: "hidden" };
+    await render();
+    await click(button("Sign in as Alice (alice)"));
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/covered or hidden/);
+    expect(button("Sign in as Alice (alice)")).toBeDefined();
+  });
+
+  it("says a failed sign-in failed, not a save", async () => {
+    signed = { state: "failed" };
+    await render();
+    await click(button("Sign in as Alice (alice)"));
+    expect(container.textContent).toContain("Couldn't sign in with the passkey.");
+  });
+
+  it("goes to the browser's get on Use browser passkey instead, and cancels on Cancel", async () => {
+    await render();
+    await click(button("Use browser passkey instead"), 0);
+    expect(requests.at(-1)).toEqual({ type: "native", token: "tok" });
+    await click(button("Cancel"), 0);
+    expect(requests.at(-1)).toEqual({ type: "cancel", token: "tok" });
+  });
+
+  it("while locked, says to unlock from the toolbar and lists the passkeys once unlocked", async () => {
+    vi.useFakeTimers();
+    offered = { state: "signInLocked", rpId: "example.com" };
+    await render();
+    expect(container.textContent).toContain(
+      "Lutrel is locked. Unlock it from the toolbar button to sign in to example.com with a passkey.",
+    );
+
+    offered = CHOOSE;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LOCKED_POLL_MS);
+    });
+    await settle();
+    expect(button("Sign in as Alice (alice)")).toBeDefined();
   });
 });

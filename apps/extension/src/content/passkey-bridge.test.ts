@@ -7,6 +7,7 @@ import {
   BRIDGE_PAGE,
   type ContentBridgeMessage,
   type PasskeyCreateRequest,
+  type PasskeyGetRequest,
 } from "../shared/webauthn-bridge";
 import { type PasskeyBridge, startPasskeyBridge } from "./passkey-bridge";
 
@@ -27,7 +28,9 @@ let reply: PasskeyCreateReply | undefined;
 let bridge: PasskeyBridge;
 const prompt = { open: vi.fn(), close: vi.fn() };
 const create = vi.fn(async (_request: PasskeyCreateRequest) => reply);
+const get = vi.fn(async (_request: PasskeyGetRequest) => reply);
 const abort = vi.fn();
+const GET: PasskeyGetRequest = { challenge: "AgICAg", allowCredentials: ["BAU"] };
 
 beforeEach(() => {
   posted = [];
@@ -35,7 +38,7 @@ beforeEach(() => {
   vi.spyOn(window, "postMessage").mockImplementation((message: unknown) => {
     posted.push(message as ContentBridgeMessage);
   });
-  bridge = startPasskeyBridge(window, { create, abort, prompt });
+  bridge = startPasskeyBridge(window, { create, get, abort, prompt });
 });
 
 afterEach(() => {
@@ -44,6 +47,7 @@ afterEach(() => {
   prompt.open.mockClear();
   prompt.close.mockClear();
   create.mockClear();
+  get.mockClear();
   abort.mockClear();
 });
 
@@ -131,5 +135,33 @@ describe("passkey bridge", () => {
       { bridge: BRIDGE_CONTENT, id: "r1", result: { error: "NotAllowedError" } },
     ]);
     expect(prompt.open).toHaveBeenLastCalledWith("tok2");
+  });
+});
+
+describe("passkey bridge, sign-in", () => {
+  it("relays a checked get and frames the prompt; a malformed one goes to the browser", async () => {
+    await fromPage({ bridge: BRIDGE_PAGE, id: "g1", get: GET });
+    expect(get).toHaveBeenCalledWith(GET);
+    expect(create).not.toHaveBeenCalled();
+    expect(prompt.open).toHaveBeenCalledWith("tok");
+
+    await fromPage({ bridge: BRIDGE_PAGE, id: "g2", get: { ...GET, allowCredentials: [""] } });
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(results()).toEqual([
+      { bridge: BRIDGE_CONTENT, id: "g1", result: { error: "NotAllowedError" } },
+      { bridge: BRIDGE_CONTENT, id: "g2", result: { native: true } },
+    ]);
+  });
+
+  it("hands the page the assertion by the token", async () => {
+    await fromPage({ bridge: BRIDGE_PAGE, id: "g1", get: GET });
+    const assertion = {
+      credentialId: "BAU",
+      clientDataJSON: "e30",
+      authenticatorData: "AAAA",
+      signature: "MEQ",
+    };
+    expect(bridge.deliver("tok", { assertion })).toBe(true);
+    expect(results()).toEqual([{ bridge: BRIDGE_CONTENT, id: "g1", result: { assertion } }]);
   });
 });

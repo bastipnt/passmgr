@@ -12,6 +12,8 @@ import {
   isPasskeyAbortMessage,
   isPasskeyCreateMessage,
   isPasskeyCreateReply,
+  isPasskeyGetMessage,
+  isPasskeyGetRequest,
   isPasskeyMessage,
   isPasskeyResultMessage,
   isPopupMessage,
@@ -359,5 +361,64 @@ describe("passkey messages", () => {
     expect(
       isFrameShownMessage({ target: "content", frameShown: { page: "passkey", frameId: 3 } }),
     ).toBe(true);
+  });
+});
+
+describe("passkey sign-in messages", () => {
+  const GET = { challenge: "AgICAg", allowCredentials: ["BAU"], rpId: "example.com" };
+
+  it("takes a get request of exactly its fields, within WebAuthn's limits", () => {
+    expect(isPasskeyGetRequest(GET)).toBe(true);
+    expect(isPasskeyGetRequest({ challenge: "AgICAg", allowCredentials: [] })).toBe(true);
+    expect(isPasskeyGetRequest({ ...GET, extra: 1 })).toBe(false);
+    expect(isPasskeyGetRequest({ ...GET, challenge: "" })).toBe(false);
+    expect(isPasskeyGetRequest({ ...GET, allowCredentials: ["!"] })).toBe(false);
+    expect(isPasskeyGetRequest({ ...GET, allowCredentials: Array(65).fill("BAU") })).toBe(false);
+    expect(isPasskeyGetRequest({ ...GET, rpId: "x".repeat(254) })).toBe(false);
+  });
+
+  it("takes the content script's get message and nothing beside it", () => {
+    expect(isPasskeyGetMessage({ target: "background", passkeyGet: GET })).toBe(true);
+    expect(isPasskeyGetMessage({ target: "background", passkeyGet: GET, origin: "x" })).toBe(false);
+    expect(isPasskeyGetMessage({ target: "background", passkeyGet: { challenge: "" } })).toBe(
+      false,
+    );
+  });
+
+  it("takes the prompt's sign with a credential id only", () => {
+    const sign = { type: "sign", token: "t", credentialId: "BAU" };
+    expect(isPasskeyMessage({ target: "background", passkey: sign })).toBe(true);
+    expect(isPasskeyMessage({ target: "background", passkey: { type: "sign", token: "t" } })).toBe(
+      false,
+    );
+    expect(isPasskeyMessage({ target: "background", passkey: { ...sign, credentialId: "" } })).toBe(
+      false,
+    );
+    expect(
+      isPasskeyMessage({
+        target: "background",
+        passkey: { type: "offer", token: "t", credentialId: "BAU" },
+      }),
+    ).toBe(false);
+  });
+
+  it("takes an assertion result for the requesting frame", () => {
+    const assertion = {
+      credentialId: "BAU",
+      clientDataJSON: "e30",
+      authenticatorData: "AA",
+      signature: "MEQ",
+    };
+    const message = (result: unknown) => ({
+      target: "content",
+      passkeyResult: { token: "t", result },
+    });
+    expect(isPasskeyResultMessage(message({ assertion }))).toBe(true);
+    expect(isPasskeyResultMessage(message({ assertion: { ...assertion, userHandle: "AQ" } }))).toBe(
+      true,
+    );
+    expect(isPasskeyResultMessage(message({ assertion: { ...assertion, signature: 1 } }))).toBe(
+      false,
+    );
   });
 });

@@ -273,12 +273,12 @@ offers to save or update it (`apps/extension/CLAUDE.md`, Save prompt):
   domain covering or below the captured host (`example.com` for `login.example.com`) gets that login's prompt
   and can clickjack it; a site whose subdomains belong to different people (a hosting domain) is that case too.
 
-## Browser extension passkey provider (create)
+## Browser extension passkey provider (create and sign-in)
 
-A page's `navigator.credentials.create` can save a passkey in the vault instead of the OS dialog
-(`apps/extension/CLAUDE.md`, Passkeys). A second content script runs in the page's own JavaScript world (MAIN) to wrap
-the call; it relays the request over `window.postMessage` to the extension's content script, which frames an
-extension prompt. What a page can see or do:
+A page's `navigator.credentials.create` can save a passkey in the vault instead of the OS dialog, and its
+`navigator.credentials.get` can sign in with one (`apps/extension/CLAUDE.md`, Passkeys). A second content script runs
+in the page's own JavaScript world (MAIN) to wrap the calls; it relays the request over `window.postMessage` to the
+extension's content script, which frames an extension prompt. What a page can see or do:
 
 - **The bridge is the page's.** The page-world wrapper runs among the page's scripts: the page can read, replace or
   undo it, and see every bridge message (the request it made itself, the ack, the response it gets anyway). So it
@@ -295,15 +295,21 @@ extension prompt. What a page can see or do:
   `publickey-credentials-create` permissions policy), on https or http `localhost`. The rpId must be the host or a
   domain above it of at least two labels. Without the public suffix list a page on `a.co.uk` or `alice.github.io`
   can have a passkey saved for `co.uk` or `github.io`, which the browser would refuse: it is a credential of that
-  page's own making, never one another site's request (which names its own rpId) would be offered; a later sign-in
-  provider that lists credentials by rpId must keep it that way.
+  page's own making, never one another site's request (which names its own rpId) would be offered: a sign-in lists
+  only the passkeys of exactly the rpId asked for, never one of a domain above or below it (`passkeysFor`).
 - **No key leaves the host.** The prompt gets the rpId and the account names; the content script and the page get the
   public key, the attestation (`none`, no AAGUID) and the credential id, after the record is saved. The private key
   (PKCS8) sits in the record, encrypted with the vault key like every record, and in the host's memory while it signs.
+  A sign-in hands the page the assertion (authenticator data, client data, signature, user handle) only after the
+  user chose the passkey in the prompt.
 - **Clickjacking is checked, not ruled out,** with the inline menu's checks (500 ms on screen, IntersectionObserver v2
   on Chrome, the token bound to the first prompt frame, the requesting frame's content script check). What they leave
   open lets a page have a passkey of its own request saved for its own rpId. "Use browser passkey instead" and Cancel
   only need a trusted click: they lead to the browser's dialog or an error.
+- **A sign-in tells the page whether the vault holds a passkey for its rpId,** before any consent: unlocked, without
+  one the browser's own dialog opens at once; with one the extension's prompt is framed into the page, which can see
+  the iframe. Locked, the prompt shows either way. Which passkeys and accounts the vault holds the page doesn't learn,
+  only the one the user picks.
 - **Exclusion leaks only after consent.** Whether the vault holds one of the page's `excludeCredentials` shows in the
   prompt; the page learns it (`InvalidStateError`) only when the user closes that prompt, as WebAuthn specifies.
 - `storage.session` keeps the one pending request (frame, origin, rpId, the request's public fields) for at most

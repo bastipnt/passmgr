@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { PasskeyCreateRequest } from "../shared/webauthn-bridge";
 import type { LoginFrame } from "./frames";
-import { passkeyRequestRpId, passkeyRpId, servesPasskeyRequest } from "./passkey-request";
+import {
+  passkeyGetRpId,
+  passkeyRequestRpId,
+  passkeyRpId,
+  servesPasskeyRequest,
+} from "./passkey-request";
 
 const REQUEST: PasskeyCreateRequest = {
   rpName: "Example",
@@ -92,5 +97,26 @@ describe("passkeyRequestRpId", () => {
     expect(
       passkeyRequestRpId({ ...REQUEST, algorithms: [-257] }, frame("https://example.com")),
     ).toBeUndefined();
+  });
+});
+
+describe("passkeyGetRpId", () => {
+  const GET = { challenge: "Y2hhbGxlbmdl", allowCredentials: [] };
+
+  it("signs for the frame's host or a domain above it", () => {
+    expect(passkeyGetRpId(GET, frame("https://login.example.com"))).toBe("login.example.com");
+    expect(
+      passkeyGetRpId({ ...GET, rpId: "example.com" }, frame("https://login.example.com")),
+    ).toBe("example.com");
+  });
+
+  it("refuses an rpId the page may not use, and a cross-origin frame", () => {
+    const at = (rpId: string) =>
+      passkeyGetRpId({ ...GET, rpId }, frame("https://login.example.com"));
+    expect(at("other.com")).toBeUndefined();
+    expect(at("a.login.example.com")).toBeUndefined();
+    expect(at("com")).toBeUndefined();
+    expect(passkeyGetRpId(GET, frame("https://login.example.com", true))).toBeUndefined();
+    expect(passkeyGetRpId(GET, frame("http://example.com"))).toBeUndefined();
   });
 });

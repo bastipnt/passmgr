@@ -8,6 +8,7 @@ import {
   isMenuMessage,
   isPasskeyAbortMessage,
   isPasskeyCreateMessage,
+  isPasskeyGetMessage,
   isPasskeyMessage,
   isPopupMessage,
   isSaveMessage,
@@ -83,12 +84,21 @@ export function listen(background: Background) {
       });
       return true;
     }
-    // A page's passkey request, relayed: a token for the frame's prompt, or the browser's own create.
+    // A page's passkey request, relayed: a token for the frame's prompt, or the browser's own call.
     if (isPasskeyCreateMessage(message)) {
       const frame = loginFrameOf(sender, chrome.runtime.id);
       if (!frame) return false;
       background.passkeyCreate(frame, message.passkeyCreate).then(sendResponse, (e: unknown) => {
         logError("Taking a passkey request failed", e);
+        sendResponse({ native: true });
+      });
+      return true;
+    }
+    if (isPasskeyGetMessage(message)) {
+      const frame = loginFrameOf(sender, chrome.runtime.id);
+      if (!frame) return false;
+      background.passkeyGet(frame, message.passkeyGet).then(sendResponse, (e: unknown) => {
+        logError("Taking a passkey sign-in failed", e);
         sendResponse({ native: true });
       });
       return true;

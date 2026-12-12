@@ -10,6 +10,7 @@ import {
   type LoginFieldMessage,
   type PasskeyAbortMessage,
   type PasskeyCreateMessage,
+  type PasskeyGetMessage,
   type SavePromptCheckMessage,
 } from "../shared/protocol";
 import { startCapture } from "./capture";
@@ -74,6 +75,11 @@ function abortPasskey() {
   chrome.runtime.sendMessage(message).catch(() => undefined);
 }
 
+async function askForPasskey(message: PasskeyCreateMessage | PasskeyGetMessage) {
+  const reply: unknown = await chrome.runtime.sendMessage(message);
+  return isPasskeyCreateReply(reply) ? reply : undefined;
+}
+
 const passkeyPrompt = startPasskeyPrompt(document, chrome.runtime.getURL(ENTRY.passkey), () =>
   passkeys.closed(),
 );
@@ -82,11 +88,10 @@ const passkeyPrompt = startPasskeyPrompt(document, chrome.runtime.getURL(ENTRY.p
 const passkeys = startPasskeyBridge(window, {
   prompt: passkeyPrompt,
   abort: abortPasskey,
-  async create(request) {
-    const message: PasskeyCreateMessage = { target: "background", passkeyCreate: request };
-    const reply: unknown = await chrome.runtime.sendMessage(message);
-    return isPasskeyCreateReply(reply) ? reply : undefined;
-  },
+  create: (request) =>
+    askForPasskey({ target: "background", passkeyCreate: request } satisfies PasskeyCreateMessage),
+  get: (request) =>
+    askForPasskey({ target: "background", passkeyGet: request } satisfies PasskeyGetMessage),
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

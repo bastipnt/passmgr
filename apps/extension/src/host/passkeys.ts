@@ -5,12 +5,15 @@ import {
   MAX_TITLE_LENGTH,
   type RecordData,
 } from "@repo/schema";
-import { toBase64 } from "@repo/util";
+import { fromBase64, toBase64 } from "@repo/util";
 import { fromBase64Url, toBase64Url } from "../shared/base64url";
+import type { PasskeyAccount } from "../shared/protocol";
 import {
   ES256,
+  type PasskeyAssertion,
   type PasskeyCreateRequest,
   type PasskeyCredential,
+  type PasskeyGetRequest,
 } from "../shared/webauthn-bridge";
 
 /** Authenticator data flags (WebAuthn § 6.1). */
@@ -30,7 +33,15 @@ const CREATE_FLAGS =
   AUTH_DATA_FLAGS.backedUp |
   AUTH_DATA_FLAGS.attestedCredential;
 
+// A sign-in carries no attested credential data; the rest as for create.
+const GET_FLAGS =
+  AUTH_DATA_FLAGS.userPresent |
+  AUTH_DATA_FLAGS.userVerified |
+  AUTH_DATA_FLAGS.backupEligible |
+  AUTH_DATA_FLAGS.backedUp;
+
 const CREDENTIAL_ID_BYTES = 16;
+const MAX_SIGN_COUNT = 0xffff_ffff;
 /** "none" attestation: the AAGUID names no authenticator model. */
 const AAGUID = new Uint8Array(16);
 const TRANSPORTS = ["internal"];
@@ -202,5 +213,121 @@ export async function createPasskey(
       algorithm: ES256,
       transports: [...TRANSPORTS],
     },
+  };
+}
+
+/** A passkey record the provider can sign with. */
+export type SigningPasskey = DecryptedRecord & {
+  type: "passkey";
+  rpId: string;
+  credentialId: string;
+  privateKey: string;
+};
+
+const canSign = (record: DecryptedRecord): record is SigningPasskey =>
+  isRecordType(record, "passkey") &&
+  record.rpId !== undefined &&
+  record.credentialId !== undefined &&
+  record.privateKey !== undefined;
+
+/**
+ * The vault's passkeys for exactly `rpId` (never one of a domain above or below it: each was made
+ * for the rpId its page named), limited to `allowCredentials` when the page gave any.
+ */
+export function passkeysFor(
+  records: readonly DecryptedRecord[],
+  rpId: string,
+  allowCredentials: readonly string[],
+): SigningPasskey[] {
+  const allowed = new Set(allowCredentials.map(canonicalId));
+  return records.filter(
+    (record): record is SigningPasskey =>
+      canSign(record) &&
+      record.rpId === rpId &&
+      (allowed.size === 0 || allowed.has(canonicalId(record.credentialId))),
+  );
+}
+
+/** A passkey as the prompt lists it: the account, never a key. */
+export function passkeyAccount(record: SigningPasskey): PasskeyAccount {
+  return {
+    credentialId: record.credentialId,
+    title: record.title,
+    ...(record.userName && { userName: record.userName }),
+    ...(record.displayName && { displayName: record.displayName }),
+  };
+}
+
+/** One DER INTEGER of an unsigned big-endian value: no leading zeros, a 0x00 before a high bit. */
+function derInteger(bytes: Uint8Array): number[] {
+  let start = 0;
+  while (start < bytes.length - 1 && bytes[start] === 0) start += 1;
+  const value = [...bytes.slice(start)];
+  if ((value[0] ?? 0) & 0x80) value.unshift(0);
+  return [0x02, value.length, ...value];
+}
+
+/** WebCrypto's ECDSA signature (`r || s`, IEEE P1363) as the DER sequence WebAuthn's ES256 wants. */
+export function derSignature(raw: Uint8Array): Uint8Array {
+  const half = raw.length / 2;
+  const r = derInteger(raw.slice(0, half));
+  const s = derInteger(raw.slice(half));
+  return Uint8Array.from([0x30, r.length + s.length, ...r, ...s]);
+}
+
+/** A signed sign-in and the record's new sign count and last use, to save before the page gets it. */
+export type SignedPasskey = { assertion: PasskeyAssertion; signCount: number; lastUsedAt: string };
+
+/**
+ * The assertion of `passkey` for the page at `origin`: authenticator data (rpId hash; UP, UV,
+ * BE, BS; the record's sign count plus one) and the ES256 signature over it and the client data
+ * hash. Only for a request the background checked (`passkeyRpId`) and a passkey of `passkeysFor`.
+ */
+export async function signPasskey(
+  {
+    request,
+    origin,
+    passkey,
+  }: { request: PasskeyGetRequest; origin: string; passkey: SigningPasskey },
+  now = new Date(),
+): Promise<SignedPasskey> {
+  const pkcs8 = fromBase64(passkey.privateKey);
+  let key: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey(
+      "pkcs8",
+      pkcs8 as BufferSource,
+      { name: "ECDSA", namedCurve: "P-256" },
+      false,
+      ["sign"],
+    );
+  } finally {
+    pkcs8.fill(0);
+  }
+  const signCount = Math.min((passkey.signCount ?? 0) + 1, MAX_SIGN_COUNT);
+  const authData = authenticatorData(
+    await sha256(new TextEncoder().encode(passkey.rpId)),
+    GET_FLAGS,
+    signCount,
+  );
+  const challenge = toBase64Url(fromBase64Url(request.challenge) ?? new Uint8Array());
+  // Same-origin frames only, as for create.
+  const clientData = { type: "webauthn.get", challenge, origin, crossOrigin: false };
+  const clientDataJSON = new TextEncoder().encode(JSON.stringify(clientData));
+  const signed = Uint8Array.from([...authData, ...(await sha256(clientDataJSON))]);
+  const raw = new Uint8Array(
+    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, signed as BufferSource),
+  );
+  const userHandle = passkey.userHandle && fromBase64Url(passkey.userHandle);
+  return {
+    assertion: {
+      credentialId: canonicalId(passkey.credentialId),
+      clientDataJSON: toBase64Url(clientDataJSON),
+      authenticatorData: toBase64Url(authData),
+      signature: toBase64Url(derSignature(raw)),
+      ...(userHandle && userHandle.length > 0 && { userHandle: toBase64Url(userHandle) }),
+    },
+    signCount,
+    lastUsedAt: now.toISOString(),
   };
 }

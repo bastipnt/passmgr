@@ -4,9 +4,13 @@ import {
   bufferOf,
   type ContentBridgeMessage,
   type PageBridgeMessage,
+  type PasskeyAssertion,
   type PasskeyCreateRequest,
   type PasskeyCredential,
+  type PasskeyGetRequest,
+  type PasskeyResult,
   toCreateRequest,
+  toGetRequest,
 } from "../shared/webauthn-bridge";
 
 /**
@@ -28,7 +32,10 @@ const ERROR_TEXT = {
 } as const;
 
 type PageWindow = Window & typeof globalThis;
-type Create = (options?: CredentialCreationOptions) => Promise<Credential | null>;
+type Call<O> = (options?: O) => Promise<Credential | null>;
+
+/** Credential types a `get` can ask for beside `publicKey`: the browser's picker offers them together. */
+const OTHER_GET_TYPES = ["password", "federated", "identity", "otp", "digital"];
 
 function isContentMessage(data: unknown, id: string): data is ContentBridgeMessage {
   if (typeof data !== "object" || data === null) return false;
@@ -51,9 +58,39 @@ function define(target: object, values: Record<string, unknown>) {
 }
 
 /**
- * The provider's credential as a page expects it: an object of the page's own
- * `PublicKeyCredential` prototype (so `instanceof` holds) whose fields are its own properties.
+ * An object of the page's own `PublicKeyCredential` prototype (so `instanceof` holds) whose
+ * fields are its own properties, as a page expects the browser's.
  */
+function credentialObject(
+  win: PageWindow,
+  id: string,
+  response: object,
+  extensions: () => object,
+  jsonResponse: () => object,
+): PublicKeyCredential {
+  const result: PublicKeyCredential = Object.create(
+    win.PublicKeyCredential?.prototype ?? Object.prototype,
+  );
+  define(result, {
+    id,
+    rawId: bufferOf(id),
+    type: "public-key",
+    authenticatorAttachment: "platform",
+    response,
+    getClientExtensionResults: extensions,
+    toJSON: () => ({
+      id,
+      rawId: id,
+      type: "public-key",
+      authenticatorAttachment: "platform",
+      clientExtensionResults: extensions(),
+      response: jsonResponse(),
+    }),
+  });
+  return result;
+}
+
+/** The provider's new credential as a page expects it from `create`. */
 export function publicKeyCredential(
   win: PageWindow,
   credential: PasskeyCredential,
@@ -73,44 +110,68 @@ export function publicKeyCredential(
     getPublicKey: () => bufferOf(credential.publicKey),
     getPublicKeyAlgorithm: () => algorithm,
   });
-  const result: PublicKeyCredential = Object.create(
-    win.PublicKeyCredential?.prototype ?? Object.prototype,
+  return credentialObject(win, id, response, extensions, () => ({
+    clientDataJSON: credential.clientDataJSON,
+    attestationObject: credential.attestationObject,
+    authenticatorData: credential.authenticatorData,
+    publicKey: credential.publicKey,
+    publicKeyAlgorithm: algorithm,
+    transports: transports(),
+  }));
+}
+
+/** The provider's assertion as a page expects it from `get`. */
+export function publicKeyAssertion(
+  win: PageWindow,
+  assertion: PasskeyAssertion,
+): PublicKeyCredential {
+  const { credentialId, userHandle } = assertion;
+  const response: object = Object.create(
+    win.AuthenticatorAssertionResponse?.prototype ?? Object.prototype,
   );
-  define(result, {
-    id,
-    rawId: bufferOf(id),
-    type: "public-key",
-    authenticatorAttachment: "platform",
-    response,
-    getClientExtensionResults: extensions,
-    toJSON: () => ({
-      id,
-      rawId: id,
-      type: "public-key",
-      authenticatorAttachment: "platform",
-      clientExtensionResults: extensions(),
-      response: {
-        clientDataJSON: credential.clientDataJSON,
-        attestationObject: credential.attestationObject,
-        authenticatorData: credential.authenticatorData,
-        publicKey: credential.publicKey,
-        publicKeyAlgorithm: algorithm,
-        transports: transports(),
-      },
-    }),
+  define(response, {
+    clientDataJSON: bufferOf(assertion.clientDataJSON),
+    authenticatorData: bufferOf(assertion.authenticatorData),
+    signature: bufferOf(assertion.signature),
+    userHandle: userHandle === undefined ? null : bufferOf(userHandle),
   });
-  return result;
+  return credentialObject(
+    win,
+    credentialId,
+    response,
+    () => ({}),
+    () => ({
+      clientDataJSON: assertion.clientDataJSON,
+      authenticatorData: assertion.authenticatorData,
+      signature: assertion.signature,
+      ...(userHandle !== undefined && { userHandle }),
+    }),
+  );
+}
+
+/** What the wrapper relays: a `create` or a `get`, and how its answer becomes the page's credential. */
+type Relayed = { create: PasskeyCreateRequest } | { get: PasskeyGetRequest };
+
+function credentialOf(
+  win: PageWindow,
+  relayed: Relayed,
+  result: PasskeyResult,
+): PublicKeyCredential | undefined {
+  if ("create" in relayed && "credential" in result)
+    return publicKeyCredential(win, result.credential, relayed.create);
+  if ("get" in relayed && "assertion" in result) return publicKeyAssertion(win, result.assertion);
+  return undefined;
 }
 
 /**
  * Hands one request to the content script and settles as it answers: the provider's credential,
- * the browser's own `create` (`native`), or a WebAuthn error. The page's abort signal and
+ * the browser's own call (`native`), or a WebAuthn error. The page's abort signal and
  * timeout end it as they would the browser's call.
  */
 function relay(
   win: PageWindow,
-  request: PasskeyCreateRequest,
-  options: CredentialCreationOptions,
+  relayed: Relayed,
+  options: CredentialCreationOptions | CredentialRequestOptions,
   native: () => Promise<Credential | null>,
   ackWaitMs: number,
 ): Promise<Credential | null> {
@@ -120,7 +181,7 @@ function relay(
     const id = win.crypto.randomUUID();
     const started = Date.now();
     const post = (message: PageBridgeMessage) => win.postMessage(message, "/");
-    const create: PageBridgeMessage = { bridge: BRIDGE_PAGE, id, create: request };
+    const request: PageBridgeMessage = { bridge: BRIDGE_PAGE, id, ...relayed };
     const abort = () => post({ bridge: BRIDGE_PAGE, id, abort: true });
 
     function finish() {
@@ -139,8 +200,10 @@ function relay(
       const { result } = event.data;
       if ("native" in result) return runNative();
       finish();
-      if ("credential" in result) resolve(publicKeyCredential(win, result.credential, request));
-      else reject(new win.DOMException(ERROR_TEXT[result.error] ?? NOT_ALLOWED, result.error));
+      const credential = credentialOf(win, relayed, result);
+      if (credential) return resolve(credential);
+      const error = "error" in result ? result.error : "NotAllowedError";
+      reject(new win.DOMException(ERROR_TEXT[error] ?? NOT_ALLOWED, error));
     }
     function onAbort() {
       abort();
@@ -150,9 +213,9 @@ function relay(
 
     win.addEventListener("message", onMessage);
     signal?.addEventListener("abort", onAbort);
-    post(create);
+    post(request);
     const resend = win.setInterval(() => {
-      if (Date.now() - started < ackWaitMs) return post(create);
+      if (Date.now() - started < ackWaitMs) return post(request);
       // A content script that starts after this still sees the abort and drops the request.
       abort();
       runNative();
@@ -165,28 +228,58 @@ function relay(
   });
 }
 
+/** Mediation the provider takes: none given, `optional` or `required`; never conditional UI or `silent`. */
+const relaysMediation = (options: object) => {
+  const { mediation } = options as { mediation?: unknown };
+  return mediation === undefined || mediation === "optional" || mediation === "required";
+};
+
 /**
- * Wraps the page's `navigator.credentials.create` (`CredentialsContainer.prototype.create`)
- * so a `publicKey` request goes to the extension first. A Proxy of the browser's function, put
- * back with its own property descriptor: name, length and `call` stay the browser's.
+ * Puts a Proxy of the browser's `name` method of `CredentialsContainer.prototype` in its place,
+ * under its own property descriptor (name, length and `call` stay the browser's): `toRelayed`
+ * picks the calls that go to the extension first.
  */
-export function installWebAuthnWrapper(win: PageWindow, ackWaitMs = ACK_WAIT_MS): void {
+function wrap<O extends object>(
+  win: PageWindow,
+  name: "create" | "get",
+  toRelayed: (options: O) => Relayed | undefined,
+  ackWaitMs: number,
+) {
   const proto = win.CredentialsContainer?.prototype;
-  const descriptor = proto && Object.getOwnPropertyDescriptor(proto, "create");
+  const descriptor = proto && Object.getOwnPropertyDescriptor(proto, name);
   if (!descriptor || typeof descriptor.value !== "function") return;
-  const wrapped = new Proxy(descriptor.value as Create, {
-    apply(target, thisArg: unknown, args: Parameters<Create>) {
+  const wrapped = new Proxy(descriptor.value as Call<O>, {
+    apply(target, thisArg: unknown, args: Parameters<Call<O>>) {
       const [options] = args;
-      const request =
-        thisArg instanceof win.CredentialsContainer &&
-        options?.publicKey &&
-        (options as { mediation?: string }).mediation !== "conditional"
-          ? toCreateRequest(options.publicKey)
-          : undefined;
+      const relayed =
+        thisArg instanceof win.CredentialsContainer && options ? toRelayed(options) : undefined;
       const native = () => Reflect.apply(target, thisArg, args);
-      if (!request || !options) return native();
-      return relay(win, request, options, native, ackWaitMs);
+      if (!relayed || !options) return native();
+      return relay(win, relayed, options, native, ackWaitMs);
     },
   });
-  Object.defineProperty(proto, "create", { ...descriptor, value: wrapped });
+  Object.defineProperty(proto, name, { ...descriptor, value: wrapped });
+}
+
+function createRelayed(options: CredentialCreationOptions): Relayed | undefined {
+  if (!options.publicKey || (options as { mediation?: string }).mediation === "conditional")
+    return undefined;
+  const create = toCreateRequest(options.publicKey);
+  return create && { create };
+}
+
+function getRelayed(options: CredentialRequestOptions): Relayed | undefined {
+  if (!options.publicKey || !relaysMediation(options)) return undefined;
+  if (OTHER_GET_TYPES.some((type) => type in options)) return undefined;
+  const get = toGetRequest(options.publicKey);
+  return get && { get };
+}
+
+/**
+ * Wraps the page's `navigator.credentials.create` and `get` so a `publicKey` request goes
+ * to the extension first.
+ */
+export function installWebAuthnWrapper(win: PageWindow, ackWaitMs = ACK_WAIT_MS): void {
+  wrap(win, "create", createRelayed, ackWaitMs);
+  wrap(win, "get", getRelayed, ackWaitMs);
 }

@@ -12,6 +12,7 @@ import { ACK_WAIT_MS, installWebAuthnWrapper } from "./webauthn-wrapper";
 class FakeCredentialsContainer {}
 class FakePublicKeyCredential {}
 class FakeAttestationResponse {}
+class FakeAssertionResponse {}
 
 const CREDENTIAL: PasskeyCredential = {
   credentialId: "AQID",
@@ -35,6 +36,7 @@ const OPTIONS = {
 } as unknown as CredentialCreationOptions;
 
 let native: ReturnType<typeof vi.fn>;
+let nativeGet: ReturnType<typeof vi.fn>;
 let posted: PageBridgeMessage[];
 let credentials: CredentialsContainer;
 type Globals = Record<string, unknown>;
@@ -42,6 +44,13 @@ type Globals = Record<string, unknown>;
 beforeEach(() => {
   vi.useFakeTimers();
   native = vi.fn(async () => "native credential");
+  nativeGet = vi.fn(async () => "native assertion");
+  Object.defineProperty(FakeCredentialsContainer.prototype, "get", {
+    value: nativeGet,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
   posted = [];
   Object.defineProperty(FakeCredentialsContainer.prototype, "create", {
     value: native,
@@ -53,6 +62,7 @@ beforeEach(() => {
     CredentialsContainer: FakeCredentialsContainer,
     PublicKeyCredential: FakePublicKeyCredential,
     AuthenticatorAttestationResponse: FakeAttestationResponse,
+    AuthenticatorAssertionResponse: FakeAssertionResponse,
   });
   credentials = new FakeCredentialsContainer() as CredentialsContainer;
   vi.spyOn(window, "postMessage").mockImplementation((message: unknown) => {
@@ -187,5 +197,79 @@ describe("WebAuthn wrapper", () => {
       "native credential",
     );
     expect(posted).toEqual([]);
+  });
+});
+
+describe("WebAuthn wrapper, get", () => {
+  const GET_OPTIONS = {
+    publicKey: {
+      challenge: new Uint8Array([2, 2, 2, 2]),
+      allowCredentials: [{ type: "public-key", id: new Uint8Array([1, 2, 3]) }],
+    },
+  } as unknown as CredentialRequestOptions;
+  const ASSERTION = {
+    credentialId: "AQID",
+    clientDataJSON: "e30",
+    authenticatorData: "AAAA",
+    signature: "MEQ",
+    userHandle: "AQ",
+  };
+
+  it("relays a publicKey get and resolves with the provider's assertion", async () => {
+    const pending = credentials.get(GET_OPTIONS);
+    expect(posted[0]).toMatchObject({
+      bridge: BRIDGE_PAGE,
+      get: { challenge: "AgICAg", allowCredentials: ["AQID"] },
+    });
+    answer({ bridge: BRIDGE_CONTENT, id: lastId(), result: { assertion: ASSERTION } });
+
+    const credential = (await pending) as PublicKeyCredential;
+    expect(credential).toBeInstanceOf(FakePublicKeyCredential);
+    expect(credential.id).toBe("AQID");
+    const response = credential.response as AuthenticatorAssertionResponse;
+    expect(response).toBeInstanceOf(FakeAssertionResponse);
+    expect(new Uint8Array(response.signature)).toEqual(new Uint8Array([0x30, 0x44]));
+    expect(new Uint8Array(response.userHandle ?? new ArrayBuffer(0))).toEqual(new Uint8Array([1]));
+    expect(credential.getClientExtensionResults()).toEqual({});
+    expect(credential.toJSON()).toMatchObject({ response: { signature: "MEQ", userHandle: "AQ" } });
+    expect(nativeGet).not.toHaveBeenCalled();
+  });
+
+  it("keeps the browser's get descriptor, name and length", () => {
+    const descriptor = Object.getOwnPropertyDescriptor(FakeCredentialsContainer.prototype, "get");
+    expect(descriptor?.value).not.toBe(nativeGet);
+    expect(descriptor?.value.name).toBe(nativeGet.name);
+    expect(descriptor?.value.length).toBe(nativeGet.length);
+  });
+
+  it("calls the browser's get with the page's options when told to (no match, Use browser passkey)", async () => {
+    const pending = credentials.get(GET_OPTIONS);
+    answer({ bridge: BRIDGE_CONTENT, id: lastId(), result: { native: true } });
+    expect(await pending).toBe("native assertion");
+    expect(nativeGet).toHaveBeenCalledWith(GET_OPTIONS);
+  });
+
+  it("leaves conditional and silent mediation, other credential types and malformed options to the browser", async () => {
+    for (const options of [
+      { ...GET_OPTIONS, mediation: "conditional" },
+      { ...GET_OPTIONS, mediation: "silent" },
+      { ...GET_OPTIONS, password: true },
+      { password: true },
+      { publicKey: { challenge: "x" } },
+    ])
+      expect(await credentials.get(options as unknown as CredentialRequestOptions)).toBe(
+        "native assertion",
+      );
+    expect(posted).toEqual([]);
+  });
+
+  it("rejects with NotAllowedError on a cancel, and on a credential answer meant for a create", async () => {
+    const cancelled = credentials.get(GET_OPTIONS);
+    answer({ bridge: BRIDGE_CONTENT, id: lastId(), result: { error: "NotAllowedError" } });
+    await expect(cancelled).rejects.toMatchObject({ name: "NotAllowedError" });
+
+    const mixed = credentials.get(GET_OPTIONS);
+    answer({ bridge: BRIDGE_CONTENT, id: lastId(), result: { credential: CREDENTIAL } });
+    await expect(mixed).rejects.toMatchObject({ name: "NotAllowedError" });
   });
 });

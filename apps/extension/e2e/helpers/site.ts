@@ -20,10 +20,15 @@ const CSP = [
 // The passkey page runs its one inline script; nothing else differs from CSP.
 const PASSKEY_CSP = `${CSP}; script-src 'unsafe-inline'`;
 
-/** Asks for a discoverable ES256 passkey on a click; `?exclude=<id>` excludes that credential. */
+/**
+ * Asks for a discoverable ES256 passkey on a click; `?exclude=<id>` excludes that credential.
+ * Signs in with a passkey on the other button; `?allow=<id>` allows only that credential.
+ */
 const PASSKEY_SCRIPT = `<script>
 const out = document.getElementById("result");
-const exclude = new URLSearchParams(location.search).get("exclude");
+const params = new URLSearchParams(location.search);
+const exclude = params.get("exclude");
+const allow = params.get("allow");
 const bytes = (b64url) => Uint8Array.from(atob(b64url.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 document.getElementById("create").addEventListener("click", async () => {
   try {
@@ -40,6 +45,18 @@ document.getElementById("create").addEventListener("click", async () => {
     out.textContent = "error " + e.name;
   }
 });
+document.getElementById("get").addEventListener("click", async () => {
+  try {
+    const credential = await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: allow ? [{ type: "public-key", id: bytes(allow) }] : [],
+    } });
+    const user = new TextDecoder().decode(credential.response.userHandle);
+    out.textContent = "signed-in " + credential.id + " " + user;
+  } catch (e) {
+    out.textContent = "error " + e.name;
+  }
+});
 </script>`;
 
 function page(title: string, body: string): string {
@@ -51,7 +68,7 @@ function render(method: string | undefined, url: URL): string | undefined {
   if (url.pathname === "/passkey")
     return page(
       "Passkey",
-      `<button id="create" type="button">Create passkey</button><output id="result"></output>${PASSKEY_SCRIPT}`,
+      `<button id="create" type="button">Create passkey</button><button id="get" type="button">Sign in with passkey</button><output id="result"></output>${PASSKEY_SCRIPT}`,
     );
   if (url.pathname === "/signed-in" && method === "POST")
     return page("Signed in", "<h1>Signed in</h1>");
@@ -67,7 +84,7 @@ function render(method: string | undefined, url: URL): string | undefined {
 
 /**
  * Serves the fixture pages on `SITE_PORT`; resolves a function that stops it.
- * `/framed?src=<url>&width=&height=` frames `src` into a top page; `/passkey` asks for a passkey.
+ * `/framed?src=<url>&width=&height=` frames `src` into a top page; `/passkey` makes and uses a passkey.
  */
 export async function startSite(): Promise<() => Promise<void>> {
   const server = createServer((req, res) => {

@@ -48,6 +48,35 @@ export type PasskeyCredential = {
 };
 
 /**
+ * A `navigator.credentials.get` request's `publicKey` options as the extension reads them, binary
+ * values in base64url. `rpId`: absent when the page gave none (its own host then).
+ */
+export type PasskeyGetRequest = {
+  rpId?: string;
+  challenge: string;
+  /** The ids of `allowCredentials`; empty: any passkey the vault holds for the rpId. */
+  allowCredentials: string[];
+  userVerification?: string;
+};
+
+/** An assertion the provider signed, as the page gets it; binary values in base64url. */
+export type PasskeyAssertion = {
+  credentialId: string;
+  clientDataJSON: string;
+  authenticatorData: string;
+  /** ECDSA over `authenticatorData || SHA-256(clientDataJSON)`, DER-encoded as WebAuthn wants. */
+  signature: string;
+  /** The record's user handle; absent when it holds none. */
+  userHandle?: string;
+};
+
+/** How a sign-in ends: the provider's assertion, the browser's own `get`, or a cancel. */
+export type PasskeyGetResult =
+  | { assertion: PasskeyAssertion }
+  | { native: true }
+  | { error: "NotAllowedError" };
+
+/**
  * How a request ends: the provider's credential, the browser's own `create` (the page's
  * request as it was), or a WebAuthn error (`NotAllowedError`: cancelled or timed out;
  * `InvalidStateError`: an excluded credential is in the vault).
@@ -57,13 +86,16 @@ export type PasskeyCreateResult =
   | { native: true }
   | { error: "NotAllowedError" | "InvalidStateError" };
 
+export type PasskeyResult = PasskeyCreateResult | PasskeyGetResult;
+
 export type PageBridgeMessage =
   | { bridge: typeof BRIDGE_PAGE; id: string; create: PasskeyCreateRequest }
+  | { bridge: typeof BRIDGE_PAGE; id: string; get: PasskeyGetRequest }
   | { bridge: typeof BRIDGE_PAGE; id: string; abort: true };
 
 export type ContentBridgeMessage =
   | { bridge: typeof BRIDGE_CONTENT; id: string; ack: true }
-  | { bridge: typeof BRIDGE_CONTENT; id: string; result: PasskeyCreateResult };
+  | { bridge: typeof BRIDGE_CONTENT; id: string; result: PasskeyResult };
 
 type Options = Record<string, unknown>;
 
@@ -131,6 +163,31 @@ export function toCreateRequest(publicKey: unknown): PasskeyCreateRequest | unde
       return id ? [id] : [];
     }),
     credProps: extensions.credProps === true,
+  };
+}
+
+/**
+ * The page's `publicKey` options for `get` as the extension reads them; undefined for options the
+ * browser would refuse (no challenge) or an `allowCredentials` list without one usable id.
+ */
+export function toGetRequest(publicKey: unknown): PasskeyGetRequest | undefined {
+  if (!isObject(publicKey)) return undefined;
+  const challenge = encoded(publicKey.challenge);
+  if (!challenge) return undefined;
+  const allow = Array.isArray(publicKey.allowCredentials) ? publicKey.allowCredentials : [];
+  const allowCredentials = allow.flatMap((entry: unknown) => {
+    const id = isObject(entry) && entry.type === "public-key" ? encoded(entry.id) : undefined;
+    return id ? [id] : [];
+  });
+  // An empty list would mean "any passkey": a list of nothing usable must not widen to that.
+  if (allow.length > 0 && allowCredentials.length === 0) return undefined;
+  const rpId = optionalString(publicKey.rpId);
+  const userVerification = optionalString(publicKey.userVerification);
+  return {
+    ...(rpId !== undefined && { rpId }),
+    challenge,
+    allowCredentials,
+    ...(userVerification !== undefined && { userVerification }),
   };
 }
 

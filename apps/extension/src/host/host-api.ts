@@ -1,4 +1,10 @@
-import type { ConnectResult, LoginError, SecondFactorPrompt, UnlockError } from "@repo/client";
+import {
+  type ConnectResult,
+  type LoginError,
+  recordDataOf,
+  type SecondFactorPrompt,
+  type UnlockError,
+} from "@repo/client";
 import type { DeviceAssertion, DeviceCredentialPublicKey } from "@repo/crypto";
 import type { DecryptedRecord, RecordData } from "@repo/schema";
 import { fromBase64, logError } from "@repo/util";
@@ -12,7 +18,7 @@ import type {
   VaultStatus,
 } from "../shared/protocol";
 import { listLogins, loginCredentials, loginTotp } from "./logins";
-import { createPasskey, holdsExcluded } from "./passkeys";
+import { createPasskey, holdsExcluded, passkeyAccount, passkeysFor, signPasskey } from "./passkeys";
 import { newLoginData, offersUpdateOf, saveOffer, updatedLoginData } from "./save-login";
 
 /** What the vault host's React tree (`VaultHost`) gives the request handler. */
@@ -167,6 +173,37 @@ export function createHostApi(deps: HostDeps) {
     }
   }
 
+  /**
+   * The chosen passkey's assertion, once its new sign count and last use are saved (they sync);
+   * none while locked, for a passkey the request may not use, or when the save failed.
+   */
+  async function signIn(request: Extract<HostRequest, { type: "signPasskey" }>) {
+    if (!deps.exportUnlocked()) return undefined;
+    const { rpId, credentialId } = request;
+    const passkey = passkeysFor(await deps.records(), rpId, request.request.allowCredentials).find(
+      (own) => own.credentialId === credentialId,
+    );
+    if (!passkey) return undefined;
+    try {
+      const signed = await signPasskey({
+        request: request.request,
+        origin: request.origin,
+        passkey,
+      });
+      // A read-only shared vault can't take the count: the RP sees it stay (a synced passkey's case).
+      if (deps.canWrite(passkey.vaultId)) {
+        const { signCount, lastUsedAt } = signed;
+        const data = recordDataOf(passkey);
+        if (data.type === "passkey")
+          await deps.updateRecord(passkey, { ...data, signCount, lastUsedAt });
+      }
+      return signed.assertion;
+    } catch (e) {
+      logError("Signing in with a passkey failed", e);
+      return undefined;
+    }
+  }
+
   return async function handle(request: HostRequest): Promise<HostReply> {
     await deps.ready();
     switch (request.type) {
@@ -230,6 +267,19 @@ export function createHostApi(deps: HostDeps) {
         const made = await newPasskey(request);
         if (made === "exists") return { ...(await reply()), passkeyExists: true };
         return { ...(await reply()), ...(made && { passkey: made }) };
+      }
+      case "passkeyAccounts": {
+        const accounts =
+          deps.exportUnlocked() !== null
+            ? passkeysFor(await deps.records(), request.rpId, request.allowCredentials).map(
+                passkeyAccount,
+              )
+            : undefined;
+        return { ...(await reply()), ...(accounts && { passkeyAccounts: accounts }) };
+      }
+      case "signPasskey": {
+        const assertion = await signIn(request);
+        return { ...(await reply()), ...(assertion && { assertion }) };
       }
       case "pendingLogin":
       case "savePending":

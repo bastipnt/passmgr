@@ -52,11 +52,11 @@ popup/       action popup page, React (asks the background, never the host): unl
              TOTP codes, password generator, theme and accent; styled with `@repo/ui` and Tailwind
 menu/        inline menu page, React, framed into web pages under a login field (web_accessible_resources)
 save/        save prompt page, React, framed into the top page after a login form was submitted (same)
-passkey/     passkey prompt page, React, framed into the frame whose page asked to create a passkey (same)
+passkey/     passkey prompt page, React, framed into the frame whose page asked to create or use a passkey (same)
 content/     content script, injected into every http(s) frame: detects login fields, opens the inline menu
              iframe, reports submitted logins, opens the save prompt iframe (top frame), fills the one login
              (or its code) the popup or the menu sends, relays a page's passkey request and opens its prompt;
-             webauthn.ts: the page-world (MAIN) wrapper of navigator.credentials.create
+             webauthn.ts: the page-world (MAIN) wrapper of navigator.credentials.create and get
 offscreen/   offscreen document, Chrome only: runs the vault host
 shared/      message protocol, entry paths, device preferences (localStorage)
 ```
@@ -296,19 +296,22 @@ docs/security/web-served-code-trust.md (Extension check).
   tab and bound frame), saves (after the checks in Inline menu, Clickjacking) or dismisses on a trusted click, and
   closes with a `postMessage` (`SAVE_PROMPT_CLOSE`) taken only from its own window.
 
-## Passkeys: create on websites (WebAuthn provider)
+## Passkeys: create and sign in on websites (WebAuthn provider)
 
 A page's `navigator.credentials.create` with `publicKey` options can save a `passkey` record
-(docs/architecture/records.md, Passkeys) in the personal vault instead of the OS dialog. Chrome and Firefox (128+,
-`world: "MAIN"`); Safari is a separate wrapper. Signing in with one (`get`) is not here yet.
+(docs/architecture/records.md, Passkeys) in the personal vault instead of the OS dialog, and its
+`navigator.credentials.get` can sign in with one (see Sign in). Chrome and Firefox (128+, `world: "MAIN"`); Safari
+is a separate wrapper.
 
 - **Page-world wrapper.** `content/webauthn.ts` (`ENTRY.webauthn`, a second `content_scripts` entry: `world: "MAIN"`,
   `document_start`, `all_frames`) runs in the page's own JavaScript world before its scripts, the only place that sees
-  the page's `navigator.credentials`. It replaces `CredentialsContainer.prototype.create` with a Proxy of the browser's
-  function under the same property descriptor (name, length and the descriptor stay the browser's;
+  the page's `navigator.credentials`. It replaces `CredentialsContainer.prototype.create` and `get` with Proxies of the
+  browser's functions under the same property descriptors (name, length and the descriptor stay the browser's;
   `Function.prototype.toString` of a Proxy differs, see threat model). It gets no extension API and no vault data: only
   the request, as the page made it, and the response the page would get anyway. A request without `publicKey`, with
-  `mediation: "conditional"` or with options the browser would refuse goes to the browser's `create` untouched.
+  `mediation: "conditional"` or with options the browser would refuse goes to the browser's `create` untouched; for
+  `get` also `mediation: "silent"`, a request that asks for another credential type too (`password`, `identity`, …)
+  and an `allowCredentials` list without one usable id.
 - **Bridge.** Page world and content script talk over `window.postMessage` (`shared/webauthn-bridge.ts`:
   `BRIDGE_PAGE` / `BRIDGE_CONTENT`, each side taking only `event.source === window`); the page sees every message,
   so nothing secret goes through. The wrapper resends the request until the content script (which starts at
@@ -344,6 +347,21 @@ A page's `navigator.credentials.create` with `publicKey` options can save a `pas
   (`PasskeyResultMessage`, `tabs.sendMessage` with its frame id); the content script closes the prompt and hands it
   to the page world, which resolves with an object of the page's `PublicKeyCredential` prototype. The private key
   never leaves the host. A save restarts the auto-lock; an offer doesn't.
+- **Sign in.** A `get` takes the same way (`PasskeyGetMessage`, `isPasskeyGetRequest`; the background's
+  `passkeyGet`, the rpId rules of `passkeyRpId` through `passkeyGetRpId`; cross-origin frames and other rpIds go to
+  the browser's `get`) and waits as the one pending request. Locked, the prompt says to unlock from the toolbar. The
+  host lists the vault's passkeys for exactly that rpId (`passkeyAccounts`, `passkeysFor`: never one of a domain
+  above or below, limited to `allowCredentials` when the page gave any) as `PasskeyAccount`s (title, user name,
+  display name, credential id); none: the background answers `native` and the page calls the browser's `get`, as on
+  "Use browser passkey instead". The
+  prompt lists them ("Sign in as …"); a click on one (the clickjacking checks of Create) sends `sign` with its
+  credential id. The host (`signPasskey`) builds the authenticator data (rpId hash; flags UP, UV, BE, BS; the
+  record's `signCount` plus one), the client data (`webauthn.get`, the frame's origin, `crossOrigin: false`) and
+  signs `authenticatorData || SHA-256(clientDataJSON)` with the record's key (ES256, DER-encoded), saves the new sign
+  count and `lastUsedAt` on the record (they sync; a read-only shared vault's record signs with its count as is) and
+  only then answers. The page resolves with a `PublicKeyCredential` whose response is of its
+  `AuthenticatorAssertionResponse` prototype (`userHandle`: the record's). A sign-in restarts the auto-lock.
+  Conditional UI (`mediation: "conditional"`, autofill of passkeys) is not served: the browser's `get` takes it.
 
 ## E2E tests
 
@@ -357,7 +375,8 @@ the web app and signed in from the popup (opened as a tab); the specs share its 
 the save prompt while unlocked and an inline menu fill on a CSP page; a one-click fill and the top page's prompt
 for a same-origin frame (the browser reports `sender.tab.url` without `tabs`); the menu inside a small
 cross-origin frame stays whole; a capture while locked, the badge, and the popup's offer after the unlock; a
-passkey created from the prompt on a fixture page, which a second request excluding it finds in the vault.
+passkey created from the prompt on a fixture page, which a second request excluding it finds in the vault and a
+sign-in on that page then uses.
 The menu and the prompt count a click only after `MIN_VISIBLE_MS`: `waitUntilClickable` waits that out.
 
 **Firefox is a manual check**: Playwright can't load an extension into Firefox. Run the same flows by hand in

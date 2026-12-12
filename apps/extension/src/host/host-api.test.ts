@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { UnlockedState, VaultStatus } from "../shared/protocol";
 import { createHostApi, type HostDeps } from "./host-api";
 import { loginTotp } from "./logins";
+import { createPasskey } from "./passkeys";
 
 const UNLOCKED: UnlockedState = { profileId: "p1", bundle: { accountKeyB64: "a2V5" } };
 
@@ -819,5 +820,117 @@ describe("passkeys", () => {
       origin: "https://example.com",
     });
     expect(reply.passkey).toBeUndefined();
+  });
+});
+
+describe("passkey sign-in", () => {
+  const GET = { challenge: "CQkJCQ", allowCredentials: [] };
+
+  async function withPasskey(vaultId = "v1") {
+    const made = await createPasskey({
+      request: {
+        rpName: "Example",
+        userId: "AQ",
+        userName: "alice",
+        userDisplayName: "Alice",
+        challenge: "AgICAg",
+        algorithms: [-7],
+        residentKey: "required",
+        excludeCredentials: [],
+        credProps: false,
+      },
+      rpId: "example.com",
+      origin: "https://example.com",
+    });
+    const held = record("pk", { ...made.record, signCount: 2 });
+    const other = record("pk2", { ...made.record, credentialId: "AAECAwQFBgcICQoLDA0ODw" });
+    const { deps } = fakeDeps();
+    deps.records = vi.fn(async () => [...RECORDS, { ...held, vaultId }, other]);
+    const handle = createHostApi(deps);
+    await handle({ type: "restore", unlocked: UNLOCKED });
+    return { deps, handle, credentialId: made.credential.credentialId };
+  }
+
+  const sign = (credentialId: string, allowCredentials: string[] = []) => ({
+    type: "signPasskey" as const,
+    request: { ...GET, allowCredentials },
+    rpId: "example.com",
+    origin: "https://example.com",
+    credentialId,
+  });
+
+  it("lists the rpId's passkeys, limited by allowCredentials, without keys", async () => {
+    const { handle, credentialId } = await withPasskey();
+    const all = await handle({
+      type: "passkeyAccounts",
+      rpId: "example.com",
+      allowCredentials: [],
+    });
+    expect(all.passkeyAccounts?.map((account) => account.credentialId)).toEqual([
+      credentialId,
+      "AAECAwQFBgcICQoLDA0ODw",
+    ]);
+    expect(JSON.stringify(all)).not.toContain("privateKey");
+
+    const allowed = await handle({
+      type: "passkeyAccounts",
+      rpId: "example.com",
+      allowCredentials: [credentialId],
+    });
+    expect(allowed.passkeyAccounts).toEqual([
+      { credentialId, title: "Example", userName: "alice", displayName: "Alice" },
+    ]);
+    const other = await handle({
+      type: "passkeyAccounts",
+      rpId: "other.com",
+      allowCredentials: [],
+    });
+    expect(other.passkeyAccounts).toEqual([]);
+  });
+
+  it("saves the raised sign count and the last use before handing back the assertion", async () => {
+    const { deps, handle, credentialId } = await withPasskey();
+    const reply = await handle(sign(credentialId));
+
+    expect(reply.assertion?.credentialId).toBe(credentialId);
+    expect(deps.updateRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ recordId: "pk" }),
+      expect.objectContaining({ type: "passkey", signCount: 3, lastUsedAt: expect.any(String) }),
+    );
+    const saved = vi.mocked(deps.updateRecord).mock.calls[0]?.[1] as { privateKey: string };
+    expect(JSON.stringify(reply)).not.toContain(saved.privateKey);
+  });
+
+  it("signs nothing outside allowCredentials, for another rpId or while locked", async () => {
+    const { deps, handle, credentialId } = await withPasskey();
+    expect(
+      (await handle(sign(credentialId, ["AAECAwQFBgcICQoLDA0ODw"]))).assertion,
+    ).toBeUndefined();
+    expect((await handle({ ...sign(credentialId), rpId: "other.com" })).assertion).toBeUndefined();
+    expect(deps.updateRecord).not.toHaveBeenCalled();
+
+    const { deps: lockedDeps } = fakeDeps();
+    const locked = await createHostApi(lockedDeps)(sign(credentialId));
+    expect(locked.assertion).toBeUndefined();
+    expect(
+      (
+        await createHostApi(lockedDeps)({
+          type: "passkeyAccounts",
+          rpId: "example.com",
+          allowCredentials: [],
+        })
+      ).passkeyAccounts,
+    ).toBeUndefined();
+  });
+
+  it("hands back no assertion when the count couldn't be saved, and signs a read-only one as is", async () => {
+    const { deps, handle, credentialId } = await withPasskey();
+    vi.mocked(deps.updateRecord).mockRejectedValueOnce(new Error("quota"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await handle(sign(credentialId))).assertion).toBeUndefined();
+
+    const readOnly = await withPasskey("readonly");
+    expect((await readOnly.handle(sign(readOnly.credentialId))).assertion).toBeDefined();
+    expect(readOnly.deps.updateRecord).not.toHaveBeenCalled();
   });
 });

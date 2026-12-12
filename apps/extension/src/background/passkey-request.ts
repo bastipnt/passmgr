@@ -1,4 +1,8 @@
-import { ES256, type PasskeyCreateRequest } from "../shared/webauthn-bridge";
+import {
+  ES256,
+  type PasskeyCreateRequest,
+  type PasskeyGetRequest,
+} from "../shared/webauthn-bridge";
 import type { LoginFrame } from "./frames";
 
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
@@ -17,7 +21,7 @@ function webAuthnHost(origin: string): string | undefined {
  * suffix list here, so `co.uk` from `a.co.uk` passes where the browser would refuse it (see
  * docs/security/threat-model-inputs.md). Undefined: the browser's own `create` decides.
  */
-export function passkeyRpId(request: PasskeyCreateRequest, origin: string): string | undefined {
+export function passkeyRpId(request: { rpId?: string }, origin: string): string | undefined {
   const host = webAuthnHost(origin);
   if (!host) return undefined;
   const rpId = (request.rpId ?? host).toLowerCase();
@@ -50,5 +54,14 @@ export function passkeyRequestRpId(
   frame: LoginFrame,
 ): string | undefined {
   if (frame.crossOrigin || !servesPasskeyRequest(request)) return undefined;
+  return passkeyRpId(request, frame.origin);
+}
+
+/**
+ * The rpId the provider signs the frame's sign-in for, on the same rules as `create`: undefined
+ * for a frame of another origin than the top page or an rpId that isn't the frame's.
+ */
+export function passkeyGetRpId(request: PasskeyGetRequest, frame: LoginFrame): string | undefined {
+  if (frame.crossOrigin) return undefined;
   return passkeyRpId(request, frame.origin);
 }

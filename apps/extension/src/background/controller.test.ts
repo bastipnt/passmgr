@@ -9,7 +9,12 @@ import type {
   VaultStatus,
 } from "../shared/protocol";
 import { isFrameShownMessage } from "../shared/protocol";
-import type { PasskeyCreateRequest, PasskeyCredential } from "../shared/webauthn-bridge";
+import type {
+  PasskeyAssertion,
+  PasskeyCreateRequest,
+  PasskeyCredential,
+  PasskeyGetRequest,
+} from "../shared/webauthn-bridge";
 import {
   AUTO_LOCK_ALARM,
   type BackgroundApi,
@@ -54,6 +59,18 @@ const PASSKEY_CREDENTIAL: PasskeyCredential = {
   publicKey: "BAUG",
   algorithm: -7,
   transports: ["internal"],
+};
+const PASSKEY_ASSERTION: PasskeyAssertion = {
+  credentialId: "q0VTn8kq3vL0Yb2dE5xwRg",
+  clientDataJSON: "e30",
+  authenticatorData: "AAAA",
+  signature: "MEQ",
+  userHandle: "AQ",
+};
+const PASSKEY_ACCOUNT = {
+  credentialId: "q0VTn8kq3vL0Yb2dE5xwRg",
+  title: "Example",
+  userName: "alice",
 };
 const open: VaultStatus = { unlocked: true, mode: "online", activeProfileId: "p1", profiles: [] };
 
@@ -113,6 +130,7 @@ function fakeHost() {
     offer: { kind: "save" } as SaveOffer | undefined,
     saves: true,
     passkeyExists: false,
+    passkeyAccounts: [PASSKEY_ACCOUNT],
   };
   const calls: HostRequest[] = [];
   const reply = (error?: HostReply["error"]): HostReply => ({
@@ -167,6 +185,12 @@ function fakeHost() {
           if (!state.unlocked) return reply();
           if (state.passkeyExists) return { ...reply(), passkeyExists: true };
           return { ...reply(), passkey: PASSKEY_CREDENTIAL };
+        case "passkeyAccounts":
+          return { ...reply(), ...(state.unlocked && { passkeyAccounts: state.passkeyAccounts }) };
+        case "signPasskey":
+          if (!state.unlocked || request.credentialId !== PASSKEY_ACCOUNT.credentialId)
+            return reply();
+          return { ...reply(), assertion: PASSKEY_ASSERTION };
         case "biometricPrompt":
           return { ...reply(), biometricPrompt: { credentialId: "Y3JlZA==", prfSalt: "c2FsdA==" } };
         case "biometricUnlock":
@@ -1332,5 +1356,162 @@ describe("passkey requests", () => {
     expect(await background.handlePasskey({ type: "offer", token }, from(1))).toEqual({
       state: "gone",
     });
+  });
+});
+
+describe("passkey sign-in requests", () => {
+  const GET: PasskeyGetRequest = {
+    challenge: "CQkJCQ",
+    allowCredentials: ["q0VTn8kq3vL0Yb2dE5xwRg"],
+  };
+  const FRAME: LoginFrame = {
+    tabId: 1,
+    frameId: 2,
+    url: "https://login.example.com/signin",
+    origin: "https://login.example.com",
+    crossOrigin: false,
+    topOrigin: "https://login.example.com",
+  };
+  const results = () =>
+    env.sent
+      .map(({ message }) => message)
+      .filter(
+        (message) => typeof message === "object" && message !== null && "passkeyResult" in message,
+      );
+
+  async function requested(request = GET) {
+    const reply = await background.passkeyGet(FRAME, request);
+    if (!("token" in reply)) throw new Error("no token");
+    return reply.token;
+  }
+
+  it("takes a sign-in locked or not and says to unlock, without starting a host", async () => {
+    const token = await requested();
+    expect(await background.handlePasskey({ type: "offer", token }, from(1))).toEqual({
+      state: "signInLocked",
+      rpId: "login.example.com",
+    });
+    expect(host.state.running).toBe(false);
+  });
+
+  it("refuses an rpId the page may not use and a cross-origin frame: the browser's get", async () => {
+    expect(await background.passkeyGet(FRAME, { ...GET, rpId: "other.com" })).toEqual({
+      native: true,
+    });
+    expect(await background.passkeyGet(FRAME, { ...GET, rpId: "com" })).toEqual({ native: true });
+    expect(await background.passkeyGet({ ...FRAME, crossOrigin: true }, GET)).toEqual({
+      native: true,
+    });
+    expect(await background.passkeyGet(FRAME, { ...GET, rpId: "example.com" })).toEqual({
+      token: "token-1",
+    });
+  });
+
+  it("lists the vault's passkeys for the rpId, limited by allowCredentials", async () => {
+    await unlock();
+    const token = await requested();
+    expect(await background.handlePasskey({ type: "offer", token }, from(1))).toEqual({
+      state: "choose",
+      rpId: "login.example.com",
+      accounts: [PASSKEY_ACCOUNT],
+    });
+    expect(host.calls.at(-1)).toEqual({
+      type: "passkeyAccounts",
+      rpId: "login.example.com",
+      allowCredentials: GET.allowCredentials,
+    });
+  });
+
+  it("hands a sign-in without a matching passkey to the browser's get", async () => {
+    await unlock();
+    host.state.passkeyAccounts = [];
+    const token = await requested();
+    expect(await background.handlePasskey({ type: "offer", token }, from(1))).toEqual({
+      state: "gone",
+    });
+    expect(results()).toEqual([
+      { target: "content", passkeyResult: { token, result: { native: true } } },
+    ]);
+  });
+
+  it("signs only once the requesting frame saw the prompt shown, and hands the assertion to that frame", async () => {
+    await unlock();
+    const token = await requested();
+    await background.handlePasskey({ type: "offer", token }, from(1));
+    const sign = { type: "sign" as const, token, credentialId: PASSKEY_ACCOUNT.credentialId };
+
+    env.frames.shown = false;
+    expect(await background.handlePasskey(sign, from(1))).toEqual({ state: "hidden" });
+    expect(host.calls.some((call) => call.type === "signPasskey")).toBe(false);
+    expect(await background.handlePasskey(sign, from(1, 77))).toEqual({ state: "gone" });
+
+    env.frames.shown = true;
+    env.clock.now += 1_000;
+    expect(await background.handlePasskey(sign, from(1))).toEqual({ state: "signed" });
+    expect(host.calls.at(-1)).toEqual({
+      type: "signPasskey",
+      request: GET,
+      rpId: "login.example.com",
+      origin: "https://login.example.com",
+      credentialId: PASSKEY_ACCOUNT.credentialId,
+    });
+    expect(env.sent.at(-1)).toEqual({
+      tabId: 1,
+      frameId: 2,
+      message: {
+        target: "content",
+        passkeyResult: { token, result: { assertion: PASSKEY_ASSERTION } },
+      },
+    });
+    // A sign-in is use of the vault: the auto-lock restarts.
+    expect(env.alarms.get(AUTO_LOCK_ALARM)).toBe(env.clock.now + AUTO_LOCK_MS);
+    expect(env.session.has("passkeyRequest")).toBe(false);
+  });
+
+  it("fails a passkey the host won't sign with, and never mixes up create and sign", async () => {
+    await unlock();
+    const token = await requested();
+    await background.handlePasskey({ type: "offer", token }, from(1));
+    expect(
+      await background.handlePasskey({ type: "sign", token, credentialId: "BAU" }, from(1)),
+    ).toEqual({ state: "failed" });
+    expect(await background.handlePasskey({ type: "create", token }, from(1))).toEqual({
+      state: "gone",
+    });
+    expect(host.calls.some((call) => call.type === "createPasskey")).toBe(false);
+
+    const create = await background.passkeyCreate(FRAME, {
+      rpName: "Example",
+      userId: "AQ",
+      userName: "alice",
+      userDisplayName: "",
+      challenge: "AgICAg",
+      algorithms: [-7],
+      residentKey: "required",
+      excludeCredentials: [],
+      credProps: false,
+    });
+    const createToken = "token" in create ? create.token : "";
+    expect(
+      await background.handlePasskey(
+        { type: "sign", token: createToken, credentialId: "BAU" },
+        from(1),
+      ),
+    ).toEqual({ state: "gone" });
+  });
+
+  it("goes to the browser's get on Use browser passkey instead, and a cancel rejects", async () => {
+    const token = await requested();
+    expect(await background.handlePasskey({ type: "native", token }, from(1))).toEqual({
+      state: "gone",
+    });
+    const second = await requested();
+    expect(await background.handlePasskey({ type: "cancel", token: second }, from(1))).toEqual({
+      state: "gone",
+    });
+    expect(results()).toEqual([
+      { target: "content", passkeyResult: { token, result: { native: true } } },
+      { target: "content", passkeyResult: { token: second, result: { error: "NotAllowedError" } } },
+    ]);
   });
 });

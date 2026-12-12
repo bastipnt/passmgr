@@ -1,7 +1,9 @@
 import { expect, extensionFrame, test, waitUntilClickable } from "./helpers/extension.ts";
 import { SITE as site } from "./helpers/paths.ts";
 
-test("creates a passkey from the in-page prompt and keeps it in the vault", async ({ page }) => {
+test("creates a passkey from the in-page prompt, keeps it in the vault and signs in with it", async ({
+  page,
+}) => {
   await page.goto(`${site.origin}/passkey`);
   await page.getByRole("button", { name: "Create passkey" }).click();
   const prompt = extensionFrame(page);
@@ -23,4 +25,16 @@ test("creates a passkey from the in-page prompt and keeps it in the vault", asyn
   ).toBeVisible({ timeout: 15_000 });
   await extensionFrame(page).getByRole("button", { name: "Close" }).click();
   await expect(result).toHaveText("error InvalidStateError");
+
+  // Signing in: the prompt lists the saved passkey, and the page gets its assertion.
+  await page.goto(`${site.origin}/passkey?allow=${id}`);
+  await page.getByRole("button", { name: "Sign in with passkey" }).click();
+  const signIn = extensionFrame(page);
+  await expect(signIn.getByText("Sign in to localhost with a passkey from Lutrel?")).toBeVisible({
+    timeout: 15_000,
+  });
+  const account = signIn.getByRole("button", { name: "Sign in as Alice (alice)" });
+  await waitUntilClickable(account);
+  await account.click();
+  await expect(result).toHaveText(`signed-in ${id} alice-1`, { timeout: 15_000 });
 });
