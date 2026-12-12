@@ -4,10 +4,16 @@ import {
   isFillCodeMessage,
   isFillMessage,
   isFillReply,
+  isFrameShownMessage,
   isHostReply,
   isLoginFieldMessage,
   isLoginFieldReply,
   isMenuMessage,
+  isPasskeyAbortMessage,
+  isPasskeyCreateMessage,
+  isPasskeyCreateReply,
+  isPasskeyMessage,
+  isPasskeyResultMessage,
   isPopupMessage,
   isPopupRequest,
   isSaveMessage,
@@ -279,5 +285,79 @@ describe("save prompt messages", () => {
     ["an origin of its own", { type: "offer", token: "t", origin: "https://bank.example" }],
   ])("rejects %s", (_, save) => {
     expect(isSaveMessage({ target: "background", save })).toBe(false);
+  });
+});
+
+describe("passkey messages", () => {
+  const REQUEST = {
+    rpName: "Example",
+    userId: "AQ",
+    userName: "alice",
+    userDisplayName: "Alice",
+    challenge: "AgICAg",
+    algorithms: [-7],
+    residentKey: "required",
+    excludeCredentials: [],
+    credProps: false,
+  };
+  const create = (passkeyCreate: unknown) => ({ target: "background", passkeyCreate });
+
+  it("takes a request with exactly its fields, within WebAuthn's limits", () => {
+    expect(isPasskeyCreateMessage(create(REQUEST))).toBe(true);
+    expect(isPasskeyCreateMessage(create({ ...REQUEST, rpId: "example.com" }))).toBe(true);
+    expect(isPasskeyCreateMessage({ ...create(REQUEST), origin: "https://bank.com" })).toBe(false);
+    expect(isPasskeyCreateMessage(create({ ...REQUEST, origin: "https://bank.com" }))).toBe(false);
+    expect(isPasskeyCreateMessage(create({ ...REQUEST, userId: "" }))).toBe(false);
+    expect(isPasskeyCreateMessage(create({ ...REQUEST, userId: "A".repeat(87) }))).toBe(false);
+    expect(isPasskeyCreateMessage(create({ ...REQUEST, challenge: "not base64url!" }))).toBe(false);
+    expect(isPasskeyCreateMessage(create({ ...REQUEST, algorithms: [-7.5] }))).toBe(false);
+    expect(isPasskeyCreateMessage(create({ ...REQUEST, userName: "x".repeat(1025) }))).toBe(false);
+    expect(
+      isPasskeyCreateMessage(create({ ...REQUEST, excludeCredentials: Array(65).fill("AQ") })),
+    ).toBe(false);
+    expect(isPasskeyCreateMessage(create({ ...REQUEST, requireResidentKey: false }))).toBe(false);
+  });
+
+  it("reads the background's answer, the abort and the result", () => {
+    expect(isPasskeyCreateReply({ token: "t" })).toBe(true);
+    expect(isPasskeyCreateReply({ native: true })).toBe(true);
+    expect(isPasskeyCreateReply({ token: "" })).toBe(false);
+    expect(isPasskeyAbortMessage({ target: "background", passkeyAbort: true })).toBe(true);
+    expect(isPasskeyAbortMessage({ target: "background", passkeyAbort: true, x: 1 })).toBe(false);
+
+    const result = (value: unknown) => ({
+      target: "content",
+      passkeyResult: { token: "t", result: value },
+    });
+    expect(isPasskeyResultMessage(result({ native: true }))).toBe(true);
+    expect(isPasskeyResultMessage(result({ error: "InvalidStateError" }))).toBe(true);
+    expect(isPasskeyResultMessage(result({ error: "SecurityError" }))).toBe(false);
+    const credential = {
+      credentialId: "AQ",
+      clientDataJSON: "e30",
+      attestationObject: "oA",
+      authenticatorData: "AA",
+      publicKey: "BA",
+      algorithm: -7,
+      transports: ["internal"],
+    };
+    expect(isPasskeyResultMessage(result({ credential }))).toBe(true);
+    expect(isPasskeyResultMessage(result({ credential: { ...credential, algorithm: "x" } }))).toBe(
+      false,
+    );
+  });
+
+  it("takes the prompt's four requests by token, and its frame-shown check", () => {
+    for (const type of ["offer", "create", "native", "cancel"])
+      expect(isPasskeyMessage({ target: "background", passkey: { type, token: "t" } })).toBe(true);
+    expect(
+      isPasskeyMessage({ target: "background", passkey: { type: "delete", token: "t" } }),
+    ).toBe(false);
+    expect(
+      isPasskeyMessage({ target: "background", passkey: { type: "offer", token: "t", rpId: "x" } }),
+    ).toBe(false);
+    expect(
+      isFrameShownMessage({ target: "content", frameShown: { page: "passkey", frameId: 3 } }),
+    ).toBe(true);
   });
 });

@@ -17,12 +17,42 @@ const CSP = [
   `frame-ancestors 'self' ${SITE.origin}`,
 ].join("; ");
 
+// The passkey page runs its one inline script; nothing else differs from CSP.
+const PASSKEY_CSP = `${CSP}; script-src 'unsafe-inline'`;
+
+/** Asks for a discoverable ES256 passkey on a click; `?exclude=<id>` excludes that credential. */
+const PASSKEY_SCRIPT = `<script>
+const out = document.getElementById("result");
+const exclude = new URLSearchParams(location.search).get("exclude");
+const bytes = (b64url) => Uint8Array.from(atob(b64url.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+document.getElementById("create").addEventListener("click", async () => {
+  try {
+    const credential = await navigator.credentials.create({ publicKey: {
+      rp: { name: "Fixture shop" },
+      user: { id: new TextEncoder().encode("alice-1"), name: "alice", displayName: "Alice" },
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+      authenticatorSelection: { residentKey: "required" },
+      excludeCredentials: exclude ? [{ type: "public-key", id: bytes(exclude) }] : [],
+    } });
+    out.textContent = "created " + credential.id + " " + credential.response.getPublicKeyAlgorithm();
+  } catch (e) {
+    out.textContent = "error " + e.name;
+  }
+});
+</script>`;
+
 function page(title: string, body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
 }
 
 function render(method: string | undefined, url: URL): string | undefined {
   if (url.pathname === "/login") return page("Sign in", LOGIN_FORM);
+  if (url.pathname === "/passkey")
+    return page(
+      "Passkey",
+      `<button id="create" type="button">Create passkey</button><output id="result"></output>${PASSKEY_SCRIPT}`,
+    );
   if (url.pathname === "/signed-in" && method === "POST")
     return page("Signed in", "<h1>Signed in</h1>");
   if (url.pathname !== "/framed") return undefined;
@@ -37,7 +67,7 @@ function render(method: string | undefined, url: URL): string | undefined {
 
 /**
  * Serves the fixture pages on `SITE_PORT`; resolves a function that stops it.
- * `/framed?src=<url>&width=&height=` frames `src` into a top page.
+ * `/framed?src=<url>&width=&height=` frames `src` into a top page; `/passkey` asks for a passkey.
  */
 export async function startSite(): Promise<() => Promise<void>> {
   const server = createServer((req, res) => {
@@ -50,7 +80,7 @@ export async function startSite(): Promise<() => Promise<void>> {
         res
           .writeHead(200, {
             "content-type": "text/html; charset=utf-8",
-            "content-security-policy": CSP,
+            "content-security-policy": req.url?.startsWith("/passkey") ? PASSKEY_CSP : CSP,
           })
           .end(html);
     });

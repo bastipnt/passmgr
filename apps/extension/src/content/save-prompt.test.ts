@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SAVE_PROMPT_CLOSE } from "../shared/protocol";
-import { type SavePrompt, startSavePrompt } from "./save-prompt";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PASSKEY_PROMPT_CLOSE, SAVE_PROMPT_CLOSE } from "../shared/protocol";
+import { type SavePrompt, startPasskeyPrompt, startSavePrompt } from "./save-prompt";
 
 const SAVE_URL = "chrome-extension://ext/save/index.html";
 
@@ -42,5 +42,43 @@ describe("save prompt", () => {
     const own = frames()[0]!.contentWindow;
     window.dispatchEvent(new MessageEvent("message", { data: SAVE_PROMPT_CLOSE, source: own }));
     expect(frames()).toHaveLength(0);
+  });
+});
+
+describe("passkey prompt frame", () => {
+  it("frames the passkey page with its token and reports when the page closed itself", () => {
+    const onClosed = vi.fn();
+    const passkey = startPasskeyPrompt(
+      document,
+      "chrome-extension://ext/passkey/index.html",
+      onClosed,
+    );
+    passkey.open("tok");
+    const frame = frames().find((el) => el.src.includes("passkey"));
+    expect(frame?.src).toBe("chrome-extension://ext/passkey/index.html#tok");
+
+    window.dispatchEvent(
+      new MessageEvent("message", { data: SAVE_PROMPT_CLOSE, source: frame?.contentWindow }),
+    );
+    expect(onClosed).not.toHaveBeenCalled();
+    window.dispatchEvent(
+      new MessageEvent("message", { data: PASSKEY_PROMPT_CLOSE, source: frame?.contentWindow }),
+    );
+    expect(onClosed).toHaveBeenCalledOnce();
+    expect(frames().some((el) => el.src.includes("passkey"))).toBe(false);
+    passkey.stop();
+  });
+
+  it("doesn't report a close the content script made itself", () => {
+    const onClosed = vi.fn();
+    const passkey = startPasskeyPrompt(
+      document,
+      "chrome-extension://ext/passkey/index.html",
+      onClosed,
+    );
+    passkey.open("tok");
+    passkey.close();
+    expect(onClosed).not.toHaveBeenCalled();
+    passkey.stop();
   });
 });

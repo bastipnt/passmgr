@@ -63,13 +63,21 @@ export function createManifest(
         // Sign-in forms in iframes get the inline menu too; each frame matches its own origin.
         all_frames: true,
       },
+      {
+        matches: WEB_PAGES,
+        js: [ENTRY.webauthn],
+        // The page's own world, before its scripts: it wraps navigator.credentials.create.
+        run_at: "document_start",
+        all_frames: true,
+        world: "MAIN",
+      },
     ],
     host_permissions: [...origins].flatMap((origin) => (origin ? [`${origin}/*`] : [])),
     content_security_policy: { extension_pages: EXTENSION_PAGES_CSP },
   };
 
-  // The inline menu and the save prompt are framed into web pages; nothing else is reachable from them.
-  const framed = { resources: [ENTRY.menu, ENTRY.save], matches: WEB_PAGES };
+  // The inline menu and the save and passkey prompts are framed into web pages; nothing else is reachable.
+  const framed = { resources: [ENTRY.menu, ENTRY.save, ENTRY.passkey], matches: WEB_PAGES };
 
   if (browser === "chrome") {
     return {

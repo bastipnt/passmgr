@@ -114,7 +114,8 @@ a background alarm, armed before a password or TOTP code is handed to the popup,
 
 A `passkey` record (`recordTypeSchema("passkey", …)`, ADR 0001 D4) holds one WebAuthn credential: `rpId`,
 `credentialId`, `userHandle`, `userName`, `displayName`, `privateKey` (PKCS8, base64), `signCount`,
-`credentialCreatedAt`, `lastUsedAt`. Only the extension's WebAuthn provider makes one (`RECORD_FORM_LAYOUT`
+`credentialCreatedAt`, `lastUsedAt`. Only the extension's WebAuthn provider makes one (`apps/extension/CLAUDE.md`,
+Passkeys: ES256, discoverable, in the personal vault; `RECORD_FORM_LAYOUT`
 `fixedFields`): the type picker, the empty list's "New" button and Duplicate leave it out (`CREATABLE_RECORD_TYPES`;
 `useDuplicateSource` refuses a passkey source, so a hand-made `?duplicate=` link closes too), and so do the importers
 from other managers and the own CSV import (a CSV row of it is skipped). Encrypted and JSON backups keep passkeys: their

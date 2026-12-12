@@ -273,6 +273,42 @@ offers to save or update it (`apps/extension/CLAUDE.md`, Save prompt):
   domain covering or below the captured host (`example.com` for `login.example.com`) gets that login's prompt
   and can clickjack it; a site whose subdomains belong to different people (a hosting domain) is that case too.
 
+## Browser extension passkey provider (create)
+
+A page's `navigator.credentials.create` can save a passkey in the vault instead of the OS dialog
+(`apps/extension/CLAUDE.md`, Passkeys). A second content script runs in the page's own JavaScript world (MAIN) to wrap
+the call; it relays the request over `window.postMessage` to the extension's content script, which frames an
+extension prompt. What a page can see or do:
+
+- **The bridge is the page's.** The page-world wrapper runs among the page's scripts: the page can read, replace or
+  undo it, and see every bridge message (the request it made itself, the ack, the response it gets anyway). So it
+  gets no extension API, no token check and no vault data; it carries nothing the page doesn't already have. A page
+  can send the content script requests of its own making: they count as its own `create` calls, nothing more.
+- **Detectable, by design.** The wrapper is a Proxy of the browser's `create` under the same property descriptor, so
+  its name, length and `call` look the browser's, but `Function.prototype.toString` of a Proxy reads
+  `function () { [native code] }` without the name in Chrome, and the bridge's messages show once a request is made. A
+  page can tell that some extension wraps WebAuthn (not which, before the prompt shows), or get an unwrapped
+  `create` from a fresh `about:blank` frame, where the wrapper doesn't run: that only skips the provider. Patching
+  `toString` too would itself be detectable and touches every function of the page; not done.
+- **The origin and the rpId are the browser's word.** The background takes the frame's origin from the sender and
+  serves only a frame of the top page's origin (cross-origin frames go to the browser, which enforces the
+  `publickey-credentials-create` permissions policy), on https or http `localhost`. The rpId must be the host or a
+  domain above it of at least two labels. Without the public suffix list a page on `a.co.uk` or `alice.github.io`
+  can have a passkey saved for `co.uk` or `github.io`, which the browser would refuse: it is a credential of that
+  page's own making, never one another site's request (which names its own rpId) would be offered; a later sign-in
+  provider that lists credentials by rpId must keep it that way.
+- **No key leaves the host.** The prompt gets the rpId and the account names; the content script and the page get the
+  public key, the attestation (`none`, no AAGUID) and the credential id, after the record is saved. The private key
+  (PKCS8) sits in the record, encrypted with the vault key like every record, and in the host's memory while it signs.
+- **Clickjacking is checked, not ruled out,** with the inline menu's checks (500 ms on screen, IntersectionObserver v2
+  on Chrome, the token bound to the first prompt frame, the requesting frame's content script check). What they leave
+  open lets a page have a passkey of its own request saved for its own rpId. "Use browser passkey instead" and Cancel
+  only need a trusted click: they lead to the browser's dialog or an error.
+- **Exclusion leaks only after consent.** Whether the vault holds one of the page's `excludeCredentials` shows in the
+  prompt; the page learns it (`InvalidStateError`) only when the user closes that prompt, as WebAuthn specifies.
+- `storage.session` keeps the one pending request (frame, origin, rpId, the request's public fields) for at most
+  10 min; it holds no secret.
+
 ## Device loss / theft scenarios
 
 | Attacker has | Gets |

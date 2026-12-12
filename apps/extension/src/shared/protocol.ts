@@ -2,6 +2,12 @@ import type { LoginError, SessionMode, UnlockError } from "@repo/client";
 import type { DeviceAssertion } from "@repo/crypto";
 import { MAX_FIELD_LENGTH } from "@repo/schema";
 import type { LoginBundle, ProfileMode } from "@repo/store";
+import { fromBase64Url } from "./base64url";
+import type {
+  PasskeyCreateRequest,
+  PasskeyCreateResult,
+  PasskeyCredential,
+} from "./webauthn-bridge";
 
 /** A profile on this device, as the popup lists it. */
 export type ProfileSummary = {
@@ -154,7 +160,9 @@ export type HostRequest =
   | { type: "restore"; unlocked: UnlockedState }
   | { type: "clearClipboard" }
   | { type: "saveOffer"; login: OriginLogin }
-  | { type: "saveLogin"; login: OriginLogin; recordId?: string };
+  | { type: "saveLogin"; login: OriginLogin; recordId?: string }
+  | { type: "passkeyOffer"; rpId: string; excludeCredentials: string[] }
+  | { type: "createPasskey"; request: PasskeyCreateRequest; rpId: string; origin: string };
 
 /**
  * `unlocked`: the state to keep after the request, null once locked. `seq`: how many
@@ -165,6 +173,10 @@ export type HostReply = PopupReply & {
   seq: number;
   /** Missing when the vault is locked or already holds the login as captured. */
   saveOffer?: SaveOffer;
+  /** The passkey `createPasskey` saved: what the page gets, never its private key. */
+  passkey?: PasskeyCredential;
+  /** The vault holds one of the request's `excludeCredentials` for its rpId. */
+  passkeyExists?: true;
 };
 
 /** The host's own change to the unlocked state; `seq` counts the host's reports, from 1. */
@@ -500,7 +512,9 @@ export function isSaveMessage(
 export const SAVE_PROMPT_CLOSE = "lutrel:close-save-prompt";
 
 /** Asks the content script that framed this extension page to close it; the message carries no data. */
-export function askFrameOwnerToClose(message: typeof MENU_CLOSE | typeof SAVE_PROMPT_CLOSE): void {
+export function askFrameOwnerToClose(
+  message: typeof MENU_CLOSE | typeof SAVE_PROMPT_CLOSE | typeof PASSKEY_PROMPT_CLOSE,
+): void {
   // The framing page's origin is unknown here and the message is public; the receiver checks event.source.
   // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration
   window.parent.postMessage(message, "*");
@@ -513,7 +527,9 @@ export function askFrameOwnerToClose(message: typeof MENU_CLOSE | typeof SAVE_PR
 export const MIN_VISIBLE_MS = 500;
 
 /** The extension pages a content script frames into a web page. */
-export type FramedPage = "menu" | "save";
+export type FramedPage = "menu" | "save" | "passkey";
+
+const FRAMED_PAGES = new Set<unknown>(["menu", "save", "passkey"] satisfies FramedPage[]);
 
 /**
  * The background asks a content script whether its menu (or the top frame's save prompt) iframe was
@@ -530,9 +546,174 @@ export function isFrameShownMessage(message: unknown): message is FrameShownMess
   if (!isRecord(message) || message.target !== "content" || !isRecord(message.frameShown))
     return false;
   const { page, frameId } = message.frameShown;
-  return (page === "menu" || page === "save") && typeof frameId === "number";
+  return FRAMED_PAGES.has(page) && typeof frameId === "number";
 }
 
 export function isFrameShownReply(value: unknown): value is FrameShownReply {
   return isRecord(value) && typeof value.shown === "boolean";
 }
+
+/** A WebAuthn credential id is at most 1023 bytes: 1364 in base64url. */
+const MAX_CREDENTIAL_ID_LENGTH = 1364;
+/** WebAuthn's `user.id` is at most 64 bytes. */
+const MAX_USER_ID_BYTES = 64;
+const MAX_RP_ID_LENGTH = 253;
+const MAX_ALGORITHMS = 32;
+const MAX_EXCLUDED = 64;
+const MAX_OPTION_LENGTH = 32;
+
+const isLimited = (value: unknown, min: number, max: number) =>
+  isString(value) && value.length >= min && value.length <= max;
+
+function isBase64Url(value: unknown, maxBytes: number): boolean {
+  if (!isLimited(value, 1, MAX_CREDENTIAL_ID_LENGTH)) return false;
+  const bytes = fromBase64Url(value as string);
+  return bytes !== undefined && bytes.length > 0 && bytes.length <= maxBytes;
+}
+
+const isOption = (value: unknown) => value === undefined || isLimited(value, 0, MAX_OPTION_LENGTH);
+const isListOf = (value: unknown, max: number, check: (item: unknown) => boolean) =>
+  Array.isArray(value) && value.length <= max && value.every(check);
+
+const PASSKEY_REQUEST_FIELDS: FieldChecks = {
+  rpId: (value) => value === undefined || isLimited(value, 1, MAX_RP_ID_LENGTH),
+  rpName: (value) => isLimited(value, 0, MAX_FIELD_LENGTH),
+  userId: (value) => isBase64Url(value, MAX_USER_ID_BYTES),
+  userName: (value) => isLimited(value, 0, MAX_FIELD_LENGTH),
+  userDisplayName: (value) => isLimited(value, 0, MAX_FIELD_LENGTH),
+  challenge: (value) => isBase64Url(value, MAX_CREDENTIAL_ID_LENGTH),
+  algorithms: (value) => isListOf(value, MAX_ALGORITHMS, Number.isInteger),
+  residentKey: isOption,
+  requireResidentKey: (value) => value === undefined || value === true,
+  userVerification: isOption,
+  attachment: isOption,
+  excludeCredentials: (value) =>
+    isListOf(value, MAX_EXCLUDED, (id) => isBase64Url(id, MAX_CREDENTIAL_ID_LENGTH)),
+  credProps: (value) => typeof value === "boolean",
+};
+
+/** A page's passkey request as the page-world wrapper relayed it: exactly its fields, within WebAuthn's limits. */
+export function isPasskeyCreateRequest(value: unknown): value is PasskeyCreateRequest {
+  return (
+    isRecord(value) &&
+    Object.keys(value).every((key) => Object.hasOwn(PASSKEY_REQUEST_FIELDS, key)) &&
+    Object.entries(PASSKEY_REQUEST_FIELDS).every(([key, check]) => check(value[key]))
+  );
+}
+
+/**
+ * The content script relays a page's `navigator.credentials.create` request. The background
+ * takes the frame's origin from the sender the browser reports, never from the request.
+ */
+export type PasskeyCreateMessage = { target: "background"; passkeyCreate: PasskeyCreateRequest };
+
+/** The prompt's token (`passkey/index.html#<token>`), or: the browser's own `create` serves it. */
+export type PasskeyCreateReply = { token: string } | { native: true };
+
+export function isPasskeyCreateMessage(message: unknown): message is PasskeyCreateMessage {
+  return (
+    isRecord(message) &&
+    message.target === "background" &&
+    Object.keys(message).length === 2 &&
+    isPasskeyCreateRequest(message.passkeyCreate)
+  );
+}
+
+export function isPasskeyCreateReply(value: unknown): value is PasskeyCreateReply {
+  return isRecord(value) && (value.native === true || isLoginFieldReply(value));
+}
+
+/** The page aborted its request (its signal, its timeout): the frame's prompt goes. */
+export type PasskeyAbortMessage = { target: "background"; passkeyAbort: true };
+
+export function isPasskeyAbortMessage(message: unknown): message is PasskeyAbortMessage {
+  return (
+    isRecord(message) &&
+    message.target === "background" &&
+    message.passkeyAbort === true &&
+    Object.keys(message).length === 2
+  );
+}
+
+/** The background tells the requesting frame's content script how its request ended. */
+export type PasskeyResultMessage = {
+  target: "content";
+  passkeyResult: { token: string; result: PasskeyCreateResult };
+};
+
+const CREDENTIAL_FIELDS = [
+  "credentialId",
+  "clientDataJSON",
+  "attestationObject",
+  "authenticatorData",
+  "publicKey",
+];
+
+function isPasskeyCreateResult(value: unknown): value is PasskeyCreateResult {
+  if (!isRecord(value)) return false;
+  if (value.native === true) return true;
+  if (value.error === "NotAllowedError" || value.error === "InvalidStateError") return true;
+  const { credential } = value;
+  return (
+    isRecord(credential) &&
+    CREDENTIAL_FIELDS.every((key) => isString(credential[key])) &&
+    Number.isInteger(credential.algorithm) &&
+    isListOf(credential.transports, 8, isString)
+  );
+}
+
+export function isPasskeyResultMessage(message: unknown): message is PasskeyResultMessage {
+  if (!isRecord(message) || message.target !== "content" || !isRecord(message.passkeyResult))
+    return false;
+  const { token, result } = message.passkeyResult;
+  return isString(token) && isPasskeyCreateResult(result);
+}
+
+/** A passkey request as the prompt shows it: the site and the account, never a key. */
+export type PasskeyView = { rpId: string; userName: string; displayName?: string };
+
+/**
+ * What the passkey prompt (an extension page in an iframe) asks the background, by its token:
+ * the request to show, the passkey on the user's confirm, the browser's own `create`, or a cancel.
+ */
+export type PasskeyRequest = {
+  type: "offer" | "create" | "native" | "cancel";
+  token: string;
+};
+
+/**
+ * `gone`: nothing waits for this token (anymore); `exists`: the vault holds one of the page's
+ * excluded credentials; `hidden`: nothing saved, the frame's content script didn't see the
+ * prompt shown long enough.
+ */
+export type PasskeyReply =
+  | { state: "gone" }
+  | { state: "locked"; passkey: PasskeyView }
+  | { state: "open"; passkey: PasskeyView }
+  | { state: "exists"; passkey: PasskeyView }
+  | { state: "hidden" }
+  | { state: "created" }
+  | { state: "failed" };
+
+const PASSKEY_REQUESTS = new Set<unknown>([
+  "offer",
+  "create",
+  "native",
+  "cancel",
+] satisfies PasskeyRequest["type"][]);
+
+export function isPasskeyMessage(
+  message: unknown,
+): message is { target: "background"; passkey: PasskeyRequest } {
+  if (!isRecord(message) || message.target !== "background" || !isRecord(message.passkey))
+    return false;
+  const { passkey } = message;
+  return (
+    Object.keys(passkey).length === 2 &&
+    PASSKEY_REQUESTS.has(passkey.type) &&
+    isString(passkey.token)
+  );
+}
+
+/** The passkey prompt asks the content script that framed it to close it (no data: the page may read it). */
+export const PASSKEY_PROMPT_CLOSE = "lutrel:close-passkey-prompt";

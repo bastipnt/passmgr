@@ -717,3 +717,107 @@ describe("save and update a captured login", () => {
     });
   });
 });
+
+describe("passkeys", () => {
+  const REQUEST = {
+    rpName: "Example",
+    userId: "AQ",
+    userName: "alice",
+    userDisplayName: "Alice",
+    challenge: "AgICAg",
+    algorithms: [-7],
+    residentKey: "required",
+    excludeCredentials: ["q0VTn8kq3vL0Yb2dE5xwRg"],
+    credProps: false,
+  };
+  const HELD = record("pk", {
+    type: "passkey",
+    title: "Example",
+    rpId: "example.com",
+    credentialId: "q0VTn8kq3vL0Yb2dE5xwRg",
+  });
+
+  async function opened(records: DecryptedRecord[] = RECORDS) {
+    const { deps } = fakeDeps();
+    deps.records = vi.fn(async () => records);
+    const handle = createHostApi(deps);
+    await handle({ type: "restore", unlocked: UNLOCKED });
+    return { deps, handle };
+  }
+
+  it("creates the passkey, saves its record and hands back only the page's response", async () => {
+    const { deps, handle } = await opened();
+    const reply = await handle({
+      type: "createPasskey",
+      request: REQUEST,
+      rpId: "example.com",
+      origin: "https://example.com",
+    });
+
+    expect(reply.passkey).toMatchObject({ algorithm: -7, transports: ["internal"] });
+    expect(deps.createRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "passkey",
+        rpId: "example.com",
+        credentialId: reply.passkey?.credentialId,
+        userHandle: "AQ",
+        userName: "alice",
+      }),
+    );
+    const saved = vi.mocked(deps.createRecord).mock.calls[0]?.[0] as { privateKey: string };
+    expect(JSON.stringify(reply)).not.toContain(saved.privateKey);
+  });
+
+  it("refuses to create one when the vault holds an excluded credential for the rpId", async () => {
+    const { deps, handle } = await opened([...RECORDS, HELD]);
+    const offer = await handle({
+      type: "passkeyOffer",
+      rpId: "example.com",
+      excludeCredentials: REQUEST.excludeCredentials,
+    });
+    expect(offer.passkeyExists).toBe(true);
+
+    const reply = await handle({
+      type: "createPasskey",
+      request: REQUEST,
+      rpId: "example.com",
+      origin: "https://example.com",
+    });
+    expect(reply).toMatchObject({ passkeyExists: true });
+    expect(reply.passkey).toBeUndefined();
+    expect(deps.createRecord).not.toHaveBeenCalled();
+  });
+
+  it("offers another rpId's passkey anew", async () => {
+    const { handle } = await opened([...RECORDS, HELD]);
+    const offer = await handle({
+      type: "passkeyOffer",
+      rpId: "other.example.com",
+      excludeCredentials: REQUEST.excludeCredentials,
+    });
+    expect(offer.passkeyExists).toBeUndefined();
+  });
+
+  it("creates nothing while locked, and nothing the vault couldn't save", async () => {
+    const { deps } = fakeDeps();
+    const locked = await createHostApi(deps)({
+      type: "createPasskey",
+      request: REQUEST,
+      rpId: "example.com",
+      origin: "https://example.com",
+    });
+    expect(locked.passkey).toBeUndefined();
+    expect(deps.createRecord).not.toHaveBeenCalled();
+
+    const { deps: failing, handle } = await opened();
+    vi.mocked(failing.createRecord).mockRejectedValueOnce(new Error("quota"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const reply = await handle({
+      type: "createPasskey",
+      request: REQUEST,
+      rpId: "example.com",
+      origin: "https://example.com",
+    });
+    expect(reply.passkey).toBeUndefined();
+  });
+});

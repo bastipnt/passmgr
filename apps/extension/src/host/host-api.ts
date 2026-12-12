@@ -12,6 +12,7 @@ import type {
   VaultStatus,
 } from "../shared/protocol";
 import { listLogins, loginCredentials, loginTotp } from "./logins";
+import { createPasskey, holdsExcluded } from "./passkeys";
 import { newLoginData, offersUpdateOf, saveOffer, updatedLoginData } from "./save-login";
 
 /** What the vault host's React tree (`VaultHost`) gives the request handler. */
@@ -147,6 +148,25 @@ export function createHostApi(deps: HostDeps) {
     }
   }
 
+  /**
+   * A new passkey for the page's request, saved in the personal vault before the page gets it;
+   * `exists` when the vault holds one of the request's excluded credentials. None while locked.
+   */
+  async function newPasskey(request: Extract<HostRequest, { type: "createPasskey" }>) {
+    if (!deps.exportUnlocked()) return undefined;
+    const records = await deps.records();
+    if (holdsExcluded(records, request.rpId, request.request.excludeCredentials))
+      return "exists" as const;
+    try {
+      const made = await createPasskey(request);
+      await deps.createRecord(made.record);
+      return made.credential;
+    } catch (e) {
+      logError("Saving a passkey failed", e);
+      return undefined;
+    }
+  }
+
   return async function handle(request: HostRequest): Promise<HostReply> {
     await deps.ready();
     switch (request.type) {
@@ -199,6 +219,17 @@ export function createHostApi(deps: HostDeps) {
       case "saveLogin": {
         const saved = await saveLogin(request.login, request.recordId);
         return { ...(await reply()), saved };
+      }
+      case "passkeyOffer": {
+        const exists =
+          deps.exportUnlocked() !== null &&
+          holdsExcluded(await deps.records(), request.rpId, request.excludeCredentials);
+        return { ...(await reply()), ...(exists && { passkeyExists: true as const }) };
+      }
+      case "createPasskey": {
+        const made = await newPasskey(request);
+        if (made === "exists") return { ...(await reply()), passkeyExists: true };
+        return { ...(await reply()), ...(made && { passkey: made }) };
       }
       case "pendingLogin":
       case "savePending":

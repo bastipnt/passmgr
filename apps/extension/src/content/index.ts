@@ -4,15 +4,20 @@ import {
   isExtensionPage,
   isFrameShownMessage,
   isLoginFieldReply,
+  isPasskeyCreateReply,
+  isPasskeyResultMessage,
   isSavePromptMessage,
   type LoginFieldMessage,
+  type PasskeyAbortMessage,
+  type PasskeyCreateMessage,
   type SavePromptCheckMessage,
 } from "../shared/protocol";
 import { startCapture } from "./capture";
 import { handleFill } from "./fill";
 import { answerFrameShown } from "./frame";
 import { startInlineMenu } from "./inline-menu";
-import { startSavePrompt } from "./save-prompt";
+import { startPasskeyBridge } from "./passkey-bridge";
+import { startPasskeyPrompt, startSavePrompt } from "./save-prompt";
 
 // The content script says "login field here" (and gets a token for the menu iframe back), reports
 // a submitted login (and gets nothing back), and receives the one login (or its TOTP code) the
@@ -64,12 +69,40 @@ function checkSavePrompt() {
 // A sign-in usually navigates: the prompt for a login submitted on the last page opens here.
 if (savePrompt) checkSavePrompt();
 
+function abortPasskey() {
+  const message: PasskeyAbortMessage = { target: "background", passkeyAbort: true };
+  chrome.runtime.sendMessage(message).catch(() => undefined);
+}
+
+const passkeyPrompt = startPasskeyPrompt(document, chrome.runtime.getURL(ENTRY.passkey), () =>
+  passkeys.closed(),
+);
+
+// The page-world wrapper's requests; this frame's own prompt asks the background for the rest.
+const passkeys = startPasskeyBridge(window, {
+  prompt: passkeyPrompt,
+  abort: abortPasskey,
+  async create(request) {
+    const message: PasskeyCreateMessage = { target: "background", passkeyCreate: request };
+    const reply: unknown = await chrome.runtime.sendMessage(message);
+    return isPasskeyCreateReply(reply) ? reply : undefined;
+  },
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (isFrameShownMessage(message)) {
     if (!isExtensionPage(sender, extension.id, extension.origin)) return false;
     const { page, frameId } = message.frameShown;
-    const shown = page === "menu" ? menu.shown() : savePrompt?.shown();
+    const prompts = { menu, save: savePrompt, passkey: passkeyPrompt };
+    const shown = prompts[page]?.shown();
     sendResponse(answerFrameShown(shown, frameId, frameIdOf));
+    return false;
+  }
+  if (isPasskeyResultMessage(message)) {
+    if (isExtensionPage(sender, extension.id, extension.origin)) {
+      const { token, result } = message.passkeyResult;
+      passkeys.deliver(token, result);
+    }
     return false;
   }
   if (isSavePromptMessage(message)) {

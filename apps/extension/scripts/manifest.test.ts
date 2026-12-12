@@ -38,21 +38,41 @@ describe("createManifest", () => {
     }
   });
 
-  it("declares the same popup and content script for both browsers", () => {
+  it("declares the same popup and content scripts for both browsers", () => {
     for (const browser of ["chrome", "firefox"] as const) {
       expect(createManifest(browser, "1.0.0", SERVER)).toMatchObject({
         action: { default_popup: ENTRY.popup },
-        content_scripts: [{ js: [ENTRY.content] }],
+        content_scripts: [{ js: [ENTRY.content] }, { js: [ENTRY.webauthn] }],
       });
     }
   });
 
-  it("runs the content script in every frame and lets web pages frame the inline menu and the save prompt alone", () => {
+  it("runs the WebAuthn wrapper in the page's own world, in every frame, before the page's scripts", () => {
+    for (const browser of ["chrome", "firefox"] as const) {
+      const scripts = createManifest(browser, "1.0.0", SERVER).content_scripts as unknown[];
+      expect(scripts[1]).toEqual({
+        matches: ["https://*/*", "http://*/*"],
+        js: [ENTRY.webauthn],
+        run_at: "document_start",
+        all_frames: true,
+        world: "MAIN",
+      });
+      expect(scripts[0]).not.toHaveProperty("world");
+    }
+  });
+
+  it("runs the content script in every frame and lets web pages frame the menu and the prompts alone", () => {
     for (const browser of ["chrome", "firefox"] as const) {
       expect(createManifest(browser, "1.0.0", SERVER)).toMatchObject({
-        content_scripts: [{ matches: ["https://*/*", "http://*/*"], all_frames: true }],
+        content_scripts: [
+          { matches: ["https://*/*", "http://*/*"], all_frames: true },
+          { matches: ["https://*/*", "http://*/*"], all_frames: true },
+        ],
         web_accessible_resources: [
-          { resources: [ENTRY.menu, ENTRY.save], matches: ["https://*/*", "http://*/*"] },
+          {
+            resources: [ENTRY.menu, ENTRY.save, ENTRY.passkey],
+            matches: ["https://*/*", "http://*/*"],
+          },
         ],
       });
     }
@@ -61,13 +81,16 @@ describe("createManifest", () => {
   it("serves Chrome's framed pages only under the session-random dynamic URL, Firefox's under its own random origin", () => {
     expect(createManifest("chrome", "1.0.0", SERVER).web_accessible_resources).toEqual([
       {
-        resources: [ENTRY.menu, ENTRY.save],
+        resources: [ENTRY.menu, ENTRY.save, ENTRY.passkey],
         matches: ["https://*/*", "http://*/*"],
         use_dynamic_url: true,
       },
     ]);
     expect(createManifest("firefox", "1.0.0", SERVER).web_accessible_resources).toEqual([
-      { resources: [ENTRY.menu, ENTRY.save], matches: ["https://*/*", "http://*/*"] },
+      {
+        resources: [ENTRY.menu, ENTRY.save, ENTRY.passkey],
+        matches: ["https://*/*", "http://*/*"],
+      },
     ]);
   });
 

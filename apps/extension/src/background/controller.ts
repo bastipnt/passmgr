@@ -13,6 +13,11 @@ import type {
   MenuReply,
   MenuRequest,
   OriginLogin,
+  PasskeyCreateReply,
+  PasskeyReply,
+  PasskeyRequest,
+  PasskeyResultMessage,
+  PasskeyView,
   PopupReply,
   PopupRequest,
   SaveOffer,
@@ -22,8 +27,15 @@ import type {
   SaveRequest,
   UnlockedState,
 } from "../shared/protocol";
-import { isFillReply, isFrameShownReply, isUnlockedState } from "../shared/protocol";
+import {
+  isFillReply,
+  isFrameShownReply,
+  isPasskeyCreateRequest,
+  isUnlockedState,
+} from "../shared/protocol";
+import type { PasskeyCreateRequest, PasskeyCreateResult } from "../shared/webauthn-bridge";
 import { type FramedPageSender, type LoginFrame, onCapturedSite } from "./frames";
+import { passkeyRequestRpId } from "./passkey-request";
 
 export const AUTO_LOCK_ALARM = "lutrel-auto-lock";
 export const CLIPBOARD_CLEAR_ALARM = "lutrel-clipboard-clear";
@@ -35,6 +47,9 @@ export const PENDING_LOGIN_ALARM = "lutrel-pending-login";
 const PENDING_KEY = "pendingLogin";
 /** How long a captured login waits for a save or update (and for an unlock first). */
 export const PENDING_LOGIN_MS = 5 * 60_000;
+const PASSKEY_KEY = "passkeyRequest";
+/** How long a page's passkey request waits for the user: WebAuthn's longest timeout. */
+export const PASSKEY_REQUEST_MS = 10 * 60_000;
 
 /** The extension APIs the background uses (`chrome.storage.session`, `chrome.alarms`). */
 export type BackgroundApi = {
@@ -80,6 +95,44 @@ type Pending = OriginLogin & {
   /** The save prompt frame the token is bound to: the first that asked with it since it was handed out. */
   promptFrameId?: number;
 };
+
+/**
+ * A page's passkey request waiting for the user: one at a time, the newest wins. The frame and
+ * origin are the browser's word for the requesting frame; `excluded`: the vault holds one of its
+ * `excludeCredentials` (a cancel then says so, as WebAuthn does).
+ */
+type PendingPasskey = {
+  token: string;
+  tabId: number;
+  frameId: number;
+  origin: string;
+  rpId: string;
+  request: PasskeyCreateRequest;
+  requestedAt: number;
+  /** The prompt frame the token is bound to: the first that asked with it. */
+  promptFrameId?: number;
+  excluded?: true;
+};
+
+function isPendingPasskey(value: unknown): value is PendingPasskey {
+  const v = value as Partial<PendingPasskey> | undefined;
+  return (
+    typeof v?.token === "string" &&
+    typeof v.tabId === "number" &&
+    typeof v.frameId === "number" &&
+    typeof v.origin === "string" &&
+    typeof v.rpId === "string" &&
+    typeof v.requestedAt === "number" &&
+    isPasskeyCreateRequest(v.request) &&
+    (v.promptFrameId === undefined || typeof v.promptFrameId === "number") &&
+    (v.excluded === undefined || v.excluded === true)
+  );
+}
+
+function passkeyView({ rpId, request }: PendingPasskey): PasskeyView {
+  const displayName = request.userDisplayName;
+  return { rpId, userName: request.userName, ...(displayName && { displayName }) };
+}
 
 /** A frame that reported a login field; `menuFrameId`: its menu iframe, the first that asked with the token. */
 type MenuFrame = LoginFrame & { menuFrameId?: number };
@@ -580,6 +633,132 @@ export function createBackground(
     });
   }
 
+  async function readPasskey(): Promise<PendingPasskey | null> {
+    const { [PASSKEY_KEY]: value } = await api.session.get(PASSKEY_KEY);
+    if (!isPendingPasskey(value)) return null;
+    if (value.requestedAt + PASSKEY_REQUEST_MS > api.now()) return value;
+    await api.session.remove(PASSKEY_KEY);
+    return null;
+  }
+
+  /** Ends the request: the frame's content script closes the prompt and settles the page's call. */
+  async function endPasskey(pending: PendingPasskey, result: PasskeyCreateResult) {
+    await api.session.remove(PASSKEY_KEY);
+    const message: PasskeyResultMessage = {
+      target: "content",
+      passkeyResult: { token: pending.token, result },
+    };
+    await api.sendToFrame(pending.tabId, pending.frameId, message).catch(() => undefined);
+  }
+
+  /**
+   * A page asked for a passkey in `frame` (as the browser reported the sender). One the provider
+   * serves waits in `storage.session` for the prompt's token, locked or not; anything else goes
+   * to the browser's own `create` (`passkeyRequestRpId`).
+   */
+  async function passkeyCreate(
+    frame: LoginFrame,
+    request: PasskeyCreateRequest,
+  ): Promise<PasskeyCreateReply> {
+    const rpId = passkeyRequestRpId(request, frame);
+    if (!rpId) return { native: true };
+    return await serial(async () => {
+      const older = await readPasskey();
+      // A browser runs one request at a time too: the older one is cancelled.
+      if (older) await endPasskey(older, { error: "NotAllowedError" });
+      const pending: PendingPasskey = {
+        token: api.randomToken(),
+        tabId: frame.tabId,
+        frameId: frame.frameId,
+        origin: frame.origin,
+        rpId,
+        request,
+        requestedAt: api.now(),
+      };
+      await api.session.set({ [PASSKEY_KEY]: pending });
+      return { token: pending.token };
+    });
+  }
+
+  /** The page aborted its request (signal or timeout): it ends without an answer to the page. */
+  async function passkeyAbort(frame: LoginFrame) {
+    await serial(async () => {
+      const pending = await readPasskey();
+      if (pending?.tabId === frame.tabId && pending.frameId === frame.frameId)
+        await api.session.remove(PASSKEY_KEY);
+    });
+  }
+
+  /**
+   * The passkey prompt's requests, from a prompt iframe (`from`). The token binds to the first
+   * prompt frame that asks with it; a passkey is made only once the requesting frame's content
+   * script saw the prompt shown (see Inline menu, Clickjacking in apps/extension/CLAUDE.md).
+   */
+  async function handlePasskey(
+    request: PasskeyRequest,
+    from: FramedPageSender,
+  ): Promise<PasskeyReply> {
+    return await serial(async () => {
+      let pending = await readPasskey();
+      if (!pending || pending.token !== request.token || pending.tabId !== from.tabId)
+        return { state: "gone" };
+      if (pending.promptFrameId === undefined) {
+        pending = { ...pending, promptFrameId: from.frameId };
+        await api.session.set({ [PASSKEY_KEY]: pending });
+      } else if (pending.promptFrameId !== from.frameId) return { state: "gone" };
+      const bound = pending;
+      const passkey = passkeyView(bound);
+      if (request.type === "native") {
+        await endPasskey(pending, { native: true });
+        return { state: "gone" };
+      }
+      if (request.type === "cancel") {
+        await endPasskey(pending, {
+          error: pending.excluded ? "InvalidStateError" : "NotAllowedError",
+        });
+        return { state: "gone" };
+      }
+      await lockIfDue();
+      // Locked: the prompt says to unlock from the toolbar; no host starts to tell.
+      if (!(await read())) return { state: "locked", passkey };
+      await readyHost();
+      const exists = async (): Promise<PasskeyReply> => {
+        await api.session.set({ [PASSKEY_KEY]: { ...bound, excluded: true } });
+        return { state: "exists", passkey };
+      };
+      const { rpId, origin } = pending;
+      if (request.type === "offer") {
+        const reply = await host.call({
+          type: "passkeyOffer",
+          rpId,
+          excludeCredentials: pending.request.excludeCredentials,
+        });
+        seen(reply);
+        if (!reply.unlocked) {
+          await forget();
+          return { state: "locked", passkey };
+        }
+        return reply.passkeyExists ? await exists() : { state: "open", passkey };
+      }
+      if (!(await frameShown(pending.tabId, pending.frameId, "passkey", from.frameId)))
+        return { state: "hidden" };
+      const reply = await host.call({
+        type: "createPasskey",
+        request: pending.request,
+        rpId,
+        origin,
+      });
+      seen(reply);
+      // Saving a passkey is use of the vault: it restarts the auto-lock.
+      await keep(reply.unlocked);
+      if (!reply.unlocked) return { state: "locked", passkey };
+      if (reply.passkeyExists) return await exists();
+      if (!reply.passkey) return { state: "failed" };
+      await endPasskey(pending, { credential: reply.passkey });
+      return { state: "created" };
+    });
+  }
+
   async function alarm(name: string) {
     if (name === CLIPBOARD_CLEAR_ALARM) return await serial(clearClipboard);
     if (name === PENDING_LOGIN_ALARM) return await serial(async () => void (await readPending()));
@@ -598,6 +777,7 @@ export function createBackground(
     await serial(async () => {
       await forget();
       await dropPending();
+      await api.session.remove(PASSKEY_KEY);
       if (await api.alarms.get(CLIPBOARD_CLEAR_ALARM)) await clearClipboard();
     });
   }
@@ -612,5 +792,8 @@ export function createBackground(
     captured,
     savePromptCheck,
     handleSave,
+    passkeyCreate,
+    passkeyAbort,
+    handlePasskey,
   };
 }

@@ -8,4 +8,8 @@ export const ENTRY = {
   menu: "menu/index.html",
   /** The save prompt, framed into the top page of a tab after a login form was submitted. */
   save: "save/index.html",
+  /** The passkey prompt, framed into the frame whose page asked to create a passkey. */
+  passkey: "passkey/index.html",
+  /** The page-world WebAuthn wrapper (content script in the MAIN world). */
+  webauthn: "webauthn.js",
 } as const;

@@ -37,7 +37,7 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
     const named = [
       background,
       manifest.action.default_popup,
-      ...manifest.content_scripts[0].js,
+      ...manifest.content_scripts.flatMap((script: { js: string[] }) => script.js),
       ...manifest.web_accessible_resources[0].resources,
     ];
     for (const name of named) expect(files.has(name), name).toBe(true);
@@ -47,11 +47,17 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
     expect(files.has(ENTRY.offscreen)).toBe(needsOffscreen(browser));
   });
 
-  it("emits the content script as one self-contained IIFE, not a module", () => {
-    const content = files.get(ENTRY.content) ?? "";
-    expect(content).toMatch(/^\(function\b/);
-    expect(content).toContain("fixture:");
-    expect(content).not.toMatch(/\b(import|export)\b/);
+  it("emits each content script (the extension's, the page-world wrapper) as one self-contained IIFE", () => {
+    for (const [file, name] of [
+      [ENTRY.content, "content"],
+      [ENTRY.webauthn, "webauthn"],
+    ] as const) {
+      const content = files.get(file) ?? "";
+      expect(content, file).toMatch(/^\(function\b/);
+      expect(content, file).toContain("fixture:");
+      expect(content, file).toContain(name);
+      expect(content, file).not.toMatch(/\b(import|export)\b/);
+    }
   });
 
   it("links pages only to files inside the package", () => {
@@ -59,6 +65,7 @@ describe.each(BROWSERS)("buildExtension(%s)", (browser) => {
     expect(pages).toContain(ENTRY.popup);
     expect(pages).toContain(ENTRY.menu);
     expect(pages).toContain(ENTRY.save);
+    expect(pages).toContain(ENTRY.passkey);
     for (const page of pages) {
       const html = files.get(page) ?? "";
       const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(([, ref = ""]) => ref);

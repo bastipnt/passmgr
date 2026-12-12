@@ -36,6 +36,7 @@ function pagesConfig(
     popup: path.join(src, ENTRY.popup),
     menu: path.join(src, ENTRY.menu),
     save: path.join(src, ENTRY.save),
+    passkey: path.join(src, ENTRY.passkey),
   };
   if (needsOffscreen(browser)) input.offscreen = path.join(src, ENTRY.offscreen);
 
@@ -45,7 +46,7 @@ function pagesConfig(
     publicDir: false,
     logLevel: "warn",
     define: define(browser, options),
-    // Only the popup, the menu and the save prompt import CSS; the content script build stays CSS-free.
+    // Only the popup, the menu and the prompts import CSS; the content script builds stay CSS-free.
     plugins: [tailwindcss()],
     // SQLocal's and the crypto workers are module workers.
     worker: { format: "es" },
@@ -66,12 +67,13 @@ function pagesConfig(
   };
 }
 
-// Content scripts are classic scripts in both browsers (no ES modules): one self-contained IIFE.
+// Content scripts are classic scripts in both browsers (no ES modules): each one self-contained IIFE.
 function contentConfig(
   browser: Browser,
   src: string,
   outDir: string,
   options: BuildOptions,
+  entry: { source: string; file: string },
 ): InlineConfig {
   return {
     configFile: false,
@@ -83,8 +85,8 @@ function contentConfig(
       outDir,
       emptyOutDir: false,
       rolldownOptions: {
-        input: { content: path.join(src, "content/index.ts") },
-        output: { format: "iife", entryFileNames: ENTRY.content },
+        input: { content: path.join(src, entry.source) },
+        output: { format: "iife", entryFileNames: entry.file },
       },
     },
   };
@@ -155,7 +157,12 @@ export async function buildExtension(
 
   await mkdir(distDir, { recursive: true });
   await build(pagesConfig(browser, src, outDir, options));
-  await build(contentConfig(browser, src, outDir, options));
+  // The extension's content script, and the page-world WebAuthn wrapper (no extension APIs there).
+  for (const entry of [
+    { source: "content/index.ts", file: ENTRY.content },
+    { source: "content/webauthn.ts", file: ENTRY.webauthn },
+  ])
+    await build(contentConfig(browser, src, outDir, options, entry));
   if (needsOffscreen(browser)) {
     const problems = await serviceWorkerProblems(outDir, ENTRY.background);
     if (problems.length > 0)

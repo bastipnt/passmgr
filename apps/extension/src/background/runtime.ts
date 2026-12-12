@@ -6,6 +6,9 @@ import {
   isExtensionPage,
   isLoginFieldMessage,
   isMenuMessage,
+  isPasskeyAbortMessage,
+  isPasskeyCreateMessage,
+  isPasskeyMessage,
   isPopupMessage,
   isSaveMessage,
   isSavePromptCheckMessage,
@@ -80,6 +83,24 @@ export function listen(background: Background) {
       });
       return true;
     }
+    // A page's passkey request, relayed: a token for the frame's prompt, or the browser's own create.
+    if (isPasskeyCreateMessage(message)) {
+      const frame = loginFrameOf(sender, chrome.runtime.id);
+      if (!frame) return false;
+      background.passkeyCreate(frame, message.passkeyCreate).then(sendResponse, (e: unknown) => {
+        logError("Taking a passkey request failed", e);
+        sendResponse({ native: true });
+      });
+      return true;
+    }
+    if (isPasskeyAbortMessage(message)) {
+      const frame = loginFrameOf(sender, chrome.runtime.id);
+      if (frame)
+        background.passkeyAbort(frame).catch((e: unknown) => {
+          logError("Dropping a passkey request failed", e);
+        });
+      return false;
+    }
     if (!isExtensionPage(sender, chrome.runtime.id, origin)) return false;
     if (isMenuMessage(message)) {
       const from = framedPageOf(sender, chrome.runtime.id, origin, ENTRY.menu);
@@ -95,6 +116,15 @@ export function listen(background: Background) {
       if (!from) return false;
       background.handleSave(message.save, from).then(sendResponse, (e: unknown) => {
         logError("Save prompt request failed", e);
+        sendResponse(undefined);
+      });
+      return true;
+    }
+    if (isPasskeyMessage(message)) {
+      const from = framedPageOf(sender, chrome.runtime.id, origin, ENTRY.passkey);
+      if (!from) return false;
+      background.handlePasskey(message.passkey, from).then(sendResponse, (e: unknown) => {
+        logError("Passkey prompt request failed", e);
         sendResponse(undefined);
       });
       return true;
